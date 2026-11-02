@@ -85,14 +85,75 @@ scripts/download.sh   # 約 27 GB。GGUF は配布元の SHA256SUMS と照合す
 出力は `outputs/<YYYYmmdd-HHMMSS>[_ラベル]/` に PNG と `run.json`（プロンプト・シード・生成条件・所要時間・
 バージョン）を保存する。
 
-### サーバー
+### サーバー（OpenAI 互換 API）
 
 ```bash
-scripts/serve.sh 8091                                   # 起動
-.venv/bin/python scripts/request.py "A ceramic teapot"  # 別ターミナルから
+scripts/run_job.sh qwen-serve scripts/serve.sh 8091   # 起動（約 1 分でロード完了）
+curl -s http://127.0.0.1:8091/health                  # 200 が返れば受付可
+sudo systemctl stop qwen-serve                        # 停止（GPU を約 13 GB 使い続けるので、使い終わったら止める）
 ```
 
-`127.0.0.1` だけで待ち受ける。結果は `outputs/<日時>_api/` に保存する。
+`127.0.0.1:8091` だけで待ち受ける。エンドポイントは `POST /v1/images/generations`。
+モデル名は `Qwen/Qwen-Image-2.1`（`GET /v1/models` で確認できる）。
+
+**curl**
+
+```bash
+curl -s http://127.0.0.1:8091/v1/images/generations \
+  -H "Content-Type: application/json" \
+  -d '{
+    "model": "Qwen/Qwen-Image-2.1",
+    "prompt": "A ceramic teapot on a wooden table, soft morning light",
+    "size": "1024x1024",
+    "n": 1,
+    "seed": 42,
+    "num_inference_steps": 50,
+    "true_cfg_scale": 4.0,
+    "negative_prompt": "blurry, low quality",
+    "response_format": "b64_json"
+  }' | python3 -c 'import sys,json,base64; open("out.png","wb").write(base64.b64decode(json.load(sys.stdin)["data"][0]["b64_json"]))'
+```
+
+**OpenAI Python SDK**（OpenAI 標準に無いパラメータは `extra_body` で渡す）
+
+```python
+import base64
+from openai import OpenAI
+
+client = OpenAI(base_url="http://127.0.0.1:8091/v1", api_key="EMPTY")
+r = client.images.generate(
+    model="Qwen/Qwen-Image-2.1",
+    prompt="A ceramic teapot on a wooden table, soft morning light",
+    size="1024x1024",
+    response_format="b64_json",
+    extra_body={"seed": 42, "num_inference_steps": 50, "true_cfg_scale": 4.0,
+                "negative_prompt": "blurry, low quality"},
+)
+open("out.png", "wb").write(base64.b64decode(r.data[0].b64_json))
+```
+
+**同梱クライアント**（`outputs/<日時>_api/` に PNG と条件を保存する）
+
+```bash
+.venv/bin/python scripts/request.py "A ceramic teapot" --size 1024x1024 --steps 50 --seed 42
+```
+
+主なパラメータ（vLLM-Omni 0.32.0 の `ImageGenerationRequest`）:
+
+| パラメータ | 内容 |
+|---|---|
+| `prompt` | 必須 |
+| `size` | `"幅x高さ"`。32 の倍数 |
+| `n` | 枚数（1〜10） |
+| `seed` | 乱数シード。同じ値ならオフライン生成と同じ画像になる |
+| `num_inference_steps` | ステップ数 |
+| `true_cfg_scale` | CFG の強さ。1.0 で CFG なし（速い） |
+| `negative_prompt` | 避けたい内容 |
+| `response_format` | `b64_json`（既定）。`url` は未実装 |
+| `output_format` | `png` など |
+
+応答の `data[0].b64_json` が画像（Base64）。`metrics.peak_memory_mb` に GPU メモリのピークが入る。
+1 リクエストずつ順に処理する（`--max-num-seqs 1`）。
 
 ### このホストで長く回すとき
 
@@ -145,8 +206,8 @@ VRAM ピークは `nvidia-smi` を 0.5 秒間隔で記録した値（他プロ�
 - **コンテンツフィルタなし**: 配布元の説明では安全チェッカーやフィルタを外した版。
   出力の扱い（保存・共有）に注意する。`outputs/` は git 追跡外にしている。
 - **検証状況**: vLLM-Omni の GGUF 対応表・オフロード対応表のどちらにも Qwen-Image-2.1 は載っていない。
-  上記のパッチを当てたうえで、テキストからの画像生成（T2I）が動くことだけを確かめている。
-  画像を条件にした生成（編集）とサーバー経由（`serve.sh`）は未確認。
+  上記のパッチを当てたうえで、テキストからの画像生成（T2I）が動くことを確かめている。
+  オフライン生成とサーバー経由（curl・OpenAI SDK・`request.py`）は確認済み。画像を条件にした生成（編集）は未確認。
 - **NVFP4 版は使えない**: 同じリポジトリの `qwen-image-2.1-UC-NVFP4.safetensors` は ComfyUI
   （comfy-kitchen）形式で、vLLM-Omni が読む ModelOpt 形式ではない。また vLLM-Omni の NVFP4 は
   Blackwell（SM100+）でしか検証されておらず、このホストの Ada（SM89）には FP4 演算器が無い。
