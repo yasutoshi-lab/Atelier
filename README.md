@@ -39,6 +39,8 @@ Qwen-Image-2.1-Verification/
 
 ## 環境
 
+動作確認したのはこのホストのみ。
+
 | 項目 | 値 |
 |---|---|
 | GPU | RTX 4090 Laptop 16 GB（Ada, SM89） |
@@ -52,9 +54,39 @@ Qwen-Image-2.1-Verification/
 ## セットアップ
 
 ```bash
-scripts/setup.sh      # .venv を作って requirements.txt（plugin/ を含む）を入れる
+scripts/setup.sh      # 端末を判別して .venv を構築する
 scripts/download.sh   # 約 27 GB。GGUF は配布元の SHA256SUMS と照合する
 ```
+
+### 端末ごとの版の選び方（setup.sh）
+
+vLLM・PyTorch など CUDA の版で中身が変わるものは、NVIDIA ドライバが対応する CUDA の版
+（`nvidia-smi` の `CUDA Version`）から選んで入れる。端末に依存しないもの（vllm-omni・GGUF プラグイン・
+`plugin/`・huggingface_hub）は `requirements.txt` で固定する。
+
+| ドライバの対応 CUDA | 選ぶ版 | vLLM 0.32.0 | PyTorch 2.13.0 |
+|---|---|---|---|
+| 13.0 以上（ドライバ 580 以上） | `cu130` | PyPI の標準版 | cu130 ビルド |
+| 12.0〜12.9 | `cu129` | GitHub リリースの `+cu129` 版 | cu129 ビルド |
+| 12.0 未満 | 中止 | 配布物なし | |
+
+- CUDA 12.0〜12.8 のドライバでは、CUDA のマイナーバージョン互換で `cu129` を動かす（警告を出す）。
+  動かない場合はドライバを 575 以上に更新する
+- PyTorch 系は uv の `--torch-backend` で、選んだ版の PyTorch インデックスから取る
+- 次の端末では中止する: compute capability 8.0 未満の GPU（BF16 が必要）、Jetson（L4T）、glibc 2.28 未満、
+  x86_64・aarch64 以外
+- 構築後に GPU で BF16 の行列積を 1 回流して確かめ、判別結果と入った版を `.venv/device-profile.json` に記録する
+- 既存の `.venv` が別の版で作られていれば、自動で作り直す（同じ版なら差分だけ入れる）
+
+```bash
+scripts/setup.sh --detect          # 判別結果だけ表示
+scripts/setup.sh --dry-run         # 空の一時 venv で依存解決だけ行い、入る版を表示
+scripts/setup.sh --variant cu129   # 版を手動で指定
+scripts/setup.sh --recreate        # .venv を作り直す
+```
+
+端末ごとの判別と配布物の対応は確認したが、実機で構築まで通したのはこのホスト（cu130）だけ。
+cu129 は依存解決（`--dry-run`）までしか確かめていない。
 
 `HF_HOME` / `HF_HUB_CACHE` を設定するとキャッシュ先が変わるので、設定しないこと。
 

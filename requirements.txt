@@ -1,5 +1,5 @@
-# 2026-11-02 に動作確認した組み合わせ（Python 3.12 / CUDA 13.0 ドライバ 580）
-vllm==0.32.0
+# 端末に依存しないパッケージ（2026-11-02 に動作確認した組み合わせ）
+# vLLM・PyTorch など CUDA の版で変わるものは scripts/setup.sh が端末を判別して入れる
 vllm-omni==0.32.0
 vllm-gguf-plugin==0.0.5
 huggingface_hub==1.33.0
