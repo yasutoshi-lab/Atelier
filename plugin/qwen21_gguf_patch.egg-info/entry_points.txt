@@ -1,2 +1,0 @@
-[vllm.general_plugins]
-qwen21_gguf_patch = qwen21_gguf_patch:register

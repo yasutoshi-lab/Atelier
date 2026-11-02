@@ -16,3 +16,4 @@ logs/*
 
 # 認証情報
 .env
+*.egg-info/

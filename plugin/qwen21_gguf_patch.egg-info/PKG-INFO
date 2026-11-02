@@ -1,5 +1,0 @@
-Metadata-Version: 2.4
-Name: qwen21-gguf-patch
-Version: 0.1.0
-Summary: Keep the Qwen-Image-2.1 text encoder in BF16 when loading a GGUF transformer with vLLM-Omni
-Requires-Python: >=3.12

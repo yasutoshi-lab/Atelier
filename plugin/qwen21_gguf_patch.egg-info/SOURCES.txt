@@ -1,7 +1,0 @@
-pyproject.toml
-qwen21_gguf_patch/__init__.py
-qwen21_gguf_patch.egg-info/PKG-INFO
-qwen21_gguf_patch.egg-info/SOURCES.txt
-qwen21_gguf_patch.egg-info/dependency_links.txt
-qwen21_gguf_patch.egg-info/entry_points.txt
-qwen21_gguf_patch.egg-info/top_level.txt
