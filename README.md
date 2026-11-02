@@ -283,7 +283,7 @@ sudo systemctl stop qwen-serve                        # 止める
 - ベースモデル `Qwen/Qwen-Image-2.1` と GGUF 版 `abenzerps/Qwen-Image-2.1-Uncensored-Quantized` のライセンスは、
   どちらもモデルカード上 Qwen Research License（`license_name: qwen-research`、2026-11-02 確認）。商用で使えるかは条文を読み、
   必要なら専門家に相談する
-- このリポジトリのコードのライセンスは未設定
+- このリポジトリのコード（`scripts/`・`plugin/`）は [Apache License 2.0](LICENSE)
 
 GGUF 版は、配布元の説明では安全チェッカーとコンテンツフィルタを外してある。生成物の責任は利用者が負う。
 実在の人物や他者の著作物に関わる生成、住んでいる国・地域の法令に触れうる生成はしない。作った画像を共有・公開する前には中身を確かめる。
