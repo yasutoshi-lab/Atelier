@@ -83,6 +83,34 @@ def load_prompts(args: argparse.Namespace) -> list[str]:
     return prompts
 
 
+def resolve_base_model(repo_or_path: str) -> str:
+    """ベースモデルを HF キャッシュ内のスナップショットのパスに解決する。
+
+    vLLM-Omni はリポジトリ名を渡されるとリポジトリ全体を取得しようとし、使わない BF16 の
+    transformer（約 14GB）までダウンロードする（オフライン時は不足としてエラーになる）。
+    ローカルパスを渡すとこの処理が飛ばされるので、``download.sh`` で取得した範囲の
+    スナップショットのパスを返す。
+
+    Args:
+        repo_or_path: HF リポジトリ名またはローカルパス。
+
+    Returns:
+        str: ローカルのスナップショットディレクトリ。
+
+    Raises:
+        huggingface_hub.errors.LocalEntryNotFoundError: キャッシュに必要なファイルが無い場合。
+    """
+    if Path(repo_or_path).exists():
+        return repo_or_path
+    from huggingface_hub import snapshot_download
+
+    return snapshot_download(
+        repo_or_path,
+        ignore_patterns=["transformer/*.safetensors", "assets/*"],
+        local_files_only=True,
+    )
+
+
 def build_omni(args: argparse.Namespace) -> Any:
     """GGUF transformer を読み込んだ ``Omni`` エンジンを作る。
 
@@ -98,7 +126,7 @@ def build_omni(args: argparse.Namespace) -> Any:
     from vllm_omni import Omni
 
     kwargs: dict[str, Any] = {
-        "model": args.base_model,
+        "model": resolve_base_model(args.base_model),
         "quantization_config": {"method": "gguf", "gguf_model": args.gguf},
         "vae_use_tiling": not args.no_vae_tiling,
     }

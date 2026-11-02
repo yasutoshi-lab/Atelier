@@ -3,3 +3,4 @@ vllm==0.32.0
 vllm-omni==0.32.0
 vllm-gguf-plugin==0.0.5
 huggingface_hub==1.33.0
+-e ./plugin
