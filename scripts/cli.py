@@ -1,10 +1,12 @@
 """Qwen-Image-2.1 の対話 CLI（1 プロンプト入力 → 1 枚出力）。
 
 起動中のサーバー（``scripts/serve.sh``）へ OpenAI 互換 API でリクエストを送る。
-出力先と生成パラメータは起動時の引数で決め、あとはプロンプトを 1 行入力するたびに画像を 1 枚保存する。
-各生成の条件は出力先の ``history.jsonl`` に 1 行ずつ追記する。
+出力先と生成パラメータは起動時の引数で決め、あとはプロンプトを 1 行入力するたびに画像を保存する。
+1 回の入力で生成する枚数は ``-n`` で決める（既定 1 枚。0 なら Ctrl-C を押すまで生成し続ける）。
+1 枚ごとに別のシードを使う（``--seed`` 省略時はランダム）。何も入力せずに Enter を押すと、
+直前のプロンプトを新しいシードでもう一度生成する。各生成の条件は出力先の ``history.jsonl`` に 1 行ずつ追記する。
 
-終了は ``exit`` / ``quit`` / Ctrl-D。空行は無視する。
+終了は ``exit`` / ``quit`` / Ctrl-D。
 
 Interactive one-prompt-one-image CLI for a running vLLM-Omni server.
 """
@@ -48,6 +50,13 @@ def parse_args() -> argparse.Namespace:
         default=None,
         help="最初のシード。指定すると 1 枚ごとに +1 する。省略時は毎回ランダム",
     )
+    p.add_argument(
+        "-n",
+        "--count",
+        type=int,
+        default=1,
+        help="1 回の入力で生成する枚数（1 枚ごとに別シード）。0 で Ctrl-C を押すまで生成し続ける",
+    )
     p.add_argument("--url", default="http://127.0.0.1:8091", help="サーバーの URL")
     p.add_argument("--timeout", type=int, default=1800, help="1 リクエストのタイムアウト秒数")
     args = p.parse_args()
@@ -57,6 +66,8 @@ def parse_args() -> argparse.Namespace:
         p.error("--size は 1024x1024 の形式で指定してください")
     if w % 32 or h % 32:
         p.error("--size の幅・高さは 32 の倍数にしてください")
+    if args.count < 0:
+        p.error("--count は 0 以上にしてください")
     return args
 
 
@@ -140,56 +151,67 @@ def main() -> None:
         pass
 
     seed_desc = f"{args.seed} から +1" if args.seed is not None else "ランダム"
+    count_desc = "Ctrl-C まで連続" if args.count == 0 else f"{args.count} 枚"
     print(f"出力先: {out_dir}")
-    print(f"size={args.size} steps={args.steps} cfg={args.cfg_scale} seed={seed_desc}"
+    print(f"size={args.size} steps={args.steps} cfg={args.cfg_scale} seed={seed_desc} 1 入力あたり={count_desc}"
           + (f" negative={args.negative_prompt!r}" if args.negative_prompt else ""))
-    print("プロンプトを入力して Enter（終了: exit / Ctrl-D）\n")
+    print("プロンプトを入力して Enter。空 Enter で直前のプロンプトを再生成（終了: exit / Ctrl-D）\n")
 
-    count = 0
+    saved = 0
+    last_prompt: str | None = None
     while True:
         try:
             prompt = input("prompt> ").strip()
         except (EOFError, KeyboardInterrupt):
             print()
             break
-        if not prompt:
-            continue
         if prompt.lower() in EXIT_WORDS:
             break
+        if not prompt:
+            if last_prompt is None:
+                continue
+            prompt = last_prompt
+            print(f"  （再生成: {prompt}）")
+        last_prompt = prompt
 
-        seed = args.seed + count if args.seed is not None else random.randint(0, 2**31 - 1)
+        made = 0
         try:
-            png, sec = generate(args, prompt, seed)
-        except urllib.error.HTTPError as e:
-            print(f"  エラー: HTTP {e.code} {e.read().decode(errors='replace')[:300]}")
-            continue
-        except (urllib.error.URLError, OSError) as e:
-            print(f"  エラー: {e}")
-            continue
+            while args.count == 0 or made < args.count:
+                seed = args.seed + saved if args.seed is not None else random.randint(0, 2**31 - 1)
+                label = f"[{made + 1}/{args.count}]" if args.count != 1 else ""
+                if args.count == 0:
+                    label = f"[{made + 1}]"
+                try:
+                    png, sec = generate(args, prompt, seed)
+                except urllib.error.HTTPError as e:
+                    print(f"  エラー: HTTP {e.code} {e.read().decode(errors='replace')[:300]}")
+                    break
+                except (urllib.error.URLError, OSError) as e:
+                    print(f"  エラー: {e}")
+                    break
+                index += 1
+                saved += 1
+                made += 1
+                path = out_dir / f"{index:03d}_seed{seed}.png"
+                path.write_bytes(png)
+                record = {
+                    "file": path.name,
+                    "prompt": prompt,
+                    "seed": seed,
+                    "size": args.size,
+                    "steps": args.steps,
+                    "cfg_scale": args.cfg_scale,
+                    "negative_prompt": args.negative_prompt,
+                    "seconds": round(sec, 2),
+                    "created": datetime.now().isoformat(timespec="seconds"),
+                }
+                with history.open("a", encoding="utf-8") as f:
+                    f.write(json.dumps(record, ensure_ascii=False) + "\n")
+                print(f"  {label + ' ' if label else ''}{sec:.1f}s -> {path}")
         except KeyboardInterrupt:
-            print("\n  中断しました（サーバー側の生成は止まりません）")
-            continue
+            print(f"\n  中断しました（このプロンプトで {made} 枚。サーバー側の生成中の 1 枚は止まりません）")
 
-        index += 1
-        count += 1
-        path = out_dir / f"{index:03d}_seed{seed}.png"
-        path.write_bytes(png)
-        record = {
-            "file": path.name,
-            "prompt": prompt,
-            "seed": seed,
-            "size": args.size,
-            "steps": args.steps,
-            "cfg_scale": args.cfg_scale,
-            "negative_prompt": args.negative_prompt,
-            "seconds": round(sec, 2),
-            "created": datetime.now().isoformat(timespec="seconds"),
-        }
-        with history.open("a", encoding="utf-8") as f:
-            f.write(json.dumps(record, ensure_ascii=False) + "\n")
-        print(f"  {sec:.1f}s -> {path}")
-
-    print(f"{count} 枚保存しました: {out_dir}")
+    print(f"{saved} 枚保存しました: {out_dir}")
 
 
 if __name__ == "__main__":

@@ -133,7 +133,7 @@ r = client.images.generate(
 open("out.png", "wb").write(base64.b64decode(r.data[0].b64_json))
 ```
 
-**対話 CLI**（1 行入力するたびに 1 枚保存する）
+**対話 CLI**（1 行入力するたびに画像を保存する）
 
 ```bash
 .venv/bin/python scripts/cli.py -o outputs/my-session --size 1024x1024 --steps 50 --seed 42
@@ -157,10 +157,20 @@ prompt> exit
 | `--cfg-scale` | 4.0 | 1.0 で CFG なし（速い） |
 | `--negative-prompt` | なし | |
 | `--seed` | ランダム | 指定すると 1 枚ごとに +1 |
+| `-n`, `--count` | 1 | 1 回の入力で生成する枚数（1 枚ごとに別シード）。`0` で Ctrl-C を押すまで生成し続ける |
 | `--url` | `http://127.0.0.1:8091` | サーバー |
 
 ファイル名は `<連番>_seed<シード>.png`。各生成の条件は保存先の `history.jsonl` に 1 行ずつ追記する。
-空行は無視し、↑↓ で入力履歴をたどれる。サーバーが起動していなければ、起動方法を表示して終了する。
+何も入力せずに Enter を押すと、直前のプロンプトを新しいシードでもう一度生成する。↑↓ で入力履歴をたどれる。
+生成中に Ctrl-C を押すと、そのプロンプトの生成を打ち切って入力待ちに戻る（サーバー側で生成中の 1 枚は止まらない）。
+サーバーが起動していなければ、起動方法を表示して終了する。
+
+同じプロンプトでランダムシードの画像を続けて作る例:
+
+```bash
+.venv/bin/python scripts/cli.py -n 4      # 1 回の入力で 4 枚（それぞれ別のランダムシード）
+.venv/bin/python scripts/cli.py -n 0      # Ctrl-C を押すまで生成し続ける
+```
 
 **同梱クライアント**（`outputs/<日時>_api/` に PNG と条件を保存する）
 
