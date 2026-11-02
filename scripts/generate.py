@@ -11,6 +11,8 @@ Offline text-to-image generation for Qwen-Image-2.1 with a Q8_0 GGUF transformer
 from __future__ import annotations
 
 import argparse
+import os
+import sys
 import json
 import platform
 import time
@@ -20,7 +22,9 @@ from typing import Any
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_BASE_MODEL = "Qwen/Qwen-Image-2.1"
-DEFAULT_GGUF = "abenzerps/Qwen-Image-2.1-Uncensored-Quantized/qwen-image-2.1-UC-Q8_0.gguf"
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import autoconfig  # noqa: E402  同じディレクトリの自動選択モジュール
 
 
 def parse_args() -> argparse.Namespace:
@@ -37,7 +41,12 @@ def parse_args() -> argparse.Namespace:
     p.add_argument("--prompt-file", type=Path, help="1 行 1 プロンプトのテキストファイル（# 始まりと空行は無視）")
     p.add_argument("--negative-prompt", default=None)
     p.add_argument("--base-model", default=DEFAULT_BASE_MODEL)
-    p.add_argument("--gguf", default=DEFAULT_GGUF, help="ローカル .gguf / repo/file.gguf / repo:QUANT")
+    p.add_argument(
+        "--quant",
+        default=os.environ.get("QWEN_QUANT", "auto"),
+        help="GGUF の量子化（auto / BF16 / Q8_0 / Q6_K / Q5_K_M / Q4_K_M / Q4_0）。既定は端末に合わせて自動",
+    )
+    p.add_argument("--gguf", default=None, help="GGUF を直接指定する（ローカル .gguf / repo/file.gguf）。--quant より優先")
     p.add_argument("--height", type=int, default=1024)
     p.add_argument("--width", type=int, default=1024)
     p.add_argument("--steps", type=int, default=50)
@@ -46,9 +55,9 @@ def parse_args() -> argparse.Namespace:
     p.add_argument("--num-images", type=int, default=1, help="プロンプトごとの生成枚数")
     p.add_argument(
         "--offload",
-        choices=["te-layer", "model", "layerwise", "none"],
-        default="te-layer",
-        help="CPU オフロード方式。te-layer（既定）は text encoder だけを層単位で CPU から流し、DiT は GPU に常駐させる",
+        choices=["auto", *autoconfig.MODES],
+        default=os.environ.get("QWEN_OFFLOAD", "auto"),
+        help="オフロード方式。none=全部 GPU、te-layer=text encoder を層単位で CPU から流す。既定は端末に合わせて自動",
     )
     p.add_argument("--no-vae-tiling", action="store_true", help="VAE のタイル分割デコードを無効化する")
     p.add_argument("--enforce-eager", action="store_true", help="torch.compile と CUDA Graph を無効化する")
@@ -59,6 +68,12 @@ def parse_args() -> argparse.Namespace:
         p.error("--prompt と --prompt-file のどちらか一方を指定してください")
     if args.height % 32 or args.width % 32:
         p.error("--height / --width は 32 の倍数にしてください")
+    pick = autoconfig.choose(autoconfig.detect_or_exit(), args.quant, args.offload)
+    args.quant, args.offload = pick.quant, pick.offload
+    args.gguf = args.gguf or f"{autoconfig.GGUF_REPO}/{pick.gguf_file}"
+    if not pick.fits:
+        print(f"警告: {pick.quant} / {pick.offload} は見積もりではこの端末に収まりません", file=sys.stderr)
+    print(f"[config] quant={args.quant} offload={args.offload} gguf={args.gguf}")
     return args
 
 
@@ -130,14 +145,9 @@ def build_omni(args: argparse.Namespace) -> Any:
         "quantization_config": {"method": "gguf", "gguf_model": args.gguf},
         "vae_use_tiling": not args.no_vae_tiling,
     }
-    if args.offload == "te-layer":
-        kwargs["diffusion_offload_config"] = {"mode": "layer", "components": ["text_encoder"]}
-    elif args.offload == "model":
-        kwargs["enable_cpu_offload"] = True
-        # CUDA Graph decode 有効のままだと DiT の重みが GPU に固定され、オフロードで VRAM が空かない
-        kwargs["enable_cuda_graph_decode"] = False
-    elif args.offload == "layerwise":
-        kwargs["enable_layerwise_offload"] = True
+    offload_config = autoconfig.MODE_OFFLOAD_CONFIG[args.offload]
+    if offload_config is not None:
+        kwargs["diffusion_offload_config"] = offload_config
     if args.enforce_eager:
         kwargs["enforce_eager"] = True
     return Omni(**kwargs)
@@ -221,6 +231,7 @@ def main() -> None:
     meta = {
         "run_id": run_id,
         "base_model": args.base_model,
+        "quant": args.quant,
         "gguf": args.gguf,
         "params": {
             "height": args.height,

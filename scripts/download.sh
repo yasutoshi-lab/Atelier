@@ -1,15 +1,20 @@
 #!/usr/bin/env bash
-# HuggingFace のデフォルトキャッシュ（~/.cache/huggingface/hub）へ必要なファイルを取得する。
-#  - GGUF（transformer のみ）: abenzerps/Qwen-Image-2.1-Uncensored-Quantized の Q8_0
+# HuggingFace のキャッシュ（既定 ~/.cache/huggingface/hub）へ必要なファイルを取得する。
+#  - GGUF（DiT のみ）: abenzerps/Qwen-Image-2.1-Uncensored-Quantized から、
+#    scripts/autoconfig.py が端末の VRAM・RAM に合わせて選んだ量子化を 1 つ
 #  - それ以外（text encoder / VAE / scheduler / tokenizer / 各 config）: Qwen/Qwen-Image-2.1
-#    ベースの transformer 重み（BF16・約 14GB）は GGUF で置き換えるため取得しない
-# HF_HOME / HF_HUB_CACHE を設定していないことが前提（設定するとキャッシュ先が変わる）
+#    ベースの BF16 の DiT（約 14GB）は GGUF で置き換えるため取得しない
+# 量子化を固定したいときは QWEN_QUANT=Q4_K_M のように指定する。
+# HF_HUB_DISABLE_XET=1 を付けると xet を使わず HTTP で取得する（xet で止まる回線向け）。
 set -euo pipefail
 cd "$(dirname "$0")/.."
 HF=.venv/bin/hf
 GGUF_REPO=abenzerps/Qwen-Image-2.1-Uncensored-Quantized
-GGUF_FILE=${GGUF_FILE:-qwen-image-2.1-UC-Q8_0.gguf}
 BASE_REPO=Qwen/Qwen-Image-2.1
+
+CFG=$(.venv/bin/python scripts/autoconfig.py --env)   # 検出・選択に失敗したらここで止まる
+eval "$CFG"
+echo "[download] quant=${QUANT}（${GGUF_FILE}）offload=${OFFLOAD}"
 
 "$HF" download "$GGUF_REPO" "$GGUF_FILE" README.md SHA256SUMS
 "$HF" download "$BASE_REPO" --exclude "transformer/*.safetensors" --exclude "assets/*"

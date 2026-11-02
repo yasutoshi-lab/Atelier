@@ -55,9 +55,27 @@ GLIBC=$(getconf GNU_LIBC_VERSION 2>/dev/null | awk '{print $2}')
 ver_ge "$GLIBC" 2.28 || die "glibc $GLIBC は古すぎます（配布物は manylinux_2_28 以上）"
 
 command -v uv >/dev/null || die "uv が見つかりません（https://docs.astral.sh/uv/ の手順で入れてください）"
-command -v nvidia-smi >/dev/null || die "nvidia-smi が見つかりません（NVIDIA GPU とドライバが必要）"
+TOOLKIT_NOTE="CUDA Toolkit は不要（CUDA ランタイムは .venv に入る）。必要なのは NVIDIA ドライバだけ。"
+nvidia_on_pci() {  # PCI に NVIDIA のディスプレイ／3D コントローラがあるか
+  local d
+  for d in /sys/bus/pci/devices/*; do
+    [[ "$(cat "$d/vendor" 2>/dev/null)" == 0x10de && "$(cat "$d/class" 2>/dev/null)" == 0x03* ]] && return 0
+  done
+  return 1
+}
+if ! command -v nvidia-smi >/dev/null; then
+  if nvidia_on_pci; then
+    die "NVIDIA GPU はありますが、NVIDIA ドライバがインストールされていないため使えません（nvidia-smi が見つかりません）。ドライバを入れてから再実行してください。$TOOLKIT_NOTE"
+  fi
+  die "GPU デバイスが検出できませんでした。NVIDIA GPU と NVIDIA ドライバが必要です（nvidia-smi が見つからず、PCI にも NVIDIA のデバイスがありません）。$TOOLKIT_NOTE"
+fi
+if ! SMI_OUT=$(nvidia-smi 2>&1); then
+  die "GPU デバイスが検出できませんでした。NVIDIA ドライバと通信できません（ドライバが読み込まれていない、更新後に再起動していない、などが考えられます）。nvidia-smi: $(printf '%s\n' "$SMI_OUT" | awk 'NF{print; exit}')"
+fi
+[[ -n "$(nvidia-smi --query-gpu=index --format=csv,noheader 2>/dev/null)" ]] \
+  || die "GPU デバイスが検出できませんでした（ドライバは動いていますが、GPU が 1 枚も見えません）"
 DRIVER=$(nvidia-smi --query-gpu=driver_version --format=csv,noheader | awk 'NR==1')
-DRIVER_CUDA=$(nvidia-smi | grep -oE 'CUDA Version: [0-9]+\.[0-9]+' | awk 'NR==1{print $3}')
+DRIVER_CUDA=$(printf '%s\n' "$SMI_OUT" | grep -oE 'CUDA Version: [0-9]+\.[0-9]+' | awk 'NR==1{print $3}')
 [[ -n "$DRIVER_CUDA" ]] || die "ドライバの対応 CUDA を取得できません"
 GPUS=$(nvidia-smi --query-gpu=name,compute_cap,memory.total --format=csv,noheader)
 MIN_CC=$(nvidia-smi --query-gpu=compute_cap --format=csv,noheader | sort -V | awk 'NR==1')

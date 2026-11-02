@@ -1,0 +1,348 @@
+"""端末の CPU・RAM・VRAM から、使う GGUF の量子化とオフロード方式を選ぶ。
+
+見積もりは 2026-11-02 の実測（RTX 4090 Laptop 16 GB・RAM 64 GB、Q8_0・te-layer・1024×1024・CFG あり）を基準にする。
+選び方は次のとおり。
+
+1. 量子化（BF16 > Q8_0 > Q6_K > Q5_K_M > Q4_K_M > Q4_0）とオフロード方式の全組み合わせについて、
+   必要な VRAM と RAM を見積もり、端末に収まるものだけを残す
+2. その中で画質（量子化の精度）の高いものを選び、同じ量子化なら転送の少ない方式を選ぶ
+
+DiT まで層単位で流す方式（vLLM-Omni の ``{"mode":"layer","components":["dit","text_encoder"]}``）は候補にしない。
+GGUF の DiT と組み合わせると、vLLM-Omni 0.32.0 では Triton の GGUF カーネルが ``misaligned address`` で
+落ちる（2026-11-02、Q8_0 で確認。torch.compile の有無によらない）。このため VRAM の下限はおよそ 12 GB になる。
+
+標準ライブラリだけで動く（.venv を作る前でも使える）。
+
+使い方::
+
+    python3 scripts/autoconfig.py            # 検出結果・候補・選択を表示
+    python3 scripts/autoconfig.py --json     # JSON で出力
+    python3 scripts/autoconfig.py --env      # シェル用（QUANT=... GGUF_FILE=... OFFLOAD=...）
+
+環境変数 ``QWEN_QUANT`` / ``QWEN_OFFLOAD`` を設定すると、自動選択より優先する。
+
+Pick the GGUF quantization and offload mode that fit this machine.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import platform
+import shutil
+import subprocess
+import sys
+from dataclasses import asdict, dataclass
+
+GIB = 1024**3
+MIB = 1024**2
+
+GGUF_REPO = "abenzerps/Qwen-Image-2.1-Uncensored-Quantized"
+
+# (名前, ファイル名, バイト数)。上ほど高精度。サイズは HF API の値（2026-11-02）
+QUANTS: list[tuple[str, str, int]] = [
+    ("BF16", "qwen-image-2.1-UC-BF16.gguf", 14_230_272_800),
+    ("Q8_0", "qwen-image-2.1-UC-Q8_0.gguf", 7_591_557_920),
+    ("Q6_K", "qwen-image-2.1-UC-Q6_K.gguf", 5_876_556_576),
+    ("Q5_K_M", "qwen-image-2.1-UC-Q5_K_M.gguf", 5_221_284_640),
+    ("Q4_K_M", "qwen-image-2.1-UC-Q4_K_M.gguf", 4_604_558_112),
+    ("Q4_0", "qwen-image-2.1-UC-Q4_0.gguf", 4_151_573_280),
+]
+# 速い順。none=全部 GPU、te-layer=text encoder を層単位で CPU から流す（DiT は GPU に常駐）
+MODES = ["none", "te-layer"]
+MODE_OFFLOAD_CONFIG = {
+    "none": None,
+    "te-layer": {"mode": "layer", "components": ["text_encoder"]},
+}
+
+# --- 部品のサイズ（バイト） ---------------------------------------------------
+TE_TOTAL = 17_534_409_013        # text encoder（BF16）全体
+TE_LAYERS = 14_710_000_000       # うち層単位で CPU に置く部分（言語モデル 36 層 13.89 GB＋画像 27 層 0.82 GB）
+TE_REST = TE_TOTAL - TE_LAYERS   # 埋め込み・LM head など、GPU に残る部分
+VAE = 1_350_989_512
+
+# --- 実測から決めた係数 --------------------------------------------------------
+# te-layer・Q8_0 の VRAM ピーク 14,077 MiB から常駐分（DiT＋TE_REST＋VAE）を引いた残り。
+# 活性化・作業領域・CUDA コンテキスト・他プロセス分を含む（1024×1024・CFG あり）
+WORKSPACE = 2_862 * MIB
+VRAM_MARGIN = 512 * MIB
+# RAM: プロセス（1.6 GB）と、text encoder の層以外の共有メモリ（約 4.6 GB）を合わせた基礎分。
+# 実測は te-layer のみで、ほかの方式は推定
+RAM_BASE = int(6.5 * GIB)
+RAM_HEADROOM = 4 * GIB           # OS・ページキャッシュ用の余裕
+
+
+@dataclass
+class Machine:
+    """検出した端末の情報。"""
+
+    cpu: str
+    cpu_cores: int
+    arch: str
+    ram_bytes: int
+    gpu_name: str
+    vram_bytes: int
+    compute_capability: str
+
+
+@dataclass
+class Candidate:
+    """量子化とオフロード方式の 1 組と、その見積もり。"""
+
+    quant: str
+    gguf_file: str
+    offload: str
+    vram_bytes: int
+    ram_bytes: int
+    fits: bool
+
+
+def _cpu_name() -> str:
+    """CPU の型番を返す（取れなければ ``platform.processor()``）。"""
+    try:
+        with open("/proc/cpuinfo", encoding="utf-8") as f:
+            for line in f:
+                if line.startswith(("model name", "Model")):
+                    return line.split(":", 1)[1].strip()
+    except OSError:
+        pass
+    return platform.processor() or "unknown"
+
+
+def _ram_bytes() -> int:
+    """物理メモリの総量（バイト）を返す。
+
+    Raises:
+        RuntimeError: /proc/meminfo を読めない場合。
+    """
+    with open("/proc/meminfo", encoding="utf-8") as f:
+        for line in f:
+            if line.startswith("MemTotal:"):
+                return int(line.split()[1]) * 1024
+    raise RuntimeError("/proc/meminfo から MemTotal を読めません")
+
+
+TOOLKIT_NOTE = "CUDA Toolkit は不要（CUDA ランタイムは .venv に入る）。必要なのは NVIDIA ドライバだけ。"
+
+
+class DeviceNotFoundError(RuntimeError):
+    """GPU デバイスを検出できなかったときの例外。メッセージに原因と対処を含める。"""
+
+
+def _nvidia_on_pci() -> bool | None:
+    """PCI バス上に NVIDIA のデバイスがあるかを返す（調べられなければ ``None``）。"""
+    root = "/sys/bus/pci/devices"
+    try:
+        for dev in os.listdir(root):
+            with open(os.path.join(root, dev, "vendor"), encoding="ascii") as f:
+                vendor = f.read().strip()
+            with open(os.path.join(root, dev, "class"), encoding="ascii") as f:
+                cls = f.read().strip()
+            # 0x10de = NVIDIA、class 0x03xxxx = ディスプレイ／3D コントローラ
+            if vendor == "0x10de" and cls.startswith("0x03"):
+                return True
+        return False
+    except OSError:
+        return None
+
+
+def _gpu() -> tuple[str, int, str]:
+    """使う GPU（CUDA_VISIBLE_DEVICES の先頭、なければ 0 番）の名前・VRAM・compute capability を返す。
+
+    Raises:
+        DeviceNotFoundError: ドライバが無い・ドライバと通信できない・GPU が見えない場合。
+    """
+    if not shutil.which("nvidia-smi"):
+        if _nvidia_on_pci():
+            raise DeviceNotFoundError(
+                "NVIDIA GPU はありますが、NVIDIA ドライバがインストールされていないため使えません"
+                f"（nvidia-smi が見つかりません）。ドライバを入れてから再実行してください。{TOOLKIT_NOTE}"
+            )
+        raise DeviceNotFoundError(
+            "GPU デバイスが検出できませんでした。NVIDIA GPU と NVIDIA ドライバが必要です"
+            f"（nvidia-smi が見つからず、PCI にも NVIDIA のデバイスがありません）。{TOOLKIT_NOTE}"
+        )
+    query = ["nvidia-smi", "--query-gpu=index,uuid,name,memory.total,compute_cap", "--format=csv,noheader,nounits"]
+    try:
+        res = subprocess.run(query, capture_output=True, text=True, timeout=30)
+    except (OSError, subprocess.TimeoutExpired) as e:
+        raise DeviceNotFoundError(f"GPU デバイスが検出できませんでした（nvidia-smi を実行できません: {e}）") from e
+    if res.returncode != 0:
+        detail = (res.stdout + res.stderr).strip().splitlines()
+        raise DeviceNotFoundError(
+            "GPU デバイスが検出できませんでした。NVIDIA ドライバと通信できません"
+            "（ドライバが読み込まれていない、更新後に再起動していない、などが考えられます）。"
+            f" nvidia-smi: {detail[0] if detail else '出力なし'}"
+        )
+    rows = [[c.strip() for c in line.split(",")] for line in res.stdout.strip().splitlines() if line.strip()]
+    if not rows:
+        raise DeviceNotFoundError("GPU デバイスが検出できませんでした（ドライバは動いていますが、GPU が 1 枚も見えません）")
+    visible = os.environ.get("CUDA_VISIBLE_DEVICES")
+    if visible is not None:
+        first = visible.split(",")[0].strip()
+        match = [row for row in rows if first in (row[0], row[1])]
+        if not match:
+            raise DeviceNotFoundError(
+                f"GPU デバイスが検出できませんでした（CUDA_VISIBLE_DEVICES={visible!r} に当てはまる GPU がありません）"
+            )
+        rows = match
+    pick = rows[0]
+    return pick[2], int(float(pick[3])) * MIB, pick[4]
+
+
+def detect() -> Machine:
+    """端末の CPU・RAM・GPU を検出する。
+
+    Returns:
+        Machine: 検出結果。
+
+    Raises:
+        DeviceNotFoundError: GPU デバイスを検出できない場合。
+        RuntimeError: RAM の総量を読めない場合。
+    """
+    name, vram, cc = _gpu()
+    return Machine(
+        cpu=_cpu_name(),
+        cpu_cores=os.cpu_count() or 1,
+        arch=platform.machine(),
+        ram_bytes=_ram_bytes(),
+        gpu_name=name,
+        vram_bytes=vram,
+        compute_capability=cc,
+    )
+
+
+def estimate(dit_bytes: int, mode: str) -> tuple[int, int]:
+    """1 組の量子化・オフロード方式に必要な VRAM と RAM（バイト）を見積もる。
+
+    Args:
+        dit_bytes: DiT（GGUF ファイル）のサイズ。
+        mode: ``MODES`` のいずれか。
+
+    Returns:
+        tuple[int, int]: 必要な VRAM と RAM。
+
+    Raises:
+        ValueError: 未知のオフロード方式の場合。
+    """
+    if mode == "none":
+        vram = dit_bytes + TE_TOTAL + VAE + WORKSPACE
+        ram_offloaded = 0
+    elif mode == "te-layer":
+        vram = dit_bytes + TE_REST + VAE + WORKSPACE
+        ram_offloaded = TE_LAYERS
+    else:
+        raise ValueError(f"未知のオフロード方式: {mode}")
+    return vram + VRAM_MARGIN, RAM_BASE + ram_offloaded + RAM_HEADROOM
+
+
+def candidates(machine: Machine) -> list[Candidate]:
+    """全組み合わせの見積もりを返す（精度の高い順・速い順）。"""
+    out = []
+    for quant, fname, size in QUANTS:
+        for mode in MODES:
+            vram, ram = estimate(size, mode)
+            fits = vram <= machine.vram_bytes and ram <= machine.ram_bytes
+            out.append(Candidate(quant, fname, mode, vram, ram, fits))
+    return out
+
+
+def choose(machine: Machine, quant: str | None = None, offload: str | None = None) -> Candidate:
+    """端末に合う組み合わせを選ぶ。``quant`` / ``offload`` を指定すると、その条件の中から選ぶ。
+
+    Args:
+        machine: ``detect`` の戻り値。
+        quant: 量子化の指定（``None`` または ``"auto"`` で自動）。
+        offload: オフロード方式の指定（``None`` または ``"auto"`` で自動）。
+
+    Returns:
+        Candidate: 選んだ組み合わせ。両方を指定した場合は、収まらなくてもその組を返す（``fits`` で判別）。
+
+    Raises:
+        SystemExit: 指定が不正、または収まる組み合わせが無い場合。
+    """
+    quant = None if quant in (None, "", "auto") else quant
+    offload = None if offload in (None, "", "auto") else offload
+    names = [q[0] for q in QUANTS]
+    if quant is not None and quant not in names:
+        sys.exit(f"未知の量子化: {quant}（{' / '.join(names)}）")
+    if offload is not None and offload not in MODES:
+        sys.exit(f"未知のオフロード方式: {offload}（{' / '.join(MODES)}）")
+
+    pool = [c for c in candidates(machine) if (quant is None or c.quant == quant) and (offload is None or c.offload == offload)]
+    if quant is not None and offload is not None:
+        return pool[0]
+    fitting = [c for c in pool if c.fits]
+    if fitting:
+        # pool は精度の高い順・速い順に並んでいるので、先頭が最良
+        return fitting[0]
+    sys.exit(
+        "この端末に収まる組み合わせがありません"
+        f"（VRAM {fmt(machine.vram_bytes)} / RAM {fmt(machine.ram_bytes)}）。"
+        "python3 scripts/autoconfig.py で見積もりを確認してください"
+    )
+
+
+def fmt(n: int) -> str:
+    """バイト数を GiB 表記にする。"""
+    return f"{n / GIB:.1f} GiB"
+
+
+def detect_or_exit() -> Machine:
+    """``detect`` を呼び、GPU を検出できなければ原因を表示して終了する（終了コード 1）。
+
+    Returns:
+        Machine: 検出結果。
+
+    Raises:
+        SystemExit: GPU デバイスを検出できない場合。
+    """
+    try:
+        return detect()
+    except DeviceNotFoundError as e:
+        sys.exit(f"エラー: {e}")
+
+
+def main() -> None:
+    """検出結果と選択を表示する。
+
+    Raises:
+        SystemExit: 選べる組み合わせが無い場合など。
+    """
+    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    p.add_argument("--quant", default=os.environ.get("QWEN_QUANT"), help="量子化を固定する（既定は自動）")
+    p.add_argument("--offload", default=os.environ.get("QWEN_OFFLOAD"), help="オフロード方式を固定する（既定は自動）")
+    g = p.add_mutually_exclusive_group()
+    g.add_argument("--json", action="store_true", help="JSON で出力する")
+    g.add_argument("--env", action="store_true", help="シェルで eval できる形で出力する")
+    args = p.parse_args()
+
+    machine = detect_or_exit()
+    pick = choose(machine, args.quant, args.offload)
+    if args.env:
+        print(f"QUANT={pick.quant}")
+        print(f"GGUF_FILE={pick.gguf_file}")
+        print(f"OFFLOAD={pick.offload}")
+        cfg = MODE_OFFLOAD_CONFIG[pick.offload]
+        print(f"OFFLOAD_CONFIG='{json.dumps(cfg) if cfg else ''}'")
+        return
+    if args.json:
+        print(json.dumps({"machine": asdict(machine), "choice": asdict(pick),
+                          "offload_config": MODE_OFFLOAD_CONFIG[pick.offload]}, ensure_ascii=False, indent=2))
+        return
+
+    print(f"CPU : {machine.cpu}（{machine.cpu_cores} スレッド, {machine.arch}）")
+    print(f"RAM : {fmt(machine.ram_bytes)}")
+    print(f"GPU : {machine.gpu_name}（VRAM {fmt(machine.vram_bytes)}, compute capability {machine.compute_capability}）")
+    print()
+    print(f"{'量子化':<8}{'オフロード':<12}{'VRAM 見積':>11}{'RAM 見積':>11}  判定")
+    for c in candidates(machine):
+        mark = "選択" if (c.quant, c.offload) == (pick.quant, pick.offload) else ("収まる" if c.fits else "-")
+        print(f"{c.quant:<8}{c.offload:<12}{fmt(c.vram_bytes):>11}{fmt(c.ram_bytes):>11}  {mark}")
+    print()
+    print(f"→ {pick.quant} / {pick.offload}（{pick.gguf_file}）" + ("" if pick.fits else "  ※ 見積もりでは収まらない"))
+
+
+if __name__ == "__main__":
+    main()

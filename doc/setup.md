@@ -1,0 +1,84 @@
+# 導入とトラブル対処
+
+## setup.sh が選ぶビルド
+
+vLLM と PyTorch は CUDA のバージョンごとに別のビルドが配布されている。`setup.sh` はドライバが対応する CUDA のバージョンを読み、
+合うビルドを `.venv` に入れる。端末に依存しないもの（vllm-omni・vllm-gguf-plugin・huggingface_hub・`plugin/`）は `requirements.txt` で固定している。
+CUDA Toolkit は要らない。CUDA のランタイムは PyTorch とともに `.venv` に入るので、必要なのは NVIDIA ドライバだけだ。
+
+| ドライバの対応 CUDA | 選ぶビルド | vLLM 0.32.0 | PyTorch 2.13.0 |
+|---|---|---|---|
+| 13.0 以上（ドライバ 580 以上） | `cu130` | PyPI の標準版 | cu130 版 |
+| 12.0〜12.9 | `cu129` | GitHub リリースの `+cu129` 版 | cu129 版 |
+| 12.0 未満 | 中止 | 配布物なし | |
+
+CUDA 12.0〜12.8 のドライバでは、警告を出したうえで `cu129` を入れる。CUDA 12 系のビルドは同じ 12 系の古いドライバでも動くという
+互換の仕組み（マイナーバージョン互換）に頼るためで、動かなければドライバを 575 以上に上げる。
+compute capability 8.0 未満の GPU・Jetson・glibc 2.28 未満・x86_64 と aarch64 以外の CPU では、入れる前に止める。
+
+入れ終わると GPU で BF16 の行列積を 1 回流して確かめ、判別結果と入った版を `.venv/device-profile.json` に残す。
+既存の `.venv` が別のビルドで作られていれば、自動で作り直す。
+
+```bash
+scripts/setup.sh --detect          # 判別結果だけ表示
+scripts/setup.sh --dry-run         # 空の一時環境で依存を解決し、入る版を表示するだけ
+scripts/setup.sh --variant cu129   # ビルドを手動で指定
+scripts/setup.sh --recreate        # .venv を作り直す
+```
+
+実機で構築まで通したのは `cu130` だけだ。`cu129` は `--dry-run` による依存解決までしか確かめていない。
+
+## download.sh が取得するもの
+
+`download.sh` は、`autoconfig.py` が選んだ量子化の GGUF を 1 つと、ベースモデルの DiT 以外（約 18 GB）を HuggingFace のキャッシュへ取得し、
+GGUF を配布元の `SHA256SUMS` と照合する。量子化を固定したいときは `QWEN_QUANT=Q4_K_M scripts/download.sh` のように指定する。
+回線によっては、HuggingFace の xet 方式の取得が途中で止まる。そのときは `HF_HUB_DISABLE_XET=1` を付けて HTTP で取り直す。
+
+`HF_HOME` や `HF_HUB_CACHE` でキャッシュの場所を変えるなら、`download.sh` と実行時の両方で同じ値にする。
+後述の `run_job.sh` はこれらの変数を引き継がない。
+
+## うまく動かないとき
+
+- **「GPU デバイスが検出できませんでした」で止まる** → メッセージに原因が出る。nvidia-smi が無い（ドライバ未導入）、
+  ドライバと通信できない（読み込まれていない・更新後に再起動していない）、GPU が 1 枚も見えない、`CUDA_VISIBLE_DEVICES` に当てはまる GPU が無い、の 4 通り
+- **「この端末に収まる組み合わせがありません」で止まる** → VRAM がおよそ 12 GB 未満か、RAM が足りない（te-layer で約 24 GiB が目安）。
+  `python3 scripts/autoconfig.py` で各組み合わせの見積もりを確かめる
+- **起動中に `CUDA out of memory`** → ほかのプロセスが GPU を使っているか、見積もりより大きい画像を作ろうとしている。
+  `nvidia-smi` で空きを確かめ、必要なら `QWEN_QUANT` で一段小さい量子化を指定する
+- **`Following weights were not initialized from checkpoint`** → `plugin/` が入っていない。`scripts/setup.sh` をもう一度流す
+- **`LocalEntryNotFoundError`** → 使う量子化のファイルを取得していない。`scripts/download.sh` を流す（量子化を固定しているなら同じ `QWEN_QUANT` を付ける）
+- **`cli.py` が「サーバーに接続できません」で終わる** → `scripts/serve.sh` がまだロード中か、起動していない。`/health` が 200 になるまで待つ
+- **`setup.sh` が「torch から GPU が見えません」で止まる** → ドライバとビルドの組み合わせが合っていない。`--detect` の結果を見て、
+  必要なら `--variant` で指定し直す
+
+## 長いジョブを systemd で動かす（任意）
+
+GNOME などのデスクトップ環境では、メモリが逼迫すると systemd-oomd がデスクトップのセッションごとプロセスを止めることがある。
+`scripts/run_job.sh` は、ジョブを `sudo systemd-run` でログインセッションの外に起動し、メモリ上限（`MemoryHigh=32G`・`MemoryMax=40G`）を付ける。
+上限値は RAM 64 GB の環境に合わせてある。自分の環境に合わせて書き換えること。sudo の権限が要る。
+
+```bash
+scripts/run_job.sh qwen-serve scripts/serve.sh 8091   # ログは logs/qwen-serve-<日時>.log
+sudo systemctl stop qwen-serve                        # 止める
+```
+
+## ディレクトリ構成
+
+```
+.
+├── scripts/
+│   ├── setup.sh        # .venv の構築（ドライバに合うビルドを選ぶ）
+│   ├── autoconfig.py   # CPU・RAM・VRAM の検出と、量子化・オフロード方式の自動選択
+│   ├── download.sh     # HF キャッシュへの取得と SHA256 照合
+│   ├── serve.sh        # OpenAI 互換サーバー
+│   ├── cli.py          # 対話 CLI・非対話の連続生成
+│   ├── request.py      # API へ 1 回だけ送るクライアント
+│   ├── generate.py     # オフライン生成
+│   └── run_job.sh      # systemd-run でメモリ上限を付けて起動（任意）
+├── plugin/             # vLLM-Omni 0.32.0 向けパッチ（vllm.general_plugins）
+├── doc/                # 詳しい文書
+├── prompts/sample.txt  # generate.py 用のプロンプト例（1 行 1 プロンプト）
+├── requirements.txt    # 端末に依存しないパッケージ
+├── outputs/            # 生成物（git 追跡外）
+└── logs/               # run_job.sh のログ（git 追跡外）
+```
