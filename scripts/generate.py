@@ -57,7 +57,8 @@ def parse_args() -> argparse.Namespace:
         "--offload",
         choices=["auto", *autoconfig.MODES],
         default=os.environ.get("QWEN_OFFLOAD", "auto"),
-        help="オフロード方式。none=全部 GPU、te-layer=text encoder を層単位で CPU から流す。既定は端末に合わせて自動",
+        help="オフロード方式。none=全部 GPU、te-layer=text encoder を層単位で CPU から流す、"
+        "full-layer=DiT も層単位で流す（VRAM 8 GB 級向け。遅い）。既定は端末に合わせて自動",
     )
     p.add_argument("--no-vae-tiling", action="store_true", help="VAE のタイル分割デコードを無効化する")
     p.add_argument("--enforce-eager", action="store_true", help="torch.compile と CUDA Graph を無効化する")

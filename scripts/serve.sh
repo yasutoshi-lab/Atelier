@@ -2,7 +2,7 @@
 # OpenAI 互換サーバー（/v1/images/generations）を起動する。
 # 量子化とオフロード方式は scripts/autoconfig.py が端末の VRAM・RAM から選ぶ。
 # 固定したいときは環境変数 QWEN_QUANT（BF16 / Q8_0 / Q6_K / Q5_K_M / Q4_K_M / Q4_0）と
-# QWEN_OFFLOAD（none / te-layer）を設定する。
+# QWEN_OFFLOAD（none / te-layer / full-layer）を設定する。
 # 使い方: scripts/serve.sh [PORT]   既定 8091
 set -euo pipefail
 cd "$(dirname "$0")/.."

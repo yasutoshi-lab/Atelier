@@ -6,6 +6,7 @@ NVIDIA GPU 1 枚で vLLM-Omni 0.32.0 に載せて動かすための環境一式�
 端末の CPU・RAM・VRAM を検出し、収まる中で画質が最も高い量子化とオフロード方式を自動で選んで、取得から起動までを行う。
 VRAM 16 GB・RAM 64 GB の端末では Q8_0 を選び、text encoder（17.5 GB）を 1 層ずつ CPU から GPU へ送る構成で動く。
 1024×1024・50 ステップで 1 枚 83〜123 秒、VRAM のピークは 14,077 MiB だった（RTX 4090 Laptop）。
+VRAM 8 GB 級では DiT も 1 層ずつ送る構成を選び、VRAM のピークは 6.4 GB に下がる（1 枚あたりの時間は約 1.8 倍）。
 vLLM-Omni 0.32.0 のままではこの構成で動かないので、`plugin/` のパッチで補っている。
 
 > [!WARNING]
@@ -16,7 +17,7 @@ vLLM-Omni 0.32.0 のままではこの構成で動かないので、`plugin/` �
 ## 動作要件
 
 - Linux（x86_64 / aarch64、glibc 2.28 以上）、[uv](https://docs.astral.sh/uv/)
-- NVIDIA GPU（compute capability 8.0 以上、VRAM 12 GB 以上）と、対応 CUDA 12.0 以上のドライバ。CUDA Toolkit は不要
+- NVIDIA GPU（compute capability 8.0 以上、VRAM 8 GB 以上）と、対応 CUDA 12.0 以上のドライバ。CUDA Toolkit は不要
 - RAM 32 GB 以上、ディスク 31〜41 GB（モデル 22〜32 GB と `.venv` 約 9 GB。量子化によって変わる）
 
 ## クイックスタート

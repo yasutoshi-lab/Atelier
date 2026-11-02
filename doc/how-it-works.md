@@ -15,8 +15,9 @@ GGUF に入っているのは DiT だけで、残りはベースモデル `Qwen/
 
 ## 量子化とオフロード方式の自動選択
 
-`scripts/autoconfig.py` が端末の CPU・RAM・VRAM を検出し、量子化 6 種とオフロード方式 2 種の全組み合わせについて、必要な VRAM と RAM を見積もる。
-収まる組み合わせのうち、画質（量子化の精度）の高いものを選び、同じ量子化なら転送の少ない方式を選ぶ。
+`scripts/autoconfig.py` が端末の CPU・RAM・VRAM を検出し、量子化 6 種とオフロード方式 3 種の全組み合わせについて、必要な VRAM と RAM を見積もる。
+収まる組み合わせのうち、画質（量子化の精度）の高いものを選び、同じ量子化なら転送の少ない方式を選ぶ。ただし、遅い `full-layer` は
+`none` と `te-layer` のどちらでも収まらないときにだけ選ぶ。
 `download.sh`・`serve.sh`・`generate.py` はどれもこの選択に従うので、端末ごとに設定を書き換える必要はない。
 
 ```
@@ -35,26 +36,27 @@ Q6_K    te-layer       12.7 GiB   24.2 GiB  収まる
 → Q8_0 / te-layer（qwen-image-2.1-UC-Q8_0.gguf）
 ```
 
-オフロード方式は 2 種類ある。`none` はすべての部品を GPU に置く。`te-layer` は text encoder の層を CPU メモリに置き、
+オフロード方式は 3 種類ある。`none` はすべての部品を GPU に置く。`te-layer` は text encoder の層を CPU メモリに置き、
 推論のたびに 1 層ずつ GPU へ転送する（DiT と VAE は GPU に常駐）。text encoder が動くのは 1 枚につき 1 回なので、
-転送のぶん遅くなるのはその 1 回だけだ。
+転送のぶん遅くなるのはその 1 回だけだ。`full-layer` は DiT の 32 層も同じように 1 層ずつ送る。DiT はステップごとに全層を通るので
+転送が毎ステップ入り、1024×1024・50 ステップでは te-layer の約 1.8 倍の時間がかかる。そのかわり VRAM は 6.4 GB で足りる。
 
 見積もりの係数は、RTX 4090 Laptop（VRAM 16 GB・RAM 64 GB）で Q8_0・te-layer・1024×1024・CFG ありを測った値から決めている。
 見積もりから外れやすい点もある。
 
 - VRAM の作業領域（約 2.8 GiB）は 1024×1024 の値で、それより大きい画像では足りなくなる可能性がある【推定】
-- RAM は te-layer でだけ実測した（プロセス 1.6 GB と共有メモリ 19.3 GB）。`none` の RAM は推定
-- 机上の選択結果は、VRAM 12 GB / RAM 32 GB で Q4_K_M・te-layer、24 GB で BF16・te-layer、48 GB 以上で BF16・オフロードなしになる。
-  実機で確かめたのは 16 GB / 64 GB（Q8_0・te-layer）だけで、Q8_0 以外の量子化と `none` は動かしていない
+- RAM は te-layer（プロセスと共有メモリで 20.4 GiB）と full-layer（29.8 GiB）で実測した。`none` の RAM は推定
+- full-layer の VRAM は、te-layer の作業領域を流用した式で見積もるので、実測（6,561 MiB）より約 1.4 GiB 大きく出る
+- 机上の選択結果は、VRAM 8 GB / RAM 64 GB で Q8_0・full-layer、8 GB / 32 GB で Q5_K_M・full-layer、12 GB / 32 GB で Q4_K_M・te-layer、
+  24 GB で BF16・te-layer、48 GB 以上で BF16・オフロードなしになる。実機で動かしたのは RTX 4090 Laptop での Q8_0 の te-layer と full-layer だけで、
+  8 GB の GPU そのもの、Q8_0 以外の量子化、`none` は試していない
 
-VRAM が 12 GB を切る端末では、収まる組み合わせが無いとして止まる。DiT まで層単位で流せば 8 GB 級でも収まる計算になるが、
-GGUF の DiT と組み合わせると、vLLM-Omni 0.32.0 では Triton の GGUF カーネルが `misaligned address` で落ちた（Q8_0 で確認。
-`torch.compile` を切っても同じ）。このため候補から外している。
+VRAM が 8 GB を切る端末では、収まる組み合わせが無いとして止まる。
 
 ## vLLM-Omni へのパッチ
 
-vLLM-Omni 0.32.0 は Qwen-Image-2.1 の GGUF にも、te-layer の構成にも対応していない。最初は vLLM-Omni 標準の、部品を丸ごと入れ替える
-オフロードを試したが、初期化の途中で GPU の 15.5 GB を使い切って止まった。`plugin/qwen21_gguf_patch` はそこを 3 点補う。
+vLLM-Omni 0.32.0 は Qwen-Image-2.1 の GGUF にも、te-layer・full-layer の構成にも対応していない。最初は vLLM-Omni 標準の、部品を丸ごと入れ替える
+オフロードを試したが、初期化の途中で GPU の 15.5 GB を使い切って止まった。`plugin/qwen21_gguf_patch` はそこを 4 点補う。
 site-packages は書き換えず、`vllm.general_plugins` のエントリポイントとして全プロセスで読み込ませている。
 
 - **初期化を CPU で行う。** 2.1 のパイプラインは、オフロードを指定しても text encoder と VAE を初期化の時点で GPU に載せるため、
@@ -64,20 +66,39 @@ site-packages は書き換えず、`vllm.general_plugins` のエントリポイ�
 - **GGUF を text encoder に当てない。** vLLM-Omni は、事前量子化の形式を一覧（`PRE_QUANTIZED_METHODS`）で判別して text encoder から外すが、
   この一覧に `gguf` が無い。そのままだと BF16 の text encoder に GGUF 用の重みの枠が作られ、
   `Following weights were not initialized from checkpoint` で失敗する
+- **層単位オフロードで重みの先頭を 256 バイト境界に揃える。** 下の「full-layer が落ちた原因」を参照
 
 vLLM-Omni を上げるときは、上流で直っていないか確かめてからこのパッチを外す。
 
+## full-layer が落ちた原因
+
+DiT を層単位で流すと、最初は `CUDA error: misaligned address` で落ちた。`torch.compile` を切っても、場所が Triton の GGUF カーネルに
+移るだけで同じだった。
+
+vLLM-Omni の層単位オフロード（`LayerwiseOffloadHook._to_cpu`）は、1 層分の重みをデータ型ごとに 1 本の連続した領域へ隙間なく詰め、
+GPU 側ではその領域を位置で切り出して各重みの実体にする。GGUF の DiT では `uint8` の領域に、量子化済みの重み（`qweight`）と
+1 バイトの種別（`qweight_type`）が交互に並ぶ。このため後ろの重みの先頭が 16 バイト境界からずれ、まとめて読み込む Triton カーネルが
+不正なアドレスを読む。DiT の 1 層では、詰め物なしだと 12 個中 8 個の重みが境界からずれていた。text encoder は BF16 だけなので、
+te-layer では起きない。
+
+パッチは、詰めるときに各重みの開始位置を 256 バイト境界まで進める。環境変数 `QWEN21_LAYERWISE_ALIGN=0` で外せる。
+同じ条件（Q8_0・512×512・4 ステップ）で外すと落ち、付けると通ることを確かめた。full-layer の画像は te-layer の画像とほぼ一致する
+（512×512・20 ステップ・seed 42 で画素の平均差 0.90、PSNR 41.2 dB）。
+
 ## 実測
 
-RTX 4090 Laptop 16 GB・RAM 64 GB、Q8_0・te-layer、2026-11-02。各条件 1 回の計測。
+RTX 4090 Laptop 16 GB・RAM 64 GB、Q8_0、2026-11-02。各条件 1 回の計測。
 
-| 条件 | ロード | 1 枚あたり | VRAM ピーク |
-|---|---:|---:|---:|
-| 512×512・20 ステップ・CFG 4.0 | 54.5 秒 | 7.2 秒 | 未計測 |
-| 1024×1024・50 ステップ・CFG 4.0 | 48.1 秒 | 83〜123 秒 | 14,077 MiB |
+| オフロード | 条件 | ロード | 1 枚あたり | VRAM ピーク | RAM |
+|---|---|---:|---:|---:|---:|
+| te-layer | 512×512・20 ステップ・CFG 4.0 | 54.5 秒 | 7.2 秒 | 未計測 | 未計測 |
+| te-layer | 1024×1024・50 ステップ・CFG 4.0 | 48.1 秒 | 83〜123 秒 | 14,077 MiB | 20.4 GiB |
+| full-layer | 512×512・20 ステップ・CFG 4.0 | 55.5 秒 | 8.9 秒 | 6,561 MiB | 28.3 GiB |
+| full-layer | 1024×1024・50 ステップ・CFG 4.0 | 54.1 秒 | 148.4 秒 | 6,561 MiB | 29.8 GiB |
 
-1024×1024 は `prompts/sample.txt` の 3 プロンプトを続けて作った値で、英語の 2 枚が 83 秒と 86 秒、日本語の 1 枚が 123 秒だった。
-VRAM ピークは `nvidia-smi` を 0.5 秒間隔で記録した最大値で、ほかのプロセスの使用分も含む。
+te-layer の 1024×1024 は `prompts/sample.txt` の 3 プロンプトを続けて作った値で、英語の 2 枚が 83 秒と 86 秒、日本語の 1 枚が 123 秒だった。
+full-layer は英語の 1 枚。VRAM ピークは `nvidia-smi` を 0.5 秒間隔で記録した最大値で、ほかのプロセスの使用分も含む。
+RAM はジョブの cgroup のプロセスメモリと共有メモリの合計の最大値で、ファイルキャッシュは含まない。te-layer の値はサーバー起動中に測った。
 
 ## 検証の範囲
 

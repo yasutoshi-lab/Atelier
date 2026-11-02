@@ -5,11 +5,12 @@
 
 1. 量子化（BF16 > Q8_0 > Q6_K > Q5_K_M > Q4_K_M > Q4_0）とオフロード方式の全組み合わせについて、
    必要な VRAM と RAM を見積もり、端末に収まるものだけを残す
-2. その中で画質（量子化の精度）の高いものを選び、同じ量子化なら転送の少ない方式を選ぶ
+2. DiT まで層単位で流す ``full-layer`` は毎ステップ転送が入って遅くなる（1024×1024・50 ステップで te-layer の約 1.8 倍）。
+   ``none`` か ``te-layer`` で収まる組み合わせがあればそちらを優先し、無いときだけ ``full-layer`` を使う
+3. その中で画質（量子化の精度）の高いものを選び、同じ量子化なら転送の少ない方式を選ぶ
 
-DiT まで層単位で流す方式（vLLM-Omni の ``{"mode":"layer","components":["dit","text_encoder"]}``）は候補にしない。
-GGUF の DiT と組み合わせると、vLLM-Omni 0.32.0 では Triton の GGUF カーネルが ``misaligned address`` で
-落ちる（2026-11-02、Q8_0 で確認。torch.compile の有無によらない）。このため VRAM の下限はおよそ 12 GB になる。
+``full-layer`` は ``plugin/`` の境界揃えパッチ（問題 4）が前提。これが無いと GGUF の Triton カーネルが
+``misaligned address`` で落ちる。
 
 標準ライブラリだけで動く（.venv を作る前でも使える）。
 
@@ -49,17 +50,21 @@ QUANTS: list[tuple[str, str, int]] = [
     ("Q4_K_M", "qwen-image-2.1-UC-Q4_K_M.gguf", 4_604_558_112),
     ("Q4_0", "qwen-image-2.1-UC-Q4_0.gguf", 4_151_573_280),
 ]
-# 速い順。none=全部 GPU、te-layer=text encoder を層単位で CPU から流す（DiT は GPU に常駐）
-MODES = ["none", "te-layer"]
+# 速い順。none=全部 GPU、te-layer=text encoder を層単位で CPU から流す（DiT は GPU に常駐）、
+# full-layer=DiT も層単位で流す（ほかで収まらないときだけ選ぶ）
+MODES = ["none", "te-layer", "full-layer"]
 MODE_OFFLOAD_CONFIG = {
     "none": None,
     "te-layer": {"mode": "layer", "components": ["text_encoder"]},
+    "full-layer": {"mode": "layer", "components": ["dit", "text_encoder"]},
 }
 
 # --- 部品のサイズ（バイト） ---------------------------------------------------
 TE_TOTAL = 17_534_409_013        # text encoder（BF16）全体
 TE_LAYERS = 14_710_000_000       # うち層単位で CPU に置く部分（言語モデル 36 層 13.89 GB＋画像 27 層 0.82 GB）
 TE_REST = TE_TOTAL - TE_LAYERS   # 埋め込み・LM head など、GPU に残る部分
+DIT_NONBLOCK = 176_000_000       # DiT の層以外（GGUF でも BF16 のまま）
+DIT_BLOCKS = 32                  # DiT の層数
 VAE = 1_350_989_512
 
 # --- 実測から決めた係数 --------------------------------------------------------
@@ -71,6 +76,8 @@ VRAM_MARGIN = 512 * MIB
 # 実測は te-layer のみで、ほかの方式は推定
 RAM_BASE = int(6.5 * GIB)
 RAM_HEADROOM = 4 * GIB           # OS・ページキャッシュ用の余裕
+# full-layer の RAM 実測（Q8_0・1024×1024、プロセス＋共有メモリ 29.8 GiB）が、上の積み上げより 2.7 GiB 多かった分の補正
+RAM_FULL_LAYER_EXTRA = 3 * GIB
 
 
 @dataclass
@@ -226,12 +233,18 @@ def estimate(dit_bytes: int, mode: str) -> tuple[int, int]:
     Raises:
         ValueError: 未知のオフロード方式の場合。
     """
+    block = (dit_bytes - DIT_NONBLOCK) // DIT_BLOCKS
     if mode == "none":
         vram = dit_bytes + TE_TOTAL + VAE + WORKSPACE
         ram_offloaded = 0
     elif mode == "te-layer":
         vram = dit_bytes + TE_REST + VAE + WORKSPACE
         ram_offloaded = TE_LAYERS
+    elif mode == "full-layer":
+        # 常駐するのは DiT の層以外と、転送中・次の層の 2 層分。Q8_0・1024×1024 の実測 VRAM ピークは 6,561 MiB で、
+        # この式（作業領域は te-layer の値を流用）は約 1.4 GiB 大きめに出る
+        vram = DIT_NONBLOCK + 2 * block + TE_REST + VAE + WORKSPACE
+        ram_offloaded = TE_LAYERS + (dit_bytes - DIT_NONBLOCK) + RAM_FULL_LAYER_EXTRA
     else:
         raise ValueError(f"未知のオフロード方式: {mode}")
     return vram + VRAM_MARGIN, RAM_BASE + ram_offloaded + RAM_HEADROOM
@@ -274,9 +287,11 @@ def choose(machine: Machine, quant: str | None = None, offload: str | None = Non
     if quant is not None and offload is not None:
         return pool[0]
     fitting = [c for c in pool if c.fits]
-    if fitting:
-        # pool は精度の高い順・速い順に並んでいるので、先頭が最良
-        return fitting[0]
+    preferred = [c for c in fitting if c.offload != "full-layer"]
+    for group in (preferred, fitting):
+        if group:
+            # pool は精度の高い順・速い順に並んでいるので、先頭が最良
+            return group[0]
     sys.exit(
         "この端末に収まる組み合わせがありません"
         f"（VRAM {fmt(machine.vram_bytes)} / RAM {fmt(machine.ram_bytes)}）。"

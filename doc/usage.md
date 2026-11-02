@@ -122,5 +122,5 @@ prompt> exit
 量子化・オフロード方式・条件・所要時間・各ライブラリのバージョンを記録した `run.json`。
 
 量子化とオフロード方式を固定したいときは `--quant`（`BF16` / `Q8_0` / `Q6_K` / `Q5_K_M` / `Q4_K_M` / `Q4_0`）と
-`--offload`（`none` / `te-layer`）を渡す。`serve.sh` と `download.sh` では、同じ指定を環境変数 `QWEN_QUANT`・`QWEN_OFFLOAD` で行う。
+`--offload`（`none` / `te-layer` / `full-layer`）を渡す。`serve.sh` と `download.sh` では、同じ指定を環境変数 `QWEN_QUANT`・`QWEN_OFFLOAD` で行う。
 固定した量子化は、先に `QWEN_QUANT=<量子化> scripts/download.sh` で取得しておく。

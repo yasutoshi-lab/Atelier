@@ -41,11 +41,11 @@ GGUF を配布元の `SHA256SUMS` と照合する。量子化を固定したい�
 
 - **「GPU デバイスが検出できませんでした」で止まる** → メッセージに原因が出る。nvidia-smi が無い（ドライバ未導入）、
   ドライバと通信できない（読み込まれていない・更新後に再起動していない）、GPU が 1 枚も見えない、`CUDA_VISIBLE_DEVICES` に当てはまる GPU が無い、の 4 通り
-- **「この端末に収まる組み合わせがありません」で止まる** → VRAM がおよそ 12 GB 未満か、RAM が足りない（te-layer で約 24 GiB が目安）。
+- **「この端末に収まる組み合わせがありません」で止まる** → VRAM がおよそ 8 GB 未満か、RAM が足りない（te-layer で約 24 GiB、full-layer で約 31 GiB が目安）。
   `python3 scripts/autoconfig.py` で各組み合わせの見積もりを確かめる
 - **起動中に `CUDA out of memory`** → ほかのプロセスが GPU を使っているか、見積もりより大きい画像を作ろうとしている。
   `nvidia-smi` で空きを確かめ、必要なら `QWEN_QUANT` で一段小さい量子化を指定する
-- **`Following weights were not initialized from checkpoint`** → `plugin/` が入っていない。`scripts/setup.sh` をもう一度流す
+- **`Following weights were not initialized from checkpoint`、または full-layer で `misaligned address`** → `plugin/` が入っていない。`scripts/setup.sh` をもう一度流す
 - **`LocalEntryNotFoundError`** → 使う量子化のファイルを取得していない。`scripts/download.sh` を流す（量子化を固定しているなら同じ `QWEN_QUANT` を付ける）
 - **`cli.py` が「サーバーに接続できません」で終わる** → `scripts/serve.sh` がまだロード中か、起動していない。`/health` が 200 になるまで待つ
 - **`setup.sh` が「torch から GPU が見えません」で止まる** → ドライバとビルドの組み合わせが合っていない。`--detect` の結果を見て、
