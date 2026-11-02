@@ -12,7 +12,7 @@ GGUF_FILE=${GGUF_FILE:-qwen-image-2.1-UC-Q8_0.gguf}
 BASE_REPO=Qwen/Qwen-Image-2.1
 
 "$HF" download "$GGUF_REPO" "$GGUF_FILE" README.md SHA256SUMS
-"$HF" download "$BASE_REPO" --exclude "transformer/*.safetensors" "assets/*"
+"$HF" download "$BASE_REPO" --exclude "transformer/*.safetensors" --exclude "assets/*"
 
 # GGUF を配布元の SHA256SUMS と照合する
 SNAP=$("$HF" download "$GGUF_REPO" SHA256SUMS --quiet | xargs dirname)
