@@ -30,6 +30,7 @@ Qwen-Image-2.1-Verification/
 │   ├── serve.sh          # OpenAI 互換サーバー（/v1/images/generations）
 │   ├── request.py        # サーバーへのリクエスト用クライアント
 │   └── run_job.sh        # このホスト用の起動ラッパー（systemd-run + メモリ上限）
+├── plugin/               # vLLM-Omni 0.32.0 向けパッチ（vllm.general_plugins）
 ├── prompts/sample.txt    # 1 行 1 プロンプト
 ├── outputs/              # 生成物（git 追跡外）。実行ごとに <日時>[_ラベル]/ を作る
 └── logs/                 # ジョブのログ（git 追跡外）
@@ -50,7 +51,7 @@ Qwen-Image-2.1-Verification/
 ## セットアップ
 
 ```bash
-scripts/setup.sh      # .venv を作って requirements.txt を入れる
+scripts/setup.sh      # .venv を作って requirements.txt（plugin/ を含む）を入れる
 scripts/download.sh   # 約 27 GB。GGUF は配布元の SHA256SUMS と照合する
 ```
 
@@ -78,7 +79,7 @@ scripts/download.sh   # 約 27 GB。GGUF は配布元の SHA256SUMS と照合す
 | `--negative-prompt` | なし | |
 | `--seed` | 42 | |
 | `--num-images` | 1 | プロンプトごとの枚数 |
-| `--offload` | `model` | `model` / `layerwise` / `none` |
+| `--offload` | `te-layer` | `te-layer` / `model` / `layerwise` / `none`（16 GB では te-layer 以外は OOM） |
 | `--gguf` | Q8_0 | ローカルパス・`repo/file.gguf`・`repo:Q4_K_M` 形式 |
 
 出力は `outputs/<YYYYmmdd-HHMMSS>[_ラベル]/` に PNG と `run.json`（プロンプト・シード・生成条件・所要時間・
@@ -103,26 +104,49 @@ journalctl -u qwen-gen -f        # または logs/qwen-gen-*.log
 `sudo systemd-run` で user@ の外に出し、`MemoryHigh=32G` / `MemoryMax=40G` を付ける。
 メモリ圧力で systemd-oomd が GNOME ごと kill するのを避けるため。
 
-## VRAM 16 GB での設定
+## VRAM 16 GB での設定とパッチ
 
-Q8_0 の transformer（7.6 GB）と BF16 の text encoder（17.5 GB）は同時に GPU に載らない。
-そこで既定では次の設定にしている。
+text encoder（Qwen3-VL 8B, BF16）は単体で 17.5 GB あり、16 GB の GPU に載らない。
+モデル単位のオフロード（text encoder と DiT を交互に GPU へ載せる方式）でも収まらないので、
+**text encoder だけを層単位で CPU から GPU へ流し、DiT は GPU に常駐させる**構成にしている（`--offload te-layer`、既定）。
 
-- `enable_cpu_offload`（モデル単位）: text encoder と DiT を交互に GPU へ載せる
-- `enable_cuda_graph_decode=False`: CUDA Graph が有効だと DiT の重みが GPU に固定され、
-  オフロードしても VRAM が空かない（vLLM-Omni の Qwen-Image-2.1 レシピの記載）
-- `vae_use_tiling`: VAE デコードのピークを下げる
+| GPU に常駐 | サイズ |
+|---|---:|
+| DiT（Q8_0 GGUF） | 7.6 GB |
+| VAE | 1.35 GB |
+| text encoder の層以外（埋め込み・LM head など） | 約 2.8 GB |
 
-text encoder 1 回分の転送が毎リクエストかかるので、そのぶん遅い。
+text encoder の言語モデル 36 層（13.9 GB）と視覚 27 層（0.8 GB）はピン留めした CPU メモリに置き、
+推論時に 1 層ずつ GPU へ転送する。
+
+vLLM-Omni 0.32.0 のままではこの構成で動かないので、`plugin/qwen21_gguf_patch` で 3 点を補っている。
+site-packages は書き換えず、`vllm.general_plugins` のエントリポイントとして全プロセスで読み込む。
+
+1. `gguf` を事前量子化形式（`PRE_QUANTIZED_METHODS`）に登録する。未登録だと GGUF の設定が
+   text encoder にも当たり、「Following weights were not initialized from checkpoint」で失敗する
+2. オフロード時は text encoder と VAE を CPU 上で初期化する。2.1 のパイプラインはオフロード指定に関係なく
+   `.to(self.device)` で GPU に載せるため、ロード中に OOM になる（初代 Qwen-Image には同じ趣旨の修正 #7555 がある）
+3. text encoder の層単位オフロード用の `OffloadPlan` を宣言する（2.1 には宣言が無い）
+
+vLLM-Omni を更新するときは、上流で直っていないか確認してからこのパッチを外すこと。
+
+## 実測（2026-11-02・このホスト）
+
+| 条件 | ロード | 1 枚あたり | VRAM ピーク |
+|---|---:|---:|---:|
+| 512×512・20 ステップ・CFG 4.0 | 54.5 秒 | 7.2 秒 | — |
+| 1024×1024・50 ステップ・CFG 4.0 | 48.1 秒 | 83〜123 秒 | 14,077 MiB |
+
+VRAM ピークは `nvidia-smi` を 0.5 秒間隔で記録した値（他プロセスの使用分を含む）。1 回ずつしか測っていない。
 
 ## 注意
 
 - **ライセンス**: Qwen Research License（ベースモデル準拠）。商用利用の可否は法務に確認すること。
 - **コンテンツフィルタなし**: 配布元の説明では安全チェッカーやフィルタを外した版。
   出力の扱い（保存・共有）に注意する。`outputs/` は git 追跡外にしている。
-- **検証状況**: vLLM-Omni の GGUF 対応表に載っているのは Qwen-Image / 2512 / Edit 系で、
-  Qwen-Image-2.1 の GGUF は対応表に無い。GGUF アダプタはクラス名が `QwenImage` で始まるモデルに
-  一致するので読み込み経路には乗るが、テンソル名の対応は実際に動かして確かめる必要がある。
+- **検証状況**: vLLM-Omni の GGUF 対応表・オフロード対応表のどちらにも Qwen-Image-2.1 は載っていない。
+  上記のパッチを当てたうえで、テキストからの画像生成（T2I）が動くことだけを確かめている。
+  画像を条件にした生成（編集）とサーバー経由（`serve.sh`）は未確認。
 - **NVFP4 版は使えない**: 同じリポジトリの `qwen-image-2.1-UC-NVFP4.safetensors` は ComfyUI
   （comfy-kitchen）形式で、vLLM-Omni が読む ModelOpt 形式ではない。また vLLM-Omni の NVFP4 は
   Blackwell（SM100+）でしか検証されておらず、このホストの Ada（SM89）には FP4 演算器が無い。

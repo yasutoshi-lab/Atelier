@@ -46,9 +46,9 @@ def parse_args() -> argparse.Namespace:
     p.add_argument("--num-images", type=int, default=1, help="プロンプトごとの生成枚数")
     p.add_argument(
         "--offload",
-        choices=["model", "layerwise", "none"],
-        default="model",
-        help="CPU オフロード方式。16GB VRAM では model（DiT と text encoder を交互に GPU へ）が既定",
+        choices=["te-layer", "model", "layerwise", "none"],
+        default="te-layer",
+        help="CPU オフロード方式。te-layer（既定）は text encoder だけを層単位で CPU から流し、DiT は GPU に常駐させる",
     )
     p.add_argument("--no-vae-tiling", action="store_true", help="VAE のタイル分割デコードを無効化する")
     p.add_argument("--enforce-eager", action="store_true", help="torch.compile と CUDA Graph を無効化する")
@@ -130,7 +130,9 @@ def build_omni(args: argparse.Namespace) -> Any:
         "quantization_config": {"method": "gguf", "gguf_model": args.gguf},
         "vae_use_tiling": not args.no_vae_tiling,
     }
-    if args.offload == "model":
+    if args.offload == "te-layer":
+        kwargs["diffusion_offload_config"] = {"mode": "layer", "components": ["text_encoder"]}
+    elif args.offload == "model":
         kwargs["enable_cpu_offload"] = True
         # CUDA Graph decode 有効のままだと DiT の重みが GPU に固定され、オフロードで VRAM が空かない
         kwargs["enable_cuda_graph_decode"] = False

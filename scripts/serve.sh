@@ -10,5 +10,5 @@ BASE=$(.venv/bin/python -c 'from huggingface_hub import snapshot_download as s; 
 exec .venv/bin/vllm serve "$BASE" --omni --served-model-name Qwen/Qwen-Image-2.1 \
   --host 127.0.0.1 --port "$PORT" \
   --diffusion-quantization-config "{\"method\":\"gguf\",\"gguf_model\":\"${GGUF}\"}" \
-  --enable-cpu-offload --no-enable-cuda-graph-decode \
+  --diffusion-offload-config '{"mode":"layer","components":["text_encoder"]}' \
   --vae-use-tiling --max-num-seqs 1
