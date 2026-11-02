@@ -1,0 +1,222 @@
+"""Qwen-Image-2.1 (Q8_0 GGUF) のオフライン画像生成スクリプト。
+
+vLLM-Omni の ``Omni`` エンジンでテキストから画像を生成し、``outputs/<実行ID>/`` に
+PNG と生成条件（JSON）を保存する。transformer の重みだけを GGUF から読み、
+text encoder・VAE・scheduler・tokenizer はベースモデル ``Qwen/Qwen-Image-2.1`` から読む。
+どちらも HuggingFace のデフォルトキャッシュ（``~/.cache/huggingface/hub``）を使う。
+
+Offline text-to-image generation for Qwen-Image-2.1 with a Q8_0 GGUF transformer.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import platform
+import time
+from datetime import datetime
+from pathlib import Path
+from typing import Any
+
+PROJECT_ROOT = Path(__file__).resolve().parent.parent
+DEFAULT_BASE_MODEL = "Qwen/Qwen-Image-2.1"
+DEFAULT_GGUF = "abenzerps/Qwen-Image-2.1-Uncensored-Quantized/qwen-image-2.1-UC-Q8_0.gguf"
+
+
+def parse_args() -> argparse.Namespace:
+    """コマンドライン引数を解釈する。
+
+    Returns:
+        argparse.Namespace: 解釈済みの引数。
+
+    Raises:
+        SystemExit: 引数が不正な場合（argparse の既定動作）。
+    """
+    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    p.add_argument("--prompt", help="生成プロンプト。--prompt-file と排他")
+    p.add_argument("--prompt-file", type=Path, help="1 行 1 プロンプトのテキストファイル（# 始まりと空行は無視）")
+    p.add_argument("--negative-prompt", default=None)
+    p.add_argument("--base-model", default=DEFAULT_BASE_MODEL)
+    p.add_argument("--gguf", default=DEFAULT_GGUF, help="ローカル .gguf / repo/file.gguf / repo:QUANT")
+    p.add_argument("--height", type=int, default=1024)
+    p.add_argument("--width", type=int, default=1024)
+    p.add_argument("--steps", type=int, default=50)
+    p.add_argument("--cfg-scale", type=float, default=4.0, help="true_cfg_scale。1.0 で CFG なし")
+    p.add_argument("--seed", type=int, default=42)
+    p.add_argument("--num-images", type=int, default=1, help="プロンプトごとの生成枚数")
+    p.add_argument(
+        "--offload",
+        choices=["model", "layerwise", "none"],
+        default="model",
+        help="CPU オフロード方式。16GB VRAM では model（DiT と text encoder を交互に GPU へ）が既定",
+    )
+    p.add_argument("--no-vae-tiling", action="store_true", help="VAE のタイル分割デコードを無効化する")
+    p.add_argument("--enforce-eager", action="store_true", help="torch.compile と CUDA Graph を無効化する")
+    p.add_argument("--run-name", default=None, help="出力ディレクトリ名に付ける任意のラベル")
+    p.add_argument("--output-root", type=Path, default=PROJECT_ROOT / "outputs")
+    args = p.parse_args()
+    if bool(args.prompt) == bool(args.prompt_file):
+        p.error("--prompt と --prompt-file のどちらか一方を指定してください")
+    if args.height % 32 or args.width % 32:
+        p.error("--height / --width は 32 の倍数にしてください")
+    return args
+
+
+def load_prompts(args: argparse.Namespace) -> list[str]:
+    """引数からプロンプトの一覧を作る。
+
+    Args:
+        args: ``parse_args`` の戻り値。
+
+    Returns:
+        list[str]: 生成に使うプロンプト。
+
+    Raises:
+        ValueError: プロンプトファイルに有効な行が 1 つもない場合。
+    """
+    if args.prompt:
+        return [args.prompt]
+    lines = [ln.strip() for ln in args.prompt_file.read_text(encoding="utf-8").splitlines()]
+    prompts = [ln for ln in lines if ln and not ln.startswith("#")]
+    if not prompts:
+        raise ValueError(f"有効なプロンプトがありません: {args.prompt_file}")
+    return prompts
+
+
+def build_omni(args: argparse.Namespace) -> Any:
+    """GGUF transformer を読み込んだ ``Omni`` エンジンを作る。
+
+    Args:
+        args: ``parse_args`` の戻り値。
+
+    Returns:
+        vllm_omni.Omni: 初期化済みのエンジン。
+
+    Raises:
+        ValueError: GGUF アダプタが対象モデルに一致しない場合（vLLM-Omni 側で送出）。
+    """
+    from vllm_omni import Omni
+
+    kwargs: dict[str, Any] = {
+        "model": args.base_model,
+        "quantization_config": {"method": "gguf", "gguf_model": args.gguf},
+        "vae_use_tiling": not args.no_vae_tiling,
+    }
+    if args.offload == "model":
+        kwargs["enable_cpu_offload"] = True
+        # CUDA Graph decode 有効のままだと DiT の重みが GPU に固定され、オフロードで VRAM が空かない
+        kwargs["enable_cuda_graph_decode"] = False
+    elif args.offload == "layerwise":
+        kwargs["enable_layerwise_offload"] = True
+    if args.enforce_eager:
+        kwargs["enforce_eager"] = True
+    return Omni(**kwargs)
+
+
+def generate_one(omni: Any, prompt: str, args: argparse.Namespace, seed: int) -> tuple[list[Any], float]:
+    """1 プロンプト分の画像を生成する。
+
+    Args:
+        omni: ``build_omni`` で作ったエンジン。
+        prompt: 生成プロンプト。
+        args: ``parse_args`` の戻り値。
+        seed: この生成に使う乱数シード。
+
+    Returns:
+        tuple[list[PIL.Image.Image], float]: 生成画像と所要秒数。
+
+    Raises:
+        RuntimeError: 出力に画像が含まれていない場合。
+    """
+    import numpy as np
+    from PIL import Image
+    from vllm_omni.diffusion.utils.image_output import extract_images_from_outputs
+    from vllm_omni.inputs.data import OmniDiffusionSamplingParams
+
+    prompt_dict: dict[str, Any] = {"prompt": prompt}
+    if args.negative_prompt:
+        prompt_dict["negative_prompt"] = args.negative_prompt
+    params = OmniDiffusionSamplingParams(
+        height=args.height,
+        width=args.width,
+        seed=seed,
+        true_cfg_scale=args.cfg_scale,
+        num_inference_steps=args.steps,
+        num_outputs_per_prompt=args.num_images,
+    )
+    t0 = time.perf_counter()
+    outputs = omni.generate(prompt_dict, sampling_params_list=[params])
+    elapsed = time.perf_counter() - t0
+    images = extract_images_from_outputs(outputs)
+    if not images:
+        raise RuntimeError("出力に画像が含まれていません")
+    pil = [Image.fromarray(np.asarray(im)) if not isinstance(im, Image.Image) else im for im in images]
+    return pil, elapsed
+
+
+def main() -> None:
+    """プロンプトごとに画像を生成し、PNG とメタデータを保存する。
+
+    Raises:
+        Exception: エンジン初期化・生成で発生した例外をそのまま送出する。
+    """
+    args = parse_args()
+    prompts = load_prompts(args)
+
+    run_id = datetime.now().strftime("%Y%m%d-%H%M%S") + (f"_{args.run_name}" if args.run_name else "")
+    out_dir = args.output_root / run_id
+    out_dir.mkdir(parents=True, exist_ok=True)
+
+    import torch
+    import vllm
+    import vllm_omni
+
+    t_load = time.perf_counter()
+    omni = build_omni(args)
+    load_sec = time.perf_counter() - t_load
+    print(f"[load] {load_sec:.1f}s")
+
+    records = []
+    for i, prompt in enumerate(prompts):
+        seed = args.seed + i
+        images, sec = generate_one(omni, prompt, args, seed)
+        files = []
+        for j, im in enumerate(images):
+            name = f"{i:03d}_{j:02d}_seed{seed}.png"
+            im.save(out_dir / name)
+            files.append(name)
+        print(f"[{i + 1}/{len(prompts)}] {sec:.1f}s -> {', '.join(files)}")
+        records.append({"index": i, "prompt": prompt, "seed": seed, "seconds": round(sec, 2), "files": files})
+
+    meta = {
+        "run_id": run_id,
+        "base_model": args.base_model,
+        "gguf": args.gguf,
+        "params": {
+            "height": args.height,
+            "width": args.width,
+            "steps": args.steps,
+            "cfg_scale": args.cfg_scale,
+            "negative_prompt": args.negative_prompt,
+            "num_images": args.num_images,
+            "offload": args.offload,
+            "vae_tiling": not args.no_vae_tiling,
+            "enforce_eager": args.enforce_eager,
+        },
+        "load_seconds": round(load_sec, 2),
+        "env": {
+            "vllm": vllm.__version__,
+            "vllm_omni": vllm_omni.__version__,
+            "torch": torch.__version__,
+            "cuda": torch.version.cuda,
+            "gpu": torch.cuda.get_device_name(0) if torch.cuda.is_available() else None,
+            "python": platform.python_version(),
+        },
+        "results": records,
+    }
+    (out_dir / "run.json").write_text(json.dumps(meta, ensure_ascii=False, indent=2), encoding="utf-8")
+    print(f"[done] {out_dir}")
+
+
+if __name__ == "__main__":
+    main()

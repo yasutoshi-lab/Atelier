@@ -1,0 +1,4 @@
+# 1 行 1 プロンプト。# 始まりと空行は無視する
+A ceramic teapot on a wooden table, soft morning light, photorealistic
+A red paper kite hanging from a pine tree in a winter courtyard
+夕暮れの京都の路地、石畳と提灯、雨上がりの反射、映画のワンシーンのような構図
