@@ -8,7 +8,11 @@
 
 終了は ``exit`` / ``quit`` / Ctrl-D。
 
-Interactive one-prompt-one-image CLI for a running vLLM-Omni server.
+プロンプトを引数で渡すと対話せずに実行し、``-n`` 枚生成して終了する（``-n 0`` なら Ctrl-C まで）::
+
+    .venv/bin/python scripts/cli.py "A ceramic teapot" -n 4
+
+Interactive (or one-shot) text-to-image CLI for a running vLLM-Omni server.
 """
 
 from __future__ import annotations
@@ -39,6 +43,7 @@ def parse_args() -> argparse.Namespace:
         SystemExit: 引数が不正な場合（argparse の既定動作）。
     """
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    p.add_argument("prompt", nargs="?", default=None, help="指定すると対話せずにこのプロンプトで生成して終了する")
     p.add_argument("-o", "--output-dir", type=Path, default=None, help="保存先。既定は outputs/<日時>_cli/")
     p.add_argument("--size", default="1024x1024", help="幅x高さ（32 の倍数）")
     p.add_argument("--steps", type=int, default=50, help="ステップ数")
@@ -131,11 +136,67 @@ def generate(args: argparse.Namespace, prompt: str, seed: int) -> tuple[bytes, f
     return base64.b64decode(resp["data"][0]["b64_json"]), time.perf_counter() - t0
 
 
-def main() -> None:
-    """対話ループ。プロンプト 1 行ごとに画像 1 枚を保存する。
+def run_batch(args: argparse.Namespace, prompt: str, out_dir: Path, state: dict) -> int:
+    """1 つのプロンプトで ``args.count`` 枚（0 なら Ctrl-C まで）生成して保存する。
+
+    Args:
+        args: ``parse_args`` の戻り値。
+        prompt: 生成プロンプト。
+        out_dir: 保存先。
+        state: ``index``（ファイル連番）と ``saved``（このセッションの保存枚数）を持つ辞書。更新する。
+
+    Returns:
+        int: このプロンプトで保存した枚数。
 
     Raises:
-        SystemExit: サーバーに接続できない場合。
+        なし。通信エラーと Ctrl-C はここで処理して戻る。
+    """
+    history = out_dir / "history.jsonl"
+    made = 0
+    try:
+        while args.count == 0 or made < args.count:
+            seed = args.seed + state["saved"] if args.seed is not None else random.randint(0, 2**31 - 1)
+            label = f"[{made + 1}/{args.count}]" if args.count != 1 else ""
+            if args.count == 0:
+                label = f"[{made + 1}]"
+            try:
+                png, sec = generate(args, prompt, seed)
+            except urllib.error.HTTPError as e:
+                print(f"  エラー: HTTP {e.code} {e.read().decode(errors='replace')[:300]}")
+                break
+            except (urllib.error.URLError, OSError) as e:
+                print(f"  エラー: {e}")
+                break
+            state["index"] += 1
+            state["saved"] += 1
+            made += 1
+            path = out_dir / f"{state['index']:03d}_seed{seed}.png"
+            path.write_bytes(png)
+            record = {
+                "file": path.name,
+                "prompt": prompt,
+                "seed": seed,
+                "size": args.size,
+                "steps": args.steps,
+                "cfg_scale": args.cfg_scale,
+                "negative_prompt": args.negative_prompt,
+                "seconds": round(sec, 2),
+                "created": datetime.now().isoformat(timespec="seconds"),
+            }
+            with history.open("a", encoding="utf-8") as f:
+                f.write(json.dumps(record, ensure_ascii=False) + "\n")
+            print(f"  {label + ' ' if label else ''}{sec:.1f}s -> {path}")
+    except KeyboardInterrupt:
+        print(f"\n  中断しました（このプロンプトで {made} 枚。サーバー側の生成中の 1 枚は止まりません）")
+
+    return made
+
+
+def main() -> None:
+    """プロンプトを引数で受け取れば 1 回だけ生成し、無ければ対話ループに入る。
+
+    Raises:
+        SystemExit: サーバーに接続できない場合、または引数指定で 1 枚も保存できなかった場合（終了コード 1）。
     """
     args = parse_args()
     check_server(args.url)
@@ -143,7 +204,21 @@ def main() -> None:
     out_dir = args.output_dir or PROJECT_ROOT / "outputs" / (datetime.now().strftime("%Y%m%d-%H%M%S") + "_cli")
     out_dir.mkdir(parents=True, exist_ok=True)
     history = out_dir / "history.jsonl"
-    index = sum(1 for _ in history.open(encoding="utf-8")) if history.exists() else 0
+    state = {"index": sum(1 for _ in history.open(encoding="utf-8")) if history.exists() else 0, "saved": 0}
+
+    if args.prompt is not None:
+        prompt = args.prompt.strip()
+        if not prompt:
+            sys.exit("プロンプトが空です")
+        print(f"出力先: {out_dir}")
+        print(f"size={args.size} steps={args.steps} cfg={args.cfg_scale} "
+              f"seed={'ランダム' if args.seed is None else args.seed} "
+              f"枚数={'Ctrl-C まで連続' if args.count == 0 else args.count}")
+        run_batch(args, prompt, out_dir, state)
+        print(f"{state['saved']} 枚保存しました: {out_dir}")
+        if state["saved"] == 0:
+            sys.exit(1)
+        return
 
     try:
         import readline  # noqa: F401  行編集と履歴（↑↓）を有効にする
@@ -157,7 +232,6 @@ def main() -> None:
           + (f" negative={args.negative_prompt!r}" if args.negative_prompt else ""))
     print("プロンプトを入力して Enter。空 Enter で直前のプロンプトを再生成（終了: exit / Ctrl-D）\n")
 
-    saved = 0
     last_prompt: str | None = None
     while True:
         try:
@@ -174,44 +248,9 @@ def main() -> None:
             print(f"  （再生成: {prompt}）")
         last_prompt = prompt
 
-        made = 0
-        try:
-            while args.count == 0 or made < args.count:
-                seed = args.seed + saved if args.seed is not None else random.randint(0, 2**31 - 1)
-                label = f"[{made + 1}/{args.count}]" if args.count != 1 else ""
-                if args.count == 0:
-                    label = f"[{made + 1}]"
-                try:
-                    png, sec = generate(args, prompt, seed)
-                except urllib.error.HTTPError as e:
-                    print(f"  エラー: HTTP {e.code} {e.read().decode(errors='replace')[:300]}")
-                    break
-                except (urllib.error.URLError, OSError) as e:
-                    print(f"  エラー: {e}")
-                    break
-                index += 1
-                saved += 1
-                made += 1
-                path = out_dir / f"{index:03d}_seed{seed}.png"
-                path.write_bytes(png)
-                record = {
-                    "file": path.name,
-                    "prompt": prompt,
-                    "seed": seed,
-                    "size": args.size,
-                    "steps": args.steps,
-                    "cfg_scale": args.cfg_scale,
-                    "negative_prompt": args.negative_prompt,
-                    "seconds": round(sec, 2),
-                    "created": datetime.now().isoformat(timespec="seconds"),
-                }
-                with history.open("a", encoding="utf-8") as f:
-                    f.write(json.dumps(record, ensure_ascii=False) + "\n")
-                print(f"  {label + ' ' if label else ''}{sec:.1f}s -> {path}")
-        except KeyboardInterrupt:
-            print(f"\n  中断しました（このプロンプトで {made} 枚。サーバー側の生成中の 1 枚は止まりません）")
+        run_batch(args, prompt, out_dir, state)
 
-    print(f"{saved} 枚保存しました: {out_dir}")
+    print(f"{state['saved']} 枚保存しました: {out_dir}")
 
 
 if __name__ == "__main__":

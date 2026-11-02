@@ -172,6 +172,14 @@ prompt> exit
 .venv/bin/python scripts/cli.py -n 0      # Ctrl-C を押すまで生成し続ける
 ```
 
+プロンプトを引数で渡すと、対話せずに `-n` 枚生成して終了する（スクリプトからの呼び出し向け）。
+1 枚も保存できなかったときは終了コード 1 を返す。
+
+```bash
+.venv/bin/python scripts/cli.py "$PROMPT" -n "$NUM"
+.venv/bin/python scripts/cli.py "A ceramic teapot" -n 4 -o outputs/teapot --size 1024x1024 --steps 50
+```
+
 **同梱クライアント**（`outputs/<日時>_api/` に PNG と条件を保存する）
 
 ```bash
