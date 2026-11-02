@@ -28,7 +28,8 @@ Qwen-Image-2.1-Verification/
 │   ├── download.sh       # HF キャッシュへの取得と SHA256 照合
 │   ├── generate.py       # オフライン生成（Omni エンジン直呼び）
 │   ├── serve.sh          # OpenAI 互換サーバー（/v1/images/generations）
-│   ├── request.py        # サーバーへのリクエスト用クライアント
+│   ├── request.py        # サーバーへのリクエスト用クライアント（1 回きり）
+│   ├── cli.py            # 対話 CLI（1 プロンプト → 1 枚）
 │   └── run_job.sh        # このホスト用の起動ラッパー（systemd-run + メモリ上限）
 ├── plugin/               # vLLM-Omni 0.32.0 向けパッチ（vllm.general_plugins）
 ├── prompts/sample.txt    # 1 行 1 プロンプト
@@ -131,6 +132,35 @@ r = client.images.generate(
 )
 open("out.png", "wb").write(base64.b64decode(r.data[0].b64_json))
 ```
+
+**対話 CLI**（1 行入力するたびに 1 枚保存する）
+
+```bash
+.venv/bin/python scripts/cli.py -o outputs/my-session --size 1024x1024 --steps 50 --seed 42
+```
+
+```
+出力先: outputs/my-session
+size=1024x1024 steps=50 cfg=4.0 seed=42 から +1
+プロンプトを入力して Enter（終了: exit / Ctrl-D）
+
+prompt> A ceramic teapot on a wooden table
+  84.1s -> outputs/my-session/001_seed42.png
+prompt> exit
+```
+
+| 引数 | 既定 | 内容 |
+|---|---|---|
+| `-o`, `--output-dir` | `outputs/<日時>_cli/` | 保存先。既存のディレクトリなら番号を続きから振る |
+| `--size` | `1024x1024` | 幅x高さ（32 の倍数） |
+| `--steps` | 50 | ステップ数 |
+| `--cfg-scale` | 4.0 | 1.0 で CFG なし（速い） |
+| `--negative-prompt` | なし | |
+| `--seed` | ランダム | 指定すると 1 枚ごとに +1 |
+| `--url` | `http://127.0.0.1:8091` | サーバー |
+
+ファイル名は `<連番>_seed<シード>.png`。各生成の条件は保存先の `history.jsonl` に 1 行ずつ追記する。
+空行は無視し、↑↓ で入力履歴をたどれる。サーバーが起動していなければ、起動方法を表示して終了する。
 
 **同梱クライアント**（`outputs/<日時>_api/` に PNG と条件を保存する）
 

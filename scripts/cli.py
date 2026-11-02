@@ -1,0 +1,196 @@
+"""Qwen-Image-2.1 の対話 CLI（1 プロンプト入力 → 1 枚出力）。
+
+起動中のサーバー（``scripts/serve.sh``）へ OpenAI 互換 API でリクエストを送る。
+出力先と生成パラメータは起動時の引数で決め、あとはプロンプトを 1 行入力するたびに画像を 1 枚保存する。
+各生成の条件は出力先の ``history.jsonl`` に 1 行ずつ追記する。
+
+終了は ``exit`` / ``quit`` / Ctrl-D。空行は無視する。
+
+Interactive one-prompt-one-image CLI for a running vLLM-Omni server.
+"""
+
+from __future__ import annotations
+
+import argparse
+import base64
+import json
+import random
+import sys
+import time
+import urllib.error
+import urllib.request
+from datetime import datetime
+from pathlib import Path
+
+PROJECT_ROOT = Path(__file__).resolve().parent.parent
+MODEL = "Qwen/Qwen-Image-2.1"
+EXIT_WORDS = {"exit", "quit", ":q"}
+
+
+def parse_args() -> argparse.Namespace:
+    """起動時の引数を解釈する。
+
+    Returns:
+        argparse.Namespace: 解釈済みの引数。
+
+    Raises:
+        SystemExit: 引数が不正な場合（argparse の既定動作）。
+    """
+    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    p.add_argument("-o", "--output-dir", type=Path, default=None, help="保存先。既定は outputs/<日時>_cli/")
+    p.add_argument("--size", default="1024x1024", help="幅x高さ（32 の倍数）")
+    p.add_argument("--steps", type=int, default=50, help="ステップ数")
+    p.add_argument("--cfg-scale", type=float, default=4.0, help="true_cfg_scale。1.0 で CFG なし（速い）")
+    p.add_argument("--negative-prompt", default=None)
+    p.add_argument(
+        "--seed",
+        type=int,
+        default=None,
+        help="最初のシード。指定すると 1 枚ごとに +1 する。省略時は毎回ランダム",
+    )
+    p.add_argument("--url", default="http://127.0.0.1:8091", help="サーバーの URL")
+    p.add_argument("--timeout", type=int, default=1800, help="1 リクエストのタイムアウト秒数")
+    args = p.parse_args()
+    try:
+        w, h = (int(v) for v in args.size.lower().split("x"))
+    except ValueError:
+        p.error("--size は 1024x1024 の形式で指定してください")
+    if w % 32 or h % 32:
+        p.error("--size の幅・高さは 32 の倍数にしてください")
+    return args
+
+
+def check_server(url: str) -> None:
+    """サーバーが受付可能か確かめる。
+
+    Args:
+        url: サーバーの URL。
+
+    Raises:
+        SystemExit: 接続できない場合（起動方法を表示して終了する）。
+    """
+    try:
+        with urllib.request.urlopen(f"{url}/health", timeout=5) as r:
+            if r.status == 200:
+                return
+    except (urllib.error.URLError, OSError):
+        pass
+    sys.exit(
+        f"サーバーに接続できません: {url}\n"
+        "先に起動してください: scripts/run_job.sh qwen-serve scripts/serve.sh 8091"
+    )
+
+
+def generate(args: argparse.Namespace, prompt: str, seed: int) -> tuple[bytes, float]:
+    """1 枚生成して PNG のバイト列を返す。
+
+    Args:
+        args: ``parse_args`` の戻り値。
+        prompt: 生成プロンプト。
+        seed: 乱数シード。
+
+    Returns:
+        tuple[bytes, float]: PNG データと所要秒数。
+
+    Raises:
+        urllib.error.HTTPError: サーバーがエラーを返した場合。
+        urllib.error.URLError: 接続に失敗した場合。
+    """
+    body = {
+        "model": MODEL,
+        "prompt": prompt,
+        "size": args.size,
+        "n": 1,
+        "seed": seed,
+        "num_inference_steps": args.steps,
+        "true_cfg_scale": args.cfg_scale,
+        "response_format": "b64_json",
+        "output_format": "png",
+    }
+    if args.negative_prompt:
+        body["negative_prompt"] = args.negative_prompt
+    req = urllib.request.Request(
+        f"{args.url}/v1/images/generations",
+        data=json.dumps(body).encode(),
+        headers={"Content-Type": "application/json"},
+    )
+    t0 = time.perf_counter()
+    with urllib.request.urlopen(req, timeout=args.timeout) as r:
+        resp = json.load(r)
+    return base64.b64decode(resp["data"][0]["b64_json"]), time.perf_counter() - t0
+
+
+def main() -> None:
+    """対話ループ。プロンプト 1 行ごとに画像 1 枚を保存する。
+
+    Raises:
+        SystemExit: サーバーに接続できない場合。
+    """
+    args = parse_args()
+    check_server(args.url)
+
+    out_dir = args.output_dir or PROJECT_ROOT / "outputs" / (datetime.now().strftime("%Y%m%d-%H%M%S") + "_cli")
+    out_dir.mkdir(parents=True, exist_ok=True)
+    history = out_dir / "history.jsonl"
+    index = sum(1 for _ in history.open(encoding="utf-8")) if history.exists() else 0
+
+    try:
+        import readline  # noqa: F401  行編集と履歴（↑↓）を有効にする
+    except ImportError:
+        pass
+
+    seed_desc = f"{args.seed} から +1" if args.seed is not None else "ランダム"
+    print(f"出力先: {out_dir}")
+    print(f"size={args.size} steps={args.steps} cfg={args.cfg_scale} seed={seed_desc}"
+          + (f" negative={args.negative_prompt!r}" if args.negative_prompt else ""))
+    print("プロンプトを入力して Enter（終了: exit / Ctrl-D）\n")
+
+    count = 0
+    while True:
+        try:
+            prompt = input("prompt> ").strip()
+        except (EOFError, KeyboardInterrupt):
+            print()
+            break
+        if not prompt:
+            continue
+        if prompt.lower() in EXIT_WORDS:
+            break
+
+        seed = args.seed + count if args.seed is not None else random.randint(0, 2**31 - 1)
+        try:
+            png, sec = generate(args, prompt, seed)
+        except urllib.error.HTTPError as e:
+            print(f"  エラー: HTTP {e.code} {e.read().decode(errors='replace')[:300]}")
+            continue
+        except (urllib.error.URLError, OSError) as e:
+            print(f"  エラー: {e}")
+            continue
+        except KeyboardInterrupt:
+            print("\n  中断しました（サーバー側の生成は止まりません）")
+            continue
+
+        index += 1
+        count += 1
+        path = out_dir / f"{index:03d}_seed{seed}.png"
+        path.write_bytes(png)
+        record = {
+            "file": path.name,
+            "prompt": prompt,
+            "seed": seed,
+            "size": args.size,
+            "steps": args.steps,
+            "cfg_scale": args.cfg_scale,
+            "negative_prompt": args.negative_prompt,
+            "seconds": round(sec, 2),
+            "created": datetime.now().isoformat(timespec="seconds"),
+        }
+        with history.open("a", encoding="utf-8") as f:
+            f.write(json.dumps(record, ensure_ascii=False) + "\n")
+        print(f"  {sec:.1f}s -> {path}")
+
+    print(f"{count} 枚保存しました: {out_dir}")
+
+
+if __name__ == "__main__":
+    main()
