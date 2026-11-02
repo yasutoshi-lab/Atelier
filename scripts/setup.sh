@@ -54,6 +54,7 @@ GLIBC=$(getconf GNU_LIBC_VERSION 2>/dev/null | awk '{print $2}')
 [[ -n "$GLIBC" ]] || die "glibc の版を取得できません（glibc 以外の libc は対象外）"
 ver_ge "$GLIBC" 2.28 || die "glibc $GLIBC は古すぎます（配布物は manylinux_2_28 以上）"
 
+command -v uv >/dev/null || die "uv が見つかりません（https://docs.astral.sh/uv/ の手順で入れてください）"
 command -v nvidia-smi >/dev/null || die "nvidia-smi が見つかりません（NVIDIA GPU とドライバが必要）"
 DRIVER=$(nvidia-smi --query-gpu=driver_version --format=csv,noheader | awk 'NR==1')
 DRIVER_CUDA=$(nvidia-smi | grep -oE 'CUDA Version: [0-9]+\.[0-9]+' | awk 'NR==1{print $3}')

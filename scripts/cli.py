@@ -93,7 +93,7 @@ def check_server(url: str) -> None:
         pass
     sys.exit(
         f"サーバーに接続できません: {url}\n"
-        "先に起動してください: scripts/run_job.sh qwen-serve scripts/serve.sh 8091"
+        "先に起動してください: scripts/serve.sh 8091（ロードに約 50 秒かかる）"
     )
 
 
