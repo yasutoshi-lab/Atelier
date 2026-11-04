@@ -1,6 +1,6 @@
 """Qwen-Image-2.1 を GGUF・VRAM 16GB で動かすための vLLM-Omni 向けパッチ。
 
-vLLM-Omni 0.32.0 の ``QwenImage21Pipeline`` には、次の 3 つの問題がある。
+vLLM-Omni 0.32.0 の ``QwenImage21Pipeline``（と vllm-gguf-plugin 0.0.5）には、次の問題がある。
 
 1. グローバルの量子化設定を Qwen3-VL text encoder にもそのまま渡す。事前量子化形式は
    ``PRE_QUANTIZED_METHODS`` に入っていれば text encoder 側で外されるが、``gguf`` は登録されていない。
@@ -11,6 +11,9 @@ vLLM-Omni 0.32.0 の ``QwenImage21Pipeline`` には、次の 3 つの問題が�
    単体で 16GB を超えるので、モデル単位の入れ替えでは GPU に載らない。
 4. 層単位オフロードは 1 層分の重みをデータ型ごとに隙間なく詰めて転送する。GGUF の DiT を層単位で流すと、
    量子化済みの重み（uint8）の先頭が 16 バイト境界からずれ、GGUF の Triton カーネルが ``misaligned address`` で落ちる。
+5. vllm-gguf-plugin の拡散モデル用 ``DiffusionGGUFLinearMethod.apply`` は、q・k・v で量子化方式が混在する融合層
+   （Q5_K_M・Q4_K_M の ``to_qkv``）でシャードごとの出力を ``axis=1`` で連結する。入力は ``(B, L, C)`` の 3 次元なので
+   トークンの軸で連結されて ``(B, 3L, C)`` になり、``qkv.split`` で落ちる（#8）。
 
 ``vllm.general_plugins`` のエントリポイントとして登録するので、エンジンのワーカープロセスでも読み込まれる。
 
@@ -84,6 +87,7 @@ def register() -> None:
         _register_gguf_as_prequantized()
         _patch_pipeline()
         _patch_layerwise_alignment()
+        _patch_gguf_mixed_shard_concat()
     except ImportError:
         return
 
@@ -158,3 +162,47 @@ def _patch_layerwise_alignment() -> None:
 
     hook_cls._to_cpu = staticmethod(_to_cpu)
     hook_cls._qwen21_align_patched = True
+
+
+def _patch_gguf_mixed_shard_concat() -> None:
+    """量子化方式が混在する融合層の出力を、最後の軸で連結するように直す（問題 5）。
+
+    ``DiffusionGGUFLinearMethod.apply`` のうち、シャードごとに計算して連結する分岐だけを置き換える。
+    全シャードが同じ量子化方式の層や、融合していない層は元の処理に任せる。
+
+    Raises:
+        ImportError: 対象モジュールが無い場合（呼び出し側で握りつぶす）。
+    """
+    import torch
+    from vllm_gguf_plugin.quantization import diffusion_config as dc
+
+    cls = dc.DiffusionGGUFLinearMethod
+    if getattr(cls, "_qwen21_concat_patched", False):
+        return
+    orig_apply = cls.apply
+
+    @functools.wraps(orig_apply)
+    def apply(self, layer, x, bias=None):
+        shard_id = getattr(layer.qweight, "shard_id", [])
+        if not shard_id:
+            return orig_apply(self, layer, x, bias)
+        shard_id = ["q", "k", "v"] if "q" in shard_id else shard_id
+        type_param = layer.qweight_type
+        fallback = getattr(type_param, "weight_type", None)
+        if fallback is None:
+            fallback = next(iter(type_param.shard_weight_type.values()))
+        types = [type_param.shard_weight_type.get(idx, fallback) for idx in shard_id]
+        if len(set(types)) == 1:
+            return orig_apply(self, layer, x, bias)
+        qweight = layer.qweight
+        result = []
+        for idx, qweight_type in zip(shard_id, types):
+            start, end, size = qweight.shard_offset_map[idx]
+            result.append(dc.dequant_gemm_gguf(x, qweight[start:end, :size].contiguous(), qweight_type))
+        out = torch.cat(result, dim=-1)
+        if bias is not None:
+            out.add_(bias)
+        return out
+
+    cls.apply = apply
+    cls._qwen21_concat_patched = True

@@ -31,7 +31,7 @@ scripts/setup.sh --recreate        # .venv を作り直す
 ## download.sh が取得するもの
 
 `download.sh` は、`autoconfig.py` が選んだ量子化の GGUF を 1 つと、ベースモデルの DiT 以外（約 18 GB）を HuggingFace のキャッシュへ取得し、
-GGUF を配布元の `SHA256SUMS` と照合する。量子化を固定したいときは `QWEN_QUANT=Q4_0 scripts/download.sh` のように指定する。
+GGUF を配布元の `SHA256SUMS` と照合する。量子化を固定したいときは `QWEN_QUANT=Q4_K_M scripts/download.sh` のように指定する。
 GGUF は配布元のリビジョン `7959e65` に固定して取得する（配布元の `main` は Turbo 版に差し替わっている。#5）。
 回線によっては、HuggingFace の xet 方式の取得が途中で止まる。そのときは `HF_HUB_DISABLE_XET=1` を付けて HTTP で取り直す。
 
@@ -46,12 +46,12 @@ GGUF は配布元のリビジョン `7959e65` に固定して取得する（配�
   `python3 scripts/autoconfig.py` で各組み合わせの見積もりを確かめる
 - **起動中に `CUDA out of memory`** → ほかのプロセスが GPU を使っているか、見積もりより大きい画像を作ろうとしている。
   `nvidia-smi` で空きを確かめ、必要なら `QWEN_QUANT` で一段小さい量子化を指定する
-- **`Following weights were not initialized from checkpoint`、または full-layer で `misaligned address`** → `plugin/` が入っていない。`scripts/setup.sh` をもう一度流す
+- **`Following weights were not initialized from checkpoint`、full-layer で `misaligned address`、または Q5_K_M・Q4_K_M で
+  `Split sizes add up to 12288`** → `plugin/` が入っていない。`scripts/setup.sh` をもう一度流す
 - **「GGUF がキャッシュにありません」・`LocalEntryNotFoundError`** → 使う量子化のファイル（またはベースモデル）を取得していない。
   `scripts/download.sh` を流す（量子化を固定しているなら同じ `QWEN_QUANT` を付ける）
 - **`cli.py` が「サーバーに接続できません」で終わる** → `scripts/serve.sh` がまだロード中か、起動していない。`/health` が 200 になるまで待つ。
   Web UI では、画面上部の状態が 🟢 になるまで待つ（🔴 ならログの末尾に原因が出る）
-- **「Q5_K_M（Q4_K_M）はこの環境では使えません」で止まる** → この 2 つは vLLM-Omni 0.32.0 で起動できない（#8）。Q6_K か Q4_0 を指定する
 - **`download.sh` が `404 Client Error` / `Entry Not Found` で止まる** → 配布元がリビジョン `7959e65` を消した可能性がある。
   取得済みのファイルはキャッシュに残っていれば使える
 - **`setup.sh` が「torch から GPU が見えません」で止まる** → ドライバとビルドの組み合わせが合っていない。`--detect` の結果を見て、

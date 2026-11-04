@@ -61,12 +61,9 @@ QUANTS: list[tuple[str, str, int]] = [
     ("Q4_K_M", "qwen-image-2.1-UC-Q4_K_M.gguf", 4_604_558_112),
     ("Q4_0", "qwen-image-2.1-UC-Q4_0.gguf", 4_151_573_280),
 ]
-# この環境（vLLM-Omni 0.32.0・vllm-gguf-plugin 0.0.5）で起動できない量子化と理由。自動選択・Web UI の選択肢から外し、
-# 明示的に指定されたら起動前に止める。どちらも q・k と v で量子化方式が混在し、ウォームアップで落ちる（#8）
-UNSUPPORTED: dict[str, str] = {
-    "Q5_K_M": "q・k と v で量子化方式が混在し、vLLM-Omni がウォームアップで落ちる（#8）",
-    "Q4_K_M": "q・k と v で量子化方式が混在し、vLLM-Omni がウォームアップで落ちる（#8）",
-}
+# この環境で起動できない量子化と理由（名前 → 理由）。自動選択・Web UI の選択肢から外し、明示的に指定されたら起動前に止める。
+# Q5_K_M・Q4_K_M は q・k と v で量子化方式が混在してウォームアップで落ちていたが、plugin/ のパッチ（問題 5）で直した（#8）
+UNSUPPORTED: dict[str, str] = {}
 # 速い順。none=全部 GPU、te-layer=text encoder を層単位で CPU から流す（DiT は GPU に常駐）、
 # full-layer=DiT も層単位で流す（ほかで収まらないときだけ選ぶ）
 MODES = ["none", "te-layer", "full-layer"]
