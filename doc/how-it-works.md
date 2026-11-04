@@ -36,8 +36,7 @@ GGUF の配布元 `abenzerps/Qwen-Image-2.1-Uncensored-Quantized` は、2026-11-
 `download.sh`・`serve.sh`・`generate.py` はどれもこの選択に従うので、端末ごとに設定を書き換える必要はない。
 `serve.sh`・`generate.py`（`--local`）は、取得済みの量子化だけを候補にする。
 
-Q5_K_M と Q4_K_M は候補から外している（`autoconfig.UNSUPPORTED`）。この 2 つは各層の `to_q`・`to_k` が Q5_K / Q4_K、`to_v` が Q6_K で、
-vLLM が q・k・v をまとめて読む層の中で量子化方式が混ざる。vLLM-Omni 0.32.0 ではウォームアップで `qkv.split` の形が合わずに落ちる（#8）。
+この環境で起動できない量子化は `autoconfig.UNSUPPORTED` に書けば候補から外れる（いまは空）。
 
 ```
 $ python3 scripts/autoconfig.py
@@ -52,8 +51,6 @@ Q8_0    none           28.0 GiB   10.5 GiB    ○     -
 Q8_0    te-layer       14.3 GiB   24.2 GiB    ○     選択
 Q6_K    te-layer       12.7 GiB   24.2 GiB    ○     収まる
 ...
-× Q5_K_M: q・k と v で量子化方式が混在し、vLLM-Omni がウォームアップで落ちる（#8）
-× Q4_K_M: q・k と v で量子化方式が混在し、vLLM-Omni がウォームアップで落ちる（#8）
 → Q8_0 / te-layer（qwen-image-2.1-UC-Q8_0.gguf）
   GGUF: /home/<user>/.cache/huggingface/hub/models--abenzerps--Qwen-Image-2.1-Uncensored-Quantized/snapshots/7959e65…/qwen-image-2.1-UC-Q8_0.gguf
 ```
@@ -69,16 +66,26 @@ Q6_K    te-layer       12.7 GiB   24.2 GiB    ○     収まる
 - VRAM の作業領域（約 2.8 GiB）は 1024×1024 の値で、それより大きい画像では足りなくなる可能性がある【推定】
 - RAM は te-layer（プロセスと共有メモリで 20.4 GiB）と full-layer（29.8 GiB）で実測した。`none` の RAM は推定
 - full-layer の VRAM は、te-layer の作業領域を流用した式で見積もるので、実測（6,561 MiB）より約 1.4 GiB 大きく出る
-- 机上の選択結果は、VRAM 8 GB / RAM 64 GB で Q8_0・full-layer、8 GB / 32 GB で Q4_0・full-layer、12 GB / 32 GB で Q4_0・te-layer、
-  24 GB で BF16・te-layer、48 GB 以上で BF16・オフロードなしになる。実機で動かしたのは RTX 4090 Laptop での Q8_0 の te-layer と full-layer、
-  BF16 の full-layer、Q6_K・Q4_0 の te-layer（後の 3 つは 512×512・8 ステップで 1 枚生成しただけ）。8 GB の GPU そのもの、`none` は試していない
+- 机上の選択結果は、VRAM 8 GB / RAM 64 GB で Q8_0・full-layer、8 GB / 32 GB で Q5_K_M・full-layer、12 GB / 32 GB で Q4_K_M・te-layer、
+  24 GB で BF16・te-layer、48 GB 以上で BF16・オフロードなしになる。8 GB の GPU そのもの、`none` は試していない
+- 実機（RTX 4090 Laptop）で動かした組み合わせは次のとおり。1024×1024・50 ステップで測ったのは Q8_0 と Q4_K_M・te-layer だけで、
+  ほかは 512×512・8 ステップで 1 枚生成しただけ
+
+  | 量子化 | te-layer | full-layer |
+  |---|---|---|
+  | BF16 | - | ○ |
+  | Q8_0 | ○（1024×1024・50 ステップで 83〜123 秒、VRAM ピーク 14,077 MiB） | ○ |
+  | Q6_K | ○ | - |
+  | Q5_K_M | ○ | ○ |
+  | Q4_K_M | ○（1024×1024・50 ステップで 110 秒、VRAM ピーク 11,343 MiB） | ○ |
+  | Q4_0 | ○ | - |
 
 VRAM が 8 GB を切る端末では、収まる組み合わせが無いとして止まる。
 
 ## vLLM-Omni へのパッチ
 
 vLLM-Omni 0.32.0 は Qwen-Image-2.1 の GGUF にも、te-layer・full-layer の構成にも対応していない。最初は vLLM-Omni 標準の、部品を丸ごと入れ替える
-オフロードを試したが、初期化の途中で GPU の 15.5 GB を使い切って止まった。`plugin/qwen21_gguf_patch` はそこを 4 点補う。
+オフロードを試したが、初期化の途中で GPU の 15.5 GB を使い切って止まった。`plugin/qwen21_gguf_patch` はそこを補う（vllm-gguf-plugin の不具合 1 点を含めて 5 点）。
 site-packages は書き換えず、`vllm.general_plugins` のエントリポイントとして全プロセスで読み込ませている。
 
 - **初期化を CPU で行う。** 2.1 のパイプラインは、オフロードを指定しても text encoder と VAE を初期化の時点で GPU に載せるため、
@@ -89,6 +96,7 @@ site-packages は書き換えず、`vllm.general_plugins` のエントリポイ�
   この一覧に `gguf` が無い。そのままだと BF16 の text encoder に GGUF 用の重みの枠が作られ、
   `Following weights were not initialized from checkpoint` で失敗する
 - **層単位オフロードで重みの先頭を 256 バイト境界に揃える。** 下の「full-layer が落ちた原因」を参照
+- **量子化方式が混在する q・k・v の出力を正しい軸で連結する。** 下の「Q5_K_M・Q4_K_M が落ちた原因」を参照
 
 vLLM-Omni を上げるときは、上流で直っていないか確かめてからこのパッチを外す。
 
@@ -106,6 +114,27 @@ te-layer では起きない。
 パッチは、詰めるときに各重みの開始位置を 256 バイト境界まで進める。環境変数 `QWEN21_LAYERWISE_ALIGN=0` で外せる。
 同じ条件（Q8_0・512×512・4 ステップ）で外すと落ち、付けると通ることを確かめた。full-layer の画像は te-layer の画像とほぼ一致する
 （512×512・20 ステップ・seed 42 で画素の平均差 0.90、PSNR 41.2 dB）。
+
+## Q5_K_M・Q4_K_M が落ちた原因
+
+Q5_K_M と Q4_K_M は、サーバーの起動時のウォームアップで `qkv.split` の形が合わずに落ちていた（#8）。
+
+```text
+split(*(FakeTensor(..., size=(1, 3*s87, 4096)), [4096, 4096, 4096]), dim=-1):
+  Split sizes add up to 12288 but got the tensor's size of 4096
+```
+
+この 2 つは、各層の `to_q`・`to_k` が Q5_K / Q4_K、`to_v` が Q6_K で量子化されている（K-quant の「_M」は、一部の重みを
+1 段細かい形式にする）。vLLM は q・k・v を 1 つの層（`to_qkv`）にまとめて読むので、その層の中で量子化方式が混ざる。
+ほかの量子化（BF16・Q8_0・Q6_K・Q4_0）は q・k・v が同じ形式なので起きない。
+
+vllm-gguf-plugin 0.0.5 の拡散モデル用の `DiffusionGGUFLinearMethod.apply` は、形式が混在する層では q・k・v を別々に計算して
+`torch.cat(result, axis=1)` で連結する。言語モデル用の元の実装では入力が `(トークン数, 次元)` の 2 次元なので `axis=1` で正しいが、
+拡散モデルの入力は `(バッチ, トークン数, 次元)` の 3 次元で、`axis=1` だとトークンの軸で連結されてしまう。
+結果は `(1, 3×トークン数, 4096)` になり、本来の `(1, トークン数, 12288)` にならない。パッチはこの分岐だけを置き換え、最後の軸で連結する。
+
+修正後は 2 つとも te-layer・full-layer で起動し、生成できた。512×512・8 ステップ・同じシードで Q8_0 と比べた PSNR は
+Q5_K_M が 35.1 dB、Q4_K_M が 30.6 dB で、構図は同じだった。上流の vllm-gguf-plugin で直ったら、このパッチは外す。
 
 ## 実測
 
