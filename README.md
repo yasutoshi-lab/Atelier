@@ -37,10 +37,10 @@ scripts/serve.sh 8091               # サーバーを起動する（ロードに
 # -> outputs/<日時>_cli/001_seed<シード>.png, 002_seed<シード>.png
 ```
 
-ブラウザから使うときは、サーバーを起動したまま Web UI を立ち上げて http://127.0.0.1:7860 を開く。
+ブラウザから使うときは Web UI を立ち上げて http://127.0.0.1:7860 を開く。サーバーの起動・停止も画面からできる。
 
 ```bash
-.venv/bin/python scripts/webui.py
+.venv/bin/python scripts/webui.py --start-server   # UI と同時にサーバーも起動する。UI を止めるとサーバーも止まる
 ```
 
 GPU やドライバが見つからない端末、収まる組み合わせが無い端末では、原因を表示して止まる。

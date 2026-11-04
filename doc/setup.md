@@ -47,7 +47,11 @@ GGUF を配布元の `SHA256SUMS` と照合する。量子化を固定したい�
   `nvidia-smi` で空きを確かめ、必要なら `QWEN_QUANT` で一段小さい量子化を指定する
 - **`Following weights were not initialized from checkpoint`、または full-layer で `misaligned address`** → `plugin/` が入っていない。`scripts/setup.sh` をもう一度流す
 - **`LocalEntryNotFoundError`** → 使う量子化のファイルを取得していない。`scripts/download.sh` を流す（量子化を固定しているなら同じ `QWEN_QUANT` を付ける）
-- **`cli.py` が「サーバーに接続できません」で終わる／Web UI に 🔴 が出る** → `scripts/serve.sh` がまだロード中か、起動していない。`/health` が 200 になるまで待つ
+- **`cli.py` が「サーバーに接続できません」で終わる** → `scripts/serve.sh` がまだロード中か、起動していない。`/health` が 200 になるまで待つ。
+  Web UI では、画面上部の状態が 🟢 になるまで待つ（🔴 ならログの末尾に原因が出る）
+- **起動時に `404 Client Error` / `Entry Not Found`（`qwen-image-2.1-UC-*.gguf`）** → GGUF の配布元が改名・差し替えされた（#5）。
+  取得済みなら、キャッシュ内のファイルを `GGUF=<snapshots/7959e65…/qwen-image-2.1-UC-Q8_0.gguf の絶対パス> HF_HUB_OFFLINE=1` で渡して起動できる（#6）。
+  Web UI から起動するときは、同じ環境変数を付けて `webui.py` を起動する
 - **`setup.sh` が「torch から GPU が見えません」で止まる** → ドライバとビルドの組み合わせが合っていない。`--detect` の結果を見て、
   必要なら `--variant` で指定し直す
 
@@ -72,7 +76,8 @@ sudo systemctl stop qwen-serve                        # 止める
 │   ├── download.sh     # HF キャッシュへの取得と SHA256 照合
 │   ├── serve.sh        # OpenAI 互換サーバー
 │   ├── cli.py          # 対話 CLI・非対話の連続生成
-│   ├── webui.py        # Web UI（Gradio）
+│   ├── webui.py        # Web UI（Gradio）。サーバーの起動・停止もできる
+│   ├── server_manager.py # webui.py から serve.sh を起動・停止する処理
 │   ├── imagegen.py     # cli.py と webui.py が共有する API 呼び出し・保存処理
 │   ├── request.py      # API へ 1 回だけ送るクライアント
 │   ├── generate.py     # オフライン生成

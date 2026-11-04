@@ -1,7 +1,10 @@
 """Qwen-Image-2.1 の簡易 Web UI（Gradio）。
 
-起動中のサーバー（``scripts/serve.sh``）へ ``cli.py`` と同じ OpenAI 互換 API でリクエストを送る。
-UI 側ではモデルを読み込まない。複数枚は ``n=1`` で 1 枚ずつ送り、できた順にギャラリーへ足す。
+UI は vLLM-Omni サーバーとは別のプロセスとして単独で起動し、サーバーの起動・停止も画面から行える
+（``--start-server`` を付けると、UI の起動と同時にサーバーも起動する）。
+端末で ``scripts/serve.sh`` を起動したサーバーにも、そのままつながる。
+生成は ``cli.py`` と同じ OpenAI 互換 API でサーバーへ送り、UI 側ではモデルを読み込まない。
+複数枚は ``n=1`` で 1 枚ずつ送り、できた順にギャラリーへ足す。
 画像は ``outputs/<日時>_webui/`` に ``<連番>_seed<シード>.png`` で保存し、条件を ``history.jsonl`` に追記する。
 
 待ち受けは既定で ``127.0.0.1`` のみ。サーバーにも UI にも認証がないので、別マシンからは ``ssh -L`` で転送する::
@@ -9,13 +12,14 @@ UI 側ではモデルを読み込まない。複数枚は ``n=1`` で 1 枚ず�
     .venv/bin/python scripts/webui.py            # http://127.0.0.1:7860
     ssh -L 7860:127.0.0.1:7860 <サーバー>        # 別マシンから使うとき
 
-Gradio web UI for a running vLLM-Omni text-to-image server.
+Gradio web UI for a vLLM-Omni text-to-image server, with start/stop management of the server.
 """
 
 from __future__ import annotations
 
 import argparse
 import re
+import signal
 import sys
 import threading
 import urllib.error
@@ -36,6 +40,20 @@ from imagegen import (
     save_image,
     server_problem,
 )
+from server_manager import ServerManager
+
+QUANT_CHOICES = ["auto", "BF16", "Q8_0", "Q6_K", "Q5_K_M", "Q4_K_M", "Q4_0"]
+OFFLOAD_CHOICES = ["auto", "none", "te-layer", "full-layer"]
+LOG_LINES = 14
+STATE_ICONS = {
+    "ready": "🟢",
+    "loading": "🟡",
+    "busy": "🟡",
+    "external": "🔵",
+    "stopped": "⚪",
+    "exited": "🔴",
+    "unmanaged": "🔵",
+}
 
 SIZE_PRESETS = {
     "1024x1024（1:1）": (1024, 1024),
@@ -70,6 +88,16 @@ def parse_args() -> argparse.Namespace:
     p.add_argument("--url", default=DEFAULT_URL, help="画像生成サーバーの URL")
     p.add_argument("--timeout", type=int, default=1800, help="1 リクエストのタイムアウト秒数")
     p.add_argument("-o", "--output-dir", type=Path, default=None, help="保存先。既定は outputs/<日時>_webui/")
+    p.add_argument("--start-server", action="store_true", help="UI の起動と同時に vLLM サーバーも起動する")
+    p.add_argument("--quant", default="auto", choices=QUANT_CHOICES, help="UI から起動するサーバーの量子化の初期値")
+    p.add_argument(
+        "--offload", default="auto", choices=OFFLOAD_CHOICES, help="UI から起動するサーバーのオフロード方式の初期値"
+    )
+    p.add_argument(
+        "--keep-server",
+        action="store_true",
+        help="UI を終了しても、UI から起動したサーバーを止めない（次に UI を起動したとき引き継ぐ）",
+    )
     return p.parse_args()
 
 
@@ -79,14 +107,28 @@ class Session:
     保存先は最初の 1 枚を保存するときに作る。連番は ``history.jsonl`` の行数の続きから振る。
     """
 
-    def __init__(self, url: str, timeout: int, out_dir: Path | None) -> None:
+    def __init__(
+        self,
+        url: str,
+        timeout: int,
+        out_dir: Path | None,
+        manager: ServerManager,
+        quant: str = "auto",
+        offload: str = "auto",
+    ) -> None:
         """
         Args:
             url: 画像生成サーバーの URL。
             timeout: 1 リクエストのタイムアウト秒数。
             out_dir: 保存先。None なら ``outputs/<日時>_webui/``。
+            manager: vLLM サーバーの起動管理。
+            quant: 画面の量子化の初期値。
+            offload: 画面のオフロード方式の初期値。
         """
         self.url = url
+        self.manager = manager
+        self.quant = quant
+        self.offload = offload
         self.timeout = timeout
         self.out_dir = out_dir or new_output_dir("webui")
         self.index = history_count(self.out_dir)
@@ -103,19 +145,23 @@ class Session:
             return self.index
 
 
-def server_status_md(url: str) -> str:
-    """サーバーの状態を Markdown 1 行にする。
+def server_panel(manager: ServerManager) -> tuple[str, str, dict, dict]:
+    """「vLLM サーバー」欄の表示を作る。
 
     Args:
-        url: 画像生成サーバーの URL。
+        manager: vLLM サーバーの起動管理。
 
     Returns:
-        str: 状態表示。
+        tuple: 状態の Markdown、ログの末尾、起動ボタン・停止ボタンの更新。
     """
-    problem = server_problem(url)
-    if problem:
-        return problem_md(problem)
-    return f"🟢 サーバーに接続できます: `{url}`"
+    st = manager.status()
+    head = f"{STATE_ICONS.get(st.state, '')} **vLLM サーバー**: {st.message}　`{manager.url}`"
+    log = manager.log_tail(LOG_LINES)
+    if manager.log_path:
+        head += f"  \n<small>ログ: `{manager.log_path}`</small>"
+    can_start = st.state in ("stopped", "exited")
+    can_stop = st.managed and st.state != "busy"
+    return head, log, gr.update(interactive=can_start), gr.update(interactive=can_stop)
 
 
 def problem_md(problem: str) -> str:
@@ -206,7 +252,13 @@ def make_generate(session: Session):
 
         problem = server_problem(session.url)
         if problem:
-            yield gallery, problem_md(problem)
+            st = session.manager.status()
+            if st.state in ("loading", "busy"):
+                yield gallery, f"🟡 サーバーはまだ準備中です（{st.message}）。🟢 になってから押してください"
+            elif st.state in ("stopped", "exited"):
+                yield gallery, "🔴 サーバーが起動していません。上の「vLLM サーバーの起動・停止」から起動してください"
+            else:
+                yield gallery, problem_md(problem)
             return
 
         lines: list[str] = []
@@ -271,7 +323,20 @@ def build_ui(session: Session) -> gr.Blocks:
     """
     with gr.Blocks(title="Qwen-Image-2.1") as demo:
         gr.Markdown("# Qwen-Image-2.1")
-        server_md = gr.Markdown(server_status_md(session.url))
+        manager = session.manager
+        server_md = gr.Markdown()
+        with gr.Accordion("vLLM サーバーの起動・停止", open=True):
+            with gr.Row():
+                quant = gr.Dropdown(
+                    QUANT_CHOICES, value=session.quant, label="量子化", info="auto は端末の VRAM・RAM から自動で選ぶ"
+                )
+                offload = gr.Dropdown(OFFLOAD_CHOICES, value=session.offload, label="オフロード方式")
+            with gr.Row():
+                srv_start = gr.Button("起動", variant="primary")
+                srv_stop = gr.Button("停止")
+                srv_restart = gr.Button("再起動（設定を変えて起動し直す）")
+            srv_msg = gr.Markdown()
+            srv_log = gr.Textbox(label="サーバーのログ（末尾）", lines=LOG_LINES, max_lines=LOG_LINES, autoscroll=True)
         with gr.Row():
             with gr.Column(scale=2):
                 prompt = gr.Textbox(label="プロンプト", lines=4, placeholder="A ceramic teapot on a wooden table")
@@ -297,7 +362,6 @@ def build_ui(session: Session) -> gr.Blocks:
                 with gr.Row():
                     run = gr.Button("生成", variant="primary")
                     stop = gr.Button("中止")
-                    recheck = gr.Button("サーバー再確認")
                 gr.Markdown(f"<small>{CANCEL_NOTE}</small>")
             with gr.Column(scale=3):
                 gallery = gr.Gallery(label="生成画像", columns=2, height=640, object_fit="contain")
@@ -326,26 +390,74 @@ def build_ui(session: Session) -> gr.Blocks:
             outputs=status,
             cancels=[event],
         )
-        recheck.click(lambda: server_status_md(session.url), outputs=server_md)
-        demo.load(lambda: server_status_md(session.url), outputs=server_md)
+
+        panel = [server_md, srv_log, srv_start, srv_stop]
+
+        def do_start(q: str, o: str) -> str:
+            return manager.start(q, o)
+
+        def do_stop() -> str:
+            return manager.stop()
+
+        def do_restart(q: str, o: str) -> str:
+            stopped = manager.stop()
+            return f"{stopped}。{manager.start(q, o)}"
+
+        # 起動・停止は生成と別の枠で動かす（生成中でも止められるように）
+        srv_start.click(do_start, inputs=[quant, offload], outputs=srv_msg, concurrency_id="server").then(
+            lambda: server_panel(manager), outputs=panel
+        )
+        srv_stop.click(do_stop, outputs=srv_msg, concurrency_id="server").then(
+            lambda: server_panel(manager), outputs=panel
+        )
+        srv_restart.click(do_restart, inputs=[quant, offload], outputs=srv_msg, concurrency_id="server").then(
+            lambda: server_panel(manager), outputs=panel
+        )
+        timer = gr.Timer(2.0)
+        timer.tick(lambda: server_panel(manager), outputs=panel, show_progress="hidden", concurrency_limit=None)
+        demo.load(lambda: server_panel(manager), outputs=panel)
     return demo
 
 
+def _raise_interrupt(signum: int, frame: object) -> None:
+    """SIGTERM を Ctrl-C と同じ扱いにする。"""
+    raise KeyboardInterrupt
+
+
 def main() -> None:
-    """引数を解釈し、サーバーの状態を表示して UI を起動する。"""
+    """引数を解釈して UI を起動する。終了時は、UI から起動したサーバーも止める（``--keep-server`` を除く）。"""
     args = parse_args()
-    session = Session(args.url, args.timeout, args.output_dir)
-    problem = server_problem(args.url)
-    print(problem or f"サーバーに接続できます: {args.url}", file=sys.stderr if problem else sys.stdout)
-    print(f"保存先: {session.out_dir}")
+    manager = ServerManager(args.url)
+    session = Session(args.url, args.timeout, args.output_dir, manager, args.quant, args.offload)
+    st = manager.status()
+    print(f"vLLM サーバー: {st.message}", flush=True)
+    if args.start_server:
+        if st.state in ("stopped", "exited"):
+            print(manager.start(args.quant, args.offload), flush=True)
+        else:
+            print("--start-server: サーバーを起動できる状態ではないので、起動しませんでした", file=sys.stderr)
+    print(f"保存先: {session.out_dir}", flush=True)
+
+    # SIGTERM（systemctl stop・kill）でも後片付けを通す
+    signal.signal(signal.SIGTERM, _raise_interrupt)
     demo = build_ui(session)
     demo.queue(default_concurrency_limit=1)
-    demo.launch(
-        server_name=args.host,
-        server_port=args.port,
-        share=False,
-        allowed_paths=[str(session.out_dir)],
-    )
+    try:
+        demo.launch(
+            server_name=args.host,
+            server_port=args.port,
+            share=False,
+            allowed_paths=[str(session.out_dir)],
+        )
+    except KeyboardInterrupt:
+        pass
+    finally:
+        if args.keep_server:
+            if manager.status().managed:
+                print("vLLM サーバーは動かしたままにします（次に UI を起動すると引き継ぎます）", flush=True)
+        elif manager.status().managed:
+            print("vLLM サーバーを停止します…", flush=True)
+            print(manager.stop(), flush=True)
 
 
 if __name__ == "__main__":
