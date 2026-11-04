@@ -3,4 +3,5 @@
 vllm-omni==0.32.0
 vllm-gguf-plugin==0.0.5
 huggingface_hub==1.33.0
+gradio==6.31.0  # scripts/webui.py
 -e ./plugin

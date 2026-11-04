@@ -47,7 +47,7 @@ GGUF を配布元の `SHA256SUMS` と照合する。量子化を固定したい�
   `nvidia-smi` で空きを確かめ、必要なら `QWEN_QUANT` で一段小さい量子化を指定する
 - **`Following weights were not initialized from checkpoint`、または full-layer で `misaligned address`** → `plugin/` が入っていない。`scripts/setup.sh` をもう一度流す
 - **`LocalEntryNotFoundError`** → 使う量子化のファイルを取得していない。`scripts/download.sh` を流す（量子化を固定しているなら同じ `QWEN_QUANT` を付ける）
-- **`cli.py` が「サーバーに接続できません」で終わる** → `scripts/serve.sh` がまだロード中か、起動していない。`/health` が 200 になるまで待つ
+- **`cli.py` が「サーバーに接続できません」で終わる／Web UI に 🔴 が出る** → `scripts/serve.sh` がまだロード中か、起動していない。`/health` が 200 になるまで待つ
 - **`setup.sh` が「torch から GPU が見えません」で止まる** → ドライバとビルドの組み合わせが合っていない。`--detect` の結果を見て、
   必要なら `--variant` で指定し直す
 
@@ -72,6 +72,8 @@ sudo systemctl stop qwen-serve                        # 止める
 │   ├── download.sh     # HF キャッシュへの取得と SHA256 照合
 │   ├── serve.sh        # OpenAI 互換サーバー
 │   ├── cli.py          # 対話 CLI・非対話の連続生成
+│   ├── webui.py        # Web UI（Gradio）
+│   ├── imagegen.py     # cli.py と webui.py が共有する API 呼び出し・保存処理
 │   ├── request.py      # API へ 1 回だけ送るクライアント
 │   ├── generate.py     # オフライン生成
 │   └── run_job.sh      # systemd-run でメモリ上限を付けて起動（任意）

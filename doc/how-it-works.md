@@ -102,7 +102,7 @@ RAM はジョブの cgroup のプロセスメモリと共有メモリの合計�
 
 ## 検証の範囲
 
-- 確かめたのは、テキストからの画像生成（オフライン生成とサーバー経由。curl・OpenAI SDK・`request.py`・`cli.py`）。
+- 確かめたのは、テキストからの画像生成（オフライン生成とサーバー経由。curl・OpenAI SDK・`request.py`・`cli.py`・`webui.py`）。
   画像を入力に渡す生成（編集）は試していない
 - Qwen-Image-2.1 は、vLLM-Omni 公式ドキュメントの GGUF 対応表にもオフロード対応表にも載っていない。動いているのは上記のパッチを当てた状態
 - 同じ GGUF リポジトリの NVFP4 版（`qwen-image-2.1-UC-NVFP4.safetensors`）は使えない。中身が ComfyUI 用の形式で、
