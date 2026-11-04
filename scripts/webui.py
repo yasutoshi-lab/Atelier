@@ -1,0 +1,464 @@
+"""Qwen-Image-2.1 の簡易 Web UI（Gradio）。
+
+UI は vLLM-Omni サーバーとは別のプロセスとして単独で起動し、サーバーの起動・停止も画面から行える
+（``--start-server`` を付けると、UI の起動と同時にサーバーも起動する）。
+端末で ``scripts/serve.sh`` を起動したサーバーにも、そのままつながる。
+生成は ``cli.py`` と同じ OpenAI 互換 API でサーバーへ送り、UI 側ではモデルを読み込まない。
+複数枚は ``n=1`` で 1 枚ずつ送り、できた順にギャラリーへ足す。
+画像は ``outputs/<日時>_webui/`` に ``<連番>_seed<シード>.png`` で保存し、条件を ``history.jsonl`` に追記する。
+
+待ち受けは既定で ``127.0.0.1`` のみ。サーバーにも UI にも認証がないので、別マシンからは ``ssh -L`` で転送する::
+
+    .venv/bin/python scripts/webui.py            # http://127.0.0.1:7860
+    ssh -L 7860:127.0.0.1:7860 <サーバー>        # 別マシンから使うとき
+
+Gradio web UI for a vLLM-Omni text-to-image server, with start/stop management of the server.
+"""
+
+from __future__ import annotations
+
+import argparse
+import re
+import signal
+import sys
+import threading
+import urllib.error
+from collections.abc import Iterator
+from pathlib import Path
+
+import gradio as gr
+
+from imagegen import (
+    DEFAULT_URL,
+    SEED_MAX,
+    describe_error,
+    history_count,
+    new_output_dir,
+    parse_size,
+    pick_seed,
+    request_image,
+    save_image,
+    server_problem,
+)
+from server_manager import ServerManager
+
+QUANT_CHOICES = ["auto", "BF16", "Q8_0", "Q6_K", "Q5_K_M", "Q4_K_M", "Q4_0"]
+OFFLOAD_CHOICES = ["auto", "none", "te-layer", "full-layer"]
+LOG_LINES = 14
+STATE_ICONS = {
+    "ready": "🟢",
+    "loading": "🟡",
+    "busy": "🟡",
+    "external": "🔵",
+    "stopped": "⚪",
+    "exited": "🔴",
+    "unmanaged": "🔵",
+}
+
+SIZE_PRESETS = {
+    "1024x1024（1:1）": (1024, 1024),
+    "1152x896（4:3 横）": (1152, 896),
+    "896x1152（3:4 縦）": (896, 1152),
+    "1344x768（16:9 横）": (1344, 768),
+    "768x1344（9:16 縦）": (768, 1344),
+    "768x768（1:1 小）": (768, 768),
+    "512x512（試し用）": (512, 512),
+}
+CUSTOM = "カスタム"
+MAX_COUNT = 10
+STOPPED_MSG = "⏹️ 中止しました。サーバー側で生成中だった 1 枚は、できあがると保存先に保存される（ギャラリーには出ない）"
+CANCEL_NOTE = "中止してもサーバー側で生成中の 1 枚は止まらず、終わるまで次の生成は始まりません。"
+
+GalleryItem = tuple[str, str]
+Update = tuple[list[GalleryItem], str]
+
+
+def parse_args() -> argparse.Namespace:
+    """起動時の引数を解釈する。
+
+    Returns:
+        argparse.Namespace: 解釈済みの引数。
+
+    Raises:
+        SystemExit: 引数が不正な場合（argparse の既定動作）。
+    """
+    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    p.add_argument("--host", default="127.0.0.1", help="UI の待ち受けアドレス。認証がないので変えるときは注意")
+    p.add_argument("--port", type=int, default=7860, help="UI の待ち受けポート")
+    p.add_argument("--url", default=DEFAULT_URL, help="画像生成サーバーの URL")
+    p.add_argument("--timeout", type=int, default=1800, help="1 リクエストのタイムアウト秒数")
+    p.add_argument("-o", "--output-dir", type=Path, default=None, help="保存先。既定は outputs/<日時>_webui/")
+    p.add_argument("--start-server", action="store_true", help="UI の起動と同時に vLLM サーバーも起動する")
+    p.add_argument("--quant", default="auto", choices=QUANT_CHOICES, help="UI から起動するサーバーの量子化の初期値")
+    p.add_argument(
+        "--offload", default="auto", choices=OFFLOAD_CHOICES, help="UI から起動するサーバーのオフロード方式の初期値"
+    )
+    p.add_argument(
+        "--keep-server",
+        action="store_true",
+        help="UI を終了しても、UI から起動したサーバーを止めない（次に UI を起動したとき引き継ぐ）",
+    )
+    return p.parse_args()
+
+
+class Session:
+    """UI プロセスで共有する保存先と連番。
+
+    保存先は最初の 1 枚を保存するときに作る。連番は ``history.jsonl`` の行数の続きから振る。
+    """
+
+    def __init__(
+        self,
+        url: str,
+        timeout: int,
+        out_dir: Path | None,
+        manager: ServerManager,
+        quant: str = "auto",
+        offload: str = "auto",
+    ) -> None:
+        """
+        Args:
+            url: 画像生成サーバーの URL。
+            timeout: 1 リクエストのタイムアウト秒数。
+            out_dir: 保存先。None なら ``outputs/<日時>_webui/``。
+            manager: vLLM サーバーの起動管理。
+            quant: 画面の量子化の初期値。
+            offload: 画面のオフロード方式の初期値。
+        """
+        self.url = url
+        self.manager = manager
+        self.quant = quant
+        self.offload = offload
+        self.timeout = timeout
+        self.out_dir = out_dir or new_output_dir("webui")
+        self.index = history_count(self.out_dir)
+        self._lock = threading.Lock()
+
+    def next_index(self) -> int:
+        """次のファイル連番を払い出す。
+
+        Returns:
+            int: 1 始まりの連番。
+        """
+        with self._lock:
+            self.index += 1
+            return self.index
+
+
+def server_panel(manager: ServerManager) -> tuple[str, str, dict, dict]:
+    """「vLLM サーバー」欄の表示を作る。
+
+    Args:
+        manager: vLLM サーバーの起動管理。
+
+    Returns:
+        tuple: 状態の Markdown、ログの末尾、起動ボタン・停止ボタンの更新。
+    """
+    st = manager.status()
+    head = f"{STATE_ICONS.get(st.state, '')} **vLLM サーバー**: {st.message}　`{manager.url}`"
+    log = manager.log_tail(LOG_LINES)
+    if manager.log_path:
+        head += f"  \n<small>ログ: `{manager.log_path}`</small>"
+    can_start = st.state in ("stopped", "exited")
+    can_stop = st.managed and st.state != "busy"
+    return head, log, gr.update(interactive=can_start), gr.update(interactive=can_stop)
+
+
+def problem_md(problem: str) -> str:
+    """``server_problem`` の理由を Markdown にする（URL が自動リンクにならないようコードにする）。
+
+    Args:
+        problem: ``server_problem`` の戻り値。
+
+    Returns:
+        str: 状態表示。
+    """
+    return "🔴 " + re.sub(r"(https?://[^\s（]+)", r"`\1`", problem).replace("\n", "  \n")
+
+
+def make_generate(session: Session):
+    """``Session`` を閉じ込めた生成関数（Gradio の generator）を作る。
+
+    Args:
+        session: 保存先と連番。
+
+    Returns:
+        Callable: Gradio のイベントに渡す関数。
+    """
+
+    def generate(
+        prompt: str,
+        negative_prompt: str,
+        width: float | None,
+        height: float | None,
+        steps: float | None,
+        cfg_scale: float | None,
+        seed: str | None,
+        count: float,
+    ) -> Iterator[Update]:
+        """1 枚ずつ生成し、できるたびにギャラリーと状態表示を更新する。
+
+        Args:
+            prompt: 生成プロンプト。
+            negative_prompt: ネガティブプロンプト（空なら送らない）。
+            width: 幅。
+            height: 高さ。
+            steps: ステップ数。
+            cfg_scale: true_cfg_scale。
+            seed: 最初のシード（文字列）。空ならランダム、指定時は 1 枚ごとに +1。
+            count: 枚数。
+
+        Yields:
+            Update: ギャラリーの項目（画像パス, キャプション）の一覧と、状態表示の Markdown。
+
+        Raises:
+            なし。入力の誤り・通信エラーは状態表示に出して終える。
+        """
+        gallery: list[GalleryItem] = []
+        prompt = (prompt or "").strip()
+        # 空白だけでも送る（CFG を効かせるために空白 1 文字を入れる使い方があるため。cli.py と同じ）
+        negative = negative_prompt or None
+
+        problems = []
+        if not prompt:
+            problems.append("プロンプトを入力してください")
+        size = f"{int(width or 0)}x{int(height or 0)}"
+        try:
+            parse_size(size)
+        except ValueError as e:
+            problems.append(f"{e}（いま {size}）")
+        if not steps or steps < 1:
+            problems.append("ステップ数は 1 以上にしてください")
+        if cfg_scale is None or cfg_scale < 1.0:
+            problems.append("CFG は 1.0 以上にしてください")
+        seed = (seed or "").strip()
+        base_seed = None
+        if seed:
+            try:
+                base_seed = int(seed)
+            except ValueError:
+                problems.append(f"シードは整数で指定してください（いま {seed!r}）")
+            else:
+                if not 0 <= base_seed <= SEED_MAX - (int(count) - 1):
+                    problems.append(f"シードは 0〜{SEED_MAX - (int(count) - 1)} にしてください（枚数ぶん +1 するため）")
+        if problems:
+            yield gallery, "⚠️ " + "  \n⚠️ ".join(problems)
+            return
+
+        steps, count, cfg_scale = int(steps), int(count), float(cfg_scale)
+        notes = []
+        if cfg_scale > 1.0 and not negative:
+            notes.append("ネガティブプロンプトが空なので CFG は無効です（効かせたいときは空白 1 文字を入れる）")
+
+        problem = server_problem(session.url)
+        if problem:
+            st = session.manager.status()
+            if st.state in ("loading", "busy"):
+                yield gallery, f"🟡 サーバーはまだ準備中です（{st.message}）。🟢 になってから押してください"
+            elif st.state in ("stopped", "exited"):
+                yield gallery, "🔴 サーバーが起動していません。上の「vLLM サーバーの起動・停止」から起動してください"
+            else:
+                yield gallery, problem_md(problem)
+            return
+
+        lines: list[str] = []
+        total = 0.0
+
+        def status(head: str) -> str:
+            return "  \n".join([head, *lines, *(f"ℹ️ {n}" for n in notes)])
+
+        for i in range(count):
+            seed_i = pick_seed(base_seed, i)
+            yield gallery, status(f"⏳ {i + 1}/{count} 枚目を生成中（seed={seed_i}）… {CANCEL_NOTE}")
+            try:
+                png, sec = request_image(
+                    session.url,
+                    prompt,
+                    size=size,
+                    seed=seed_i,
+                    steps=steps,
+                    cfg_scale=cfg_scale,
+                    negative_prompt=negative,
+                    timeout=session.timeout,
+                )
+            except (urllib.error.URLError, OSError, ValueError, KeyError, IndexError) as e:
+                # ValueError・KeyError・IndexError は応答が想定の形でない場合（JSON が壊れている、data が無いなど）
+                lines.append(f"❌ {i + 1}/{count} 枚目: {describe_error(e)}")
+                yield gallery, status(f"🔴 エラーで止めました（{len(gallery)} 枚保存）")
+                return
+            record = {
+                "prompt": prompt,
+                "seed": seed_i,
+                "size": size,
+                "steps": steps,
+                "cfg_scale": cfg_scale,
+                "cfg_range": None,
+                "negative_prompt": negative,
+                "seconds": round(sec, 2),
+            }
+            try:
+                path = save_image(session.out_dir, session.next_index(), png, record)
+            except OSError as e:
+                lines.append(f"❌ {i + 1}/{count} 枚目の保存に失敗: {e}")
+                yield gallery, status(f"🔴 エラーで止めました（{len(gallery)} 枚保存）")
+                return
+            total += sec
+            gallery.append((str(path), f"seed={seed_i}"))
+            lines.append(f"✅ {i + 1}/{count} 枚目 seed={seed_i} {sec:.1f}s → `{path.name}`")
+            yield gallery, status(f"⏳ {i + 1}/{count} 枚完了")
+
+        yield gallery, status(f"🟢 {count} 枚完了（計 {total:.1f}s）保存先: `{session.out_dir}`")
+
+    return generate
+
+
+def build_ui(session: Session) -> gr.Blocks:
+    """画面を組み立てる。
+
+    Args:
+        session: 保存先と連番。
+
+    Returns:
+        gr.Blocks: 組み立てた画面。
+    """
+    with gr.Blocks(title="Qwen-Image-2.1") as demo:
+        gr.Markdown("# Qwen-Image-2.1")
+        manager = session.manager
+        server_md = gr.Markdown()
+        with gr.Accordion("vLLM サーバーの起動・停止", open=True):
+            with gr.Row():
+                quant = gr.Dropdown(
+                    QUANT_CHOICES, value=session.quant, label="量子化", info="auto は端末の VRAM・RAM から自動で選ぶ"
+                )
+                offload = gr.Dropdown(OFFLOAD_CHOICES, value=session.offload, label="オフロード方式")
+            with gr.Row():
+                srv_start = gr.Button("起動", variant="primary")
+                srv_stop = gr.Button("停止")
+                srv_restart = gr.Button("再起動（設定を変えて起動し直す）")
+            srv_msg = gr.Markdown()
+            srv_log = gr.Textbox(label="サーバーのログ（末尾）", lines=LOG_LINES, max_lines=LOG_LINES, autoscroll=True)
+        with gr.Row():
+            with gr.Column(scale=2):
+                prompt = gr.Textbox(label="プロンプト", lines=4, placeholder="A ceramic teapot on a wooden table")
+                negative = gr.Textbox(
+                    label="ネガティブプロンプト（任意）",
+                    lines=2,
+                    info="CFG はネガティブプロンプトがあるときだけ効く。避けたい要素が無ければ空白 1 文字でよい",
+                )
+                preset = gr.Dropdown([*SIZE_PRESETS, CUSTOM], value="1024x1024（1:1）", label="サイズ")
+                with gr.Row():
+                    width = gr.Number(1024, label="幅", precision=0, step=32, minimum=32)
+                    height = gr.Number(1024, label="高さ", precision=0, step=32, minimum=32)
+                with gr.Row():
+                    steps = gr.Slider(1, 100, value=50, step=1, label="ステップ数")
+                    cfg = gr.Slider(
+                        1.0, 10.0, value=4.0, step=0.1, label="CFG（true_cfg_scale）", info="1.0 で CFG なし"
+                    )
+                with gr.Row():
+                    seed = gr.Textbox(
+                        label="シード", placeholder="ランダム", info="空ならランダム。指定時は 1 枚ごとに +1"
+                    )
+                    count = gr.Slider(1, MAX_COUNT, value=1, step=1, label="枚数")
+                with gr.Row():
+                    run = gr.Button("生成", variant="primary")
+                    stop = gr.Button("中止")
+                gr.Markdown(f"<small>{CANCEL_NOTE}</small>")
+            with gr.Column(scale=3):
+                gallery = gr.Gallery(label="生成画像", columns=2, height=640, object_fit="contain")
+                status = gr.Markdown()
+
+        preset.change(
+            lambda name: SIZE_PRESETS.get(name, (gr.skip(), gr.skip())),
+            inputs=preset,
+            outputs=[width, height],
+        )
+
+        def match_preset(w: float | None, h: float | None) -> str:
+            return next((k for k, v in SIZE_PRESETS.items() if v == (w, h)), CUSTOM)
+
+        for box in (width, height):
+            box.input(match_preset, inputs=[width, height], outputs=preset)
+        event = run.click(
+            make_generate(session),
+            inputs=[prompt, negative, width, height, steps, cfg, seed, count],
+            outputs=[gallery, status],
+            concurrency_id="generate",
+            concurrency_limit=1,
+        )
+        stop.click(
+            lambda: STOPPED_MSG,
+            outputs=status,
+            cancels=[event],
+        )
+
+        panel = [server_md, srv_log, srv_start, srv_stop]
+
+        def do_start(q: str, o: str) -> str:
+            return manager.start(q, o)
+
+        def do_stop() -> str:
+            return manager.stop()
+
+        def do_restart(q: str, o: str) -> str:
+            stopped = manager.stop()
+            return f"{stopped}。{manager.start(q, o)}"
+
+        # 起動・停止は生成と別の枠で動かす（生成中でも止められるように）
+        srv_start.click(do_start, inputs=[quant, offload], outputs=srv_msg, concurrency_id="server").then(
+            lambda: server_panel(manager), outputs=panel
+        )
+        srv_stop.click(do_stop, outputs=srv_msg, concurrency_id="server").then(
+            lambda: server_panel(manager), outputs=panel
+        )
+        srv_restart.click(do_restart, inputs=[quant, offload], outputs=srv_msg, concurrency_id="server").then(
+            lambda: server_panel(manager), outputs=panel
+        )
+        timer = gr.Timer(2.0)
+        timer.tick(lambda: server_panel(manager), outputs=panel, show_progress="hidden", concurrency_limit=None)
+        demo.load(lambda: server_panel(manager), outputs=panel)
+    return demo
+
+
+def _raise_interrupt(signum: int, frame: object) -> None:
+    """SIGTERM を Ctrl-C と同じ扱いにする。"""
+    raise KeyboardInterrupt
+
+
+def main() -> None:
+    """引数を解釈して UI を起動する。終了時は、UI から起動したサーバーも止める（``--keep-server`` を除く）。"""
+    args = parse_args()
+    manager = ServerManager(args.url)
+    session = Session(args.url, args.timeout, args.output_dir, manager, args.quant, args.offload)
+    st = manager.status()
+    print(f"vLLM サーバー: {st.message}", flush=True)
+    if args.start_server:
+        if st.state in ("stopped", "exited"):
+            print(manager.start(args.quant, args.offload), flush=True)
+        else:
+            print("--start-server: サーバーを起動できる状態ではないので、起動しませんでした", file=sys.stderr)
+    print(f"保存先: {session.out_dir}", flush=True)
+
+    # SIGTERM（systemctl stop・kill）でも後片付けを通す
+    signal.signal(signal.SIGTERM, _raise_interrupt)
+    demo = build_ui(session)
+    demo.queue(default_concurrency_limit=1)
+    try:
+        demo.launch(
+            server_name=args.host,
+            server_port=args.port,
+            share=False,
+            allowed_paths=[str(session.out_dir)],
+        )
+    except KeyboardInterrupt:
+        pass
+    finally:
+        if args.keep_server:
+            if manager.status().managed:
+                print("vLLM サーバーは動かしたままにします（次に UI を起動すると引き継ぎます）", flush=True)
+        elif manager.status().managed:
+            print("vLLM サーバーを停止します…", flush=True)
+            print(manager.stop(), flush=True)
+
+
+if __name__ == "__main__":
+    main()

@@ -1,7 +1,7 @@
 # Qwen-Image-2.1 GGUF on vLLM-Omni
 
 画像生成モデル Qwen-Image-2.1 の GGUF 版（`abenzerps/Qwen-Image-2.1-Uncensored-Quantized`）を、
-NVIDIA GPU 1 枚で vLLM-Omni 0.32.0 に載せて動かすための環境一式。OpenAI 互換 API・対話 CLI・バッチ生成のスクリプトを含む。
+NVIDIA GPU 1 枚で vLLM-Omni 0.32.0 に載せて動かすための環境一式。OpenAI 互換 API・対話 CLI・Web UI・バッチ生成のスクリプトを含む。
 
 端末の CPU・RAM・VRAM を検出し、収まる中で画質が最も高い量子化とオフロード方式を自動で選んで、取得から起動までを行う。
 VRAM 16 GB・RAM 64 GB の端末では Q8_0 を選び、text encoder（17.5 GB）を 1 層ずつ CPU から GPU へ送る構成で動く。
@@ -37,11 +37,17 @@ scripts/serve.sh 8091               # サーバーを起動する（ロードに
 # -> outputs/<日時>_cli/001_seed<シード>.png, 002_seed<シード>.png
 ```
 
+ブラウザから使うときは Web UI を立ち上げて http://127.0.0.1:7860 を開く。サーバーの起動・停止も画面からできる。
+
+```bash
+.venv/bin/python scripts/webui.py --start-server   # UI と同時にサーバーも起動する。UI を止めるとサーバーも止まる
+```
+
 GPU やドライバが見つからない端末、収まる組み合わせが無い端末では、原因を表示して止まる。
 
 ## 文書
 
-- [使い方](doc/usage.md) — API（curl・OpenAI SDK）、対話 CLI、オフライン生成、パラメータ
+- [使い方](doc/usage.md) — API（curl・OpenAI SDK）、対話 CLI、Web UI、オフライン生成、パラメータ
 - [仕組み](doc/how-it-works.md) — 量子化とオフロード方式の自動選択、パッチの内容、実測、検証の範囲
 - [導入とトラブル対処](doc/setup.md) — `setup.sh` が選ぶビルド、エラーごとの対処、ディレクトリ構成
 

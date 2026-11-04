@@ -19,19 +19,24 @@ Interactive (or one-shot) text-to-image CLI for a running vLLM-Omni server.
 from __future__ import annotations
 
 import argparse
-import base64
-import json
 import random
 import re
 import sys
-import time
 import urllib.error
-import urllib.request
-from datetime import datetime
 from pathlib import Path
 
-PROJECT_ROOT = Path(__file__).resolve().parent.parent
-MODEL = "Qwen/Qwen-Image-2.1"
+from imagegen import (
+    DEFAULT_URL,
+    describe_error,
+    history_count,
+    new_output_dir,
+    parse_size,
+    pick_seed,
+    request_image,
+    save_image,
+    server_problem,
+)
+
 EXIT_WORDS = {"exit", "quit", ":q"}
 
 
@@ -70,15 +75,13 @@ def parse_args() -> argparse.Namespace:
         default=1,
         help="1 回の入力で生成する枚数（1 枚ごとに別シード）。0 で Ctrl-C を押すまで生成し続ける",
     )
-    p.add_argument("--url", default="http://127.0.0.1:8091", help="サーバーの URL")
+    p.add_argument("--url", default=DEFAULT_URL, help="サーバーの URL")
     p.add_argument("--timeout", type=int, default=1800, help="1 リクエストのタイムアウト秒数")
     args = p.parse_args()
     try:
-        w, h = (int(v) for v in args.size.lower().split("x"))
-    except ValueError:
-        p.error("--size は 1024x1024 の形式で指定してください")
-    if w % 32 or h % 32:
-        p.error("--size の幅・高さは 32 の倍数にしてください")
+        parse_size(args.size)
+    except ValueError as e:
+        p.error(f"--size: {e}")
     if args.count < 0:
         p.error("--count は 0 以上にしてください")
     args.cfg_min = args.cfg_max = None
@@ -114,67 +117,6 @@ def cfg_desc(args: argparse.Namespace) -> str:
     return f"{args.cfg_min}〜{args.cfg_max} でランダム"
 
 
-def check_server(url: str) -> None:
-    """サーバーが受付可能か確かめる。
-
-    Args:
-        url: サーバーの URL。
-
-    Raises:
-        SystemExit: 接続できない場合（起動方法を表示して終了する）。
-    """
-    try:
-        with urllib.request.urlopen(f"{url}/health", timeout=5) as r:
-            if r.status == 200:
-                return
-    except (urllib.error.URLError, OSError):
-        pass
-    sys.exit(
-        f"サーバーに接続できません: {url}\n"
-        "先に起動してください: scripts/serve.sh 8091（ロードに約 50 秒かかる）"
-    )
-
-
-def generate(args: argparse.Namespace, prompt: str, seed: int, cfg: float) -> tuple[bytes, float]:
-    """1 枚生成して PNG のバイト列を返す。
-
-    Args:
-        args: ``parse_args`` の戻り値。
-        prompt: 生成プロンプト。
-        seed: 乱数シード。
-        cfg: この 1 枚の true_cfg_scale。
-
-    Returns:
-        tuple[bytes, float]: PNG データと所要秒数。
-
-    Raises:
-        urllib.error.HTTPError: サーバーがエラーを返した場合。
-        urllib.error.URLError: 接続に失敗した場合。
-    """
-    body = {
-        "model": MODEL,
-        "prompt": prompt,
-        "size": args.size,
-        "n": 1,
-        "seed": seed,
-        "num_inference_steps": args.steps,
-        "true_cfg_scale": cfg,
-        "response_format": "b64_json",
-        "output_format": "png",
-    }
-    if args.negative_prompt:
-        body["negative_prompt"] = args.negative_prompt
-    req = urllib.request.Request(
-        f"{args.url}/v1/images/generations",
-        data=json.dumps(body).encode(),
-        headers={"Content-Type": "application/json"},
-    )
-    t0 = time.perf_counter()
-    with urllib.request.urlopen(req, timeout=args.timeout) as r:
-        resp = json.load(r)
-    return base64.b64decode(resp["data"][0]["b64_json"]), time.perf_counter() - t0
-
-
 def run_batch(args: argparse.Namespace, prompt: str, out_dir: Path, state: dict) -> int:
     """1 つのプロンプトで ``args.count`` 枚（0 なら Ctrl-C まで）生成して保存する。
 
@@ -191,11 +133,10 @@ def run_batch(args: argparse.Namespace, prompt: str, out_dir: Path, state: dict)
     Raises:
         なし。通信エラーと Ctrl-C はここで処理して戻る。
     """
-    history = out_dir / "history.jsonl"
     made = 0
     try:
         while args.count == 0 or made < args.count:
-            seed = args.seed + state["saved"] if args.seed is not None else random.randint(0, 2**31 - 1)
+            seed = pick_seed(args.seed, state["saved"])
             if args.cfg_min is None:
                 cfg = args.cfg_scale
             else:
@@ -204,21 +145,23 @@ def run_batch(args: argparse.Namespace, prompt: str, out_dir: Path, state: dict)
             if args.count == 0:
                 label = f"[{made + 1}]"
             try:
-                png, sec = generate(args, prompt, seed, cfg)
-            except urllib.error.HTTPError as e:
-                print(f"  エラー: HTTP {e.code} {e.read().decode(errors='replace')[:300]}")
-                break
+                png, sec = request_image(
+                    args.url,
+                    prompt,
+                    size=args.size,
+                    seed=seed,
+                    steps=args.steps,
+                    cfg_scale=cfg,
+                    negative_prompt=args.negative_prompt,
+                    timeout=args.timeout,
+                )
             except (urllib.error.URLError, OSError) as e:
-                print(f"  エラー: {e}")
+                print(f"  エラー: {describe_error(e)}")
                 break
             state["index"] += 1
             state["saved"] += 1
             made += 1
-            cfg_tag = f"_cfg{cfg:.2f}" if args.cfg_min is not None else ""
-            path = out_dir / f"{state['index']:03d}_seed{seed}{cfg_tag}.png"
-            path.write_bytes(png)
             record = {
-                "file": path.name,
                 "prompt": prompt,
                 "seed": seed,
                 "size": args.size,
@@ -227,10 +170,9 @@ def run_batch(args: argparse.Namespace, prompt: str, out_dir: Path, state: dict)
                 "cfg_range": args.cfg_range,
                 "negative_prompt": args.negative_prompt,
                 "seconds": round(sec, 2),
-                "created": datetime.now().isoformat(timespec="seconds"),
             }
-            with history.open("a", encoding="utf-8") as f:
-                f.write(json.dumps(record, ensure_ascii=False) + "\n")
+            cfg_tag = f"_cfg{cfg:.2f}" if args.cfg_min is not None else ""
+            path = save_image(out_dir, state["index"], png, record, cfg_tag)
             cfg_note = f"cfg={cfg} " if args.cfg_min is not None else ""
             print(f"  {label + ' ' if label else ''}{cfg_note}{sec:.1f}s -> {path}")
     except KeyboardInterrupt:
@@ -246,13 +188,14 @@ def main() -> None:
         SystemExit: サーバーに接続できない場合、または引数指定で 1 枚も保存できなかった場合（終了コード 1）。
     """
     args = parse_args()
-    check_server(args.url)
+    problem = server_problem(args.url)
+    if problem:
+        sys.exit(problem)
 
-    out_dir = args.output_dir or PROJECT_ROOT / "outputs" / (datetime.now().strftime("%Y%m%d-%H%M%S") + "_cli")
+    out_dir = args.output_dir or new_output_dir("cli")
     out_dir.mkdir(parents=True, exist_ok=True)
-    history = out_dir / "history.jsonl"
     state = {
-        "index": sum(1 for _ in history.open(encoding="utf-8")) if history.exists() else 0,
+        "index": history_count(out_dir),
         "saved": 0,
         # --seed を指定したときは CFG の並びも再現できるようにする
         "cfg_rng": random.Random(args.seed),
