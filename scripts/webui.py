@@ -28,6 +28,8 @@ from pathlib import Path
 
 import gradio as gr
 
+import autoconfig
+
 from imagegen import (
     DEFAULT_URL,
     SEED_MAX,
@@ -42,7 +44,7 @@ from imagegen import (
 )
 from server_manager import ServerManager
 
-QUANT_CHOICES = ["auto", "BF16", "Q8_0", "Q6_K", "Q5_K_M", "Q4_K_M", "Q4_0"]
+QUANT_CHOICES = ["auto", *(q for q, _, _ in autoconfig.QUANTS)]
 OFFLOAD_CHOICES = ["auto", "none", "te-layer", "full-layer"]
 LOG_LINES = 14
 STATE_ICONS = {
@@ -98,7 +100,11 @@ def parse_args() -> argparse.Namespace:
         action="store_true",
         help="UI を終了しても、UI から起動したサーバーを止めない（次に UI を起動したとき引き継ぐ）",
     )
-    return p.parse_args()
+    args = p.parse_args()
+    problem = quant_problem(args.quant) if args.quant != "auto" else None
+    if problem:
+        p.error(problem.replace("`", ""))
+    return args
 
 
 class Session:
@@ -162,6 +168,30 @@ def server_panel(manager: ServerManager) -> tuple[str, str, dict, dict]:
     can_start = st.state in ("stopped", "exited")
     can_stop = st.managed and st.state != "busy"
     return head, log, gr.update(interactive=can_start), gr.update(interactive=can_stop)
+
+
+def local_quant_choices() -> list[str]:
+    """量子化の選択肢（``auto`` と、取得済みの量子化）を返す。"""
+    return ["auto", *autoconfig.local_quants()]
+
+
+def quant_problem(quant: str) -> str | None:
+    """その量子化でサーバーを起動できなければ理由を返す。
+
+    Args:
+        quant: 量子化（``auto`` で自動）。
+
+    Returns:
+        str | None: 起動できるなら None。そうでなければ利用者向けの理由。
+    """
+    if quant in autoconfig.UNSUPPORTED:
+        return f"{quant} はこの環境では使えません: {autoconfig.UNSUPPORTED[quant]}"
+    have = autoconfig.local_quants()
+    if not have:
+        return f"GGUF がキャッシュに 1 つもありません（`{autoconfig.gguf_snapshot()}`）。`scripts/download.sh` で取得してください"
+    if quant not in ("auto", *have):
+        return f"{quant} の GGUF は取得していません。`{autoconfig.download_hint(quant)}`"
+    return None
 
 
 def problem_md(problem: str) -> str:
@@ -328,7 +358,10 @@ def build_ui(session: Session) -> gr.Blocks:
         with gr.Accordion("vLLM サーバーの起動・停止", open=True):
             with gr.Row():
                 quant = gr.Dropdown(
-                    QUANT_CHOICES, value=session.quant, label="量子化", info="auto は端末の VRAM・RAM から自動で選ぶ"
+                    local_quant_choices(),
+                    value=session.quant,
+                    label="量子化",
+                    info="取得済み（HF キャッシュにある）ものだけを表示。auto はその中から端末の VRAM・RAM に合わせて選ぶ",
                 )
                 offload = gr.Dropdown(OFFLOAD_CHOICES, value=session.offload, label="オフロード方式")
             with gr.Row():
@@ -394,12 +427,16 @@ def build_ui(session: Session) -> gr.Blocks:
         panel = [server_md, srv_log, srv_start, srv_stop]
 
         def do_start(q: str, o: str) -> str:
-            return manager.start(q, o)
+            problem = quant_problem(q)
+            return problem or manager.start(q, o)
 
         def do_stop() -> str:
             return manager.stop()
 
         def do_restart(q: str, o: str) -> str:
+            problem = quant_problem(q)
+            if problem:
+                return problem  # 起動できない設定なら、動いているサーバーは止めない
             stopped = manager.stop()
             return f"{stopped}。{manager.start(q, o)}"
 
@@ -416,6 +453,8 @@ def build_ui(session: Session) -> gr.Blocks:
         timer = gr.Timer(2.0)
         timer.tick(lambda: server_panel(manager), outputs=panel, show_progress="hidden", concurrency_limit=None)
         demo.load(lambda: server_panel(manager), outputs=panel)
+        # 画面を開き直したときに、UI の起動後に取得した量子化も選べるようにする
+        demo.load(lambda: gr.update(choices=local_quant_choices()), outputs=quant)
     return demo
 
 
