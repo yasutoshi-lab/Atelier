@@ -46,7 +46,12 @@ def parse_args() -> argparse.Namespace:
         default=os.environ.get("QWEN_QUANT", "auto"),
         help="GGUF の量子化（auto / BF16 / Q8_0 / Q6_K / Q5_K_M / Q4_K_M / Q4_0）。既定は端末に合わせて自動",
     )
-    p.add_argument("--gguf", default=None, help="GGUF を直接指定する（ローカル .gguf / repo/file.gguf）。--quant より優先")
+    p.add_argument(
+        "--gguf",
+        default=None,
+        help="GGUF を直接指定する（ローカル .gguf / repo/file.gguf）。--quant より優先。"
+        "既定は取得済みの量子化から選び、キャッシュ内のパスを渡す",
+    )
     p.add_argument("--height", type=int, default=1024)
     p.add_argument("--width", type=int, default=1024)
     p.add_argument("--steps", type=int, default=50)
@@ -69,9 +74,11 @@ def parse_args() -> argparse.Namespace:
         p.error("--prompt と --prompt-file のどちらか一方を指定してください")
     if args.height % 32 or args.width % 32:
         p.error("--height / --width は 32 の倍数にしてください")
-    pick = autoconfig.choose(autoconfig.detect_or_exit(), args.quant, args.offload)
+    # --gguf が無ければ取得済みの量子化から選ぶ。repo/file.gguf で渡すと配布元の main を見にいき、
+    # Turbo 版への差し替え（#5）で失敗するので、固定リビジョンのキャッシュ内のパスを渡す
+    pick = autoconfig.choose(autoconfig.detect_or_exit(), args.quant, args.offload, local_only=args.gguf is None)
     args.quant, args.offload = pick.quant, pick.offload
-    args.gguf = args.gguf or f"{autoconfig.GGUF_REPO}/{pick.gguf_file}"
+    args.gguf = args.gguf or str(autoconfig.local_gguf(pick.gguf_file))
     if not pick.fits:
         print(f"警告: {pick.quant} / {pick.offload} は見積もりではこの端末に収まりません", file=sys.stderr)
     print(f"[config] quant={args.quant} offload={args.offload} gguf={args.gguf}")

@@ -18,9 +18,14 @@
 
     python3 scripts/autoconfig.py            # 検出結果・候補・選択を表示
     python3 scripts/autoconfig.py --json     # JSON で出力
-    python3 scripts/autoconfig.py --env      # シェル用（QUANT=... GGUF_FILE=... OFFLOAD=...）
+    python3 scripts/autoconfig.py --env      # シェル用（QUANT=... GGUF_FILE=... GGUF_PATH=... OFFLOAD=...）
+    python3 scripts/autoconfig.py --local    # 取得済み（HF キャッシュにある）量子化の中から選ぶ
 
 環境変数 ``QWEN_QUANT`` / ``QWEN_OFFLOAD`` を設定すると、自動選択より優先する。
+
+GGUF は配布元のリビジョン ``GGUF_REVISION`` に固定する。配布元は 2026-11-04 に Turbo 版へ改名・差し替えされ、
+``main`` には UC 版のファイルが無い（#5）。サーバーやオフライン生成には ``repo/file.gguf`` ではなく
+キャッシュ内のローカルパス（``GGUF_PATH``）を渡し、起動時に Hub へ問い合わせないようにする（#6）。
 
 Pick the GGUF quantization and offload mode that fit this machine.
 """
@@ -31,15 +36,21 @@ import argparse
 import json
 import os
 import platform
+import shlex
 import shutil
 import subprocess
 import sys
 from dataclasses import asdict, dataclass
+from pathlib import Path
 
 GIB = 1024**3
 MIB = 1024**2
 
+# 旧名のまま指定する（新名 abenzerps/Qwen-Image-2.1-Turbo-Quantized へリダイレクトされる）。
+# キャッシュのディレクトリ名はこの名前から決まるので、取得済みのファイルとも合う
 GGUF_REPO = "abenzerps/Qwen-Image-2.1-Uncensored-Quantized"
+# UC 版の GGUF が残っている最後のコミット。配布元がこのコミットを消すと取得できなくなる
+GGUF_REVISION = "7959e658915f52274897fb573ffeda49de8dc16b"
 
 # (名前, ファイル名, バイト数)。上ほど高精度。サイズは HF API の値（2026-11-02）
 QUANTS: list[tuple[str, str, int]] = [
@@ -50,6 +61,12 @@ QUANTS: list[tuple[str, str, int]] = [
     ("Q4_K_M", "qwen-image-2.1-UC-Q4_K_M.gguf", 4_604_558_112),
     ("Q4_0", "qwen-image-2.1-UC-Q4_0.gguf", 4_151_573_280),
 ]
+# この環境（vLLM-Omni 0.32.0・vllm-gguf-plugin 0.0.5）で起動できない量子化と理由。自動選択・Web UI の選択肢から外し、
+# 明示的に指定されたら起動前に止める。どちらも q・k と v で量子化方式が混在し、ウォームアップで落ちる（#8）
+UNSUPPORTED: dict[str, str] = {
+    "Q5_K_M": "q・k と v で量子化方式が混在し、vLLM-Omni がウォームアップで落ちる（#8）",
+    "Q4_K_M": "q・k と v で量子化方式が混在し、vLLM-Omni がウォームアップで落ちる（#8）",
+}
 # 速い順。none=全部 GPU、te-layer=text encoder を層単位で CPU から流す（DiT は GPU に常駐）、
 # full-layer=DiT も層単位で流す（ほかで収まらないときだけ選ぶ）
 MODES = ["none", "te-layer", "full-layer"]
@@ -103,6 +120,44 @@ class Candidate:
     vram_bytes: int
     ram_bytes: int
     fits: bool
+
+
+def hf_hub_cache() -> Path:
+    """HuggingFace のキャッシュディレクトリを返す（``huggingface_hub`` と同じ環境変数の順で決める）。"""
+    if os.environ.get("HF_HUB_CACHE"):
+        return Path(os.environ["HF_HUB_CACHE"]).expanduser()
+    if os.environ.get("HF_HOME"):
+        return Path(os.environ["HF_HOME"]).expanduser() / "hub"
+    xdg = os.environ.get("XDG_CACHE_HOME") or "~/.cache"
+    return Path(xdg).expanduser() / "huggingface" / "hub"
+
+
+def gguf_snapshot() -> Path:
+    """固定したリビジョンの GGUF が入るキャッシュ内のディレクトリを返す（存在するとは限らない）。"""
+    return hf_hub_cache() / f"models--{GGUF_REPO.replace('/', '--')}" / "snapshots" / GGUF_REVISION
+
+
+def local_gguf(gguf_file: str) -> Path | None:
+    """取得済みの GGUF のパスを返す。
+
+    Args:
+        gguf_file: ``QUANTS`` のファイル名。
+
+    Returns:
+        Path | None: キャッシュにあればそのパス。無ければ None。
+    """
+    path = gguf_snapshot() / gguf_file
+    return path if path.is_file() else None
+
+
+def local_quants() -> list[str]:
+    """取得済みで、この環境で起動できる量子化の名前を、精度の高い順に返す（``UNSUPPORTED`` は除く）。"""
+    return [q for q, fname, _ in QUANTS if q not in UNSUPPORTED and local_gguf(fname)]
+
+
+def download_hint(quant: str) -> str:
+    """量子化を取得するコマンドの案内を返す。"""
+    return f"QWEN_QUANT={quant} scripts/download.sh で取得してください"
 
 
 def _cpu_name() -> str:
@@ -261,19 +316,22 @@ def candidates(machine: Machine) -> list[Candidate]:
     return out
 
 
-def choose(machine: Machine, quant: str | None = None, offload: str | None = None) -> Candidate:
+def choose(
+    machine: Machine, quant: str | None = None, offload: str | None = None, *, local_only: bool = False
+) -> Candidate:
     """端末に合う組み合わせを選ぶ。``quant`` / ``offload`` を指定すると、その条件の中から選ぶ。
 
     Args:
         machine: ``detect`` の戻り値。
         quant: 量子化の指定（``None`` または ``"auto"`` で自動）。
         offload: オフロード方式の指定（``None`` または ``"auto"`` で自動）。
+        local_only: True なら取得済み（キャッシュにある）量子化だけから選ぶ。
 
     Returns:
         Candidate: 選んだ組み合わせ。両方を指定した場合は、収まらなくてもその組を返す（``fits`` で判別）。
 
     Raises:
-        SystemExit: 指定が不正、または収まる組み合わせが無い場合。
+        SystemExit: 指定が不正、収まる組み合わせが無い、または ``local_only`` で使える GGUF が無い場合。
     """
     quant = None if quant in (None, "", "auto") else quant
     offload = None if offload in (None, "", "auto") else offload
@@ -282,8 +340,23 @@ def choose(machine: Machine, quant: str | None = None, offload: str | None = Non
         sys.exit(f"未知の量子化: {quant}（{' / '.join(names)}）")
     if offload is not None and offload not in MODES:
         sys.exit(f"未知のオフロード方式: {offload}（{' / '.join(MODES)}）")
+    if quant in UNSUPPORTED:
+        sys.exit(f"{quant} はこの環境では使えません: {UNSUPPORTED[quant]}")
 
-    pool = [c for c in candidates(machine) if (quant is None or c.quant == quant) and (offload is None or c.offload == offload)]
+    pool = [
+        c
+        for c in candidates(machine)
+        if c.quant not in UNSUPPORTED
+        and (quant is None or c.quant == quant)
+        and (offload is None or c.offload == offload)
+    ]
+    if local_only:
+        have = local_quants()
+        if quant is not None and quant not in have:
+            sys.exit(f"{quant} の GGUF がキャッシュにありません（{gguf_snapshot()}）。{download_hint(quant)}")
+        if not have:
+            sys.exit(f"GGUF がキャッシュに 1 つもありません（{gguf_snapshot()}）。scripts/download.sh で取得してください")
+        pool = [c for c in pool if c.quant in have]
     if quant is not None and offload is not None:
         return pool[0]
     fitting = [c for c in pool if c.fits]
@@ -292,8 +365,9 @@ def choose(machine: Machine, quant: str | None = None, offload: str | None = Non
         if group:
             # pool は精度の高い順・速い順に並んでいるので、先頭が最良
             return group[0]
+    scope = f"取得済みの量子化（{' / '.join(local_quants())}）に" if local_only else ""
     sys.exit(
-        "この端末に収まる組み合わせがありません"
+        f"この端末に収まる組み合わせが{scope}ありません"
         f"（VRAM {fmt(machine.vram_bytes)} / RAM {fmt(machine.ram_bytes)}）。"
         "python3 scripts/autoconfig.py で見積もりを確認してください"
     )
@@ -328,22 +402,25 @@ def main() -> None:
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--quant", default=os.environ.get("QWEN_QUANT"), help="量子化を固定する（既定は自動）")
     p.add_argument("--offload", default=os.environ.get("QWEN_OFFLOAD"), help="オフロード方式を固定する（既定は自動）")
+    p.add_argument("--local", action="store_true", help="取得済み（HF キャッシュにある）量子化の中から選ぶ")
     g = p.add_mutually_exclusive_group()
     g.add_argument("--json", action="store_true", help="JSON で出力する")
     g.add_argument("--env", action="store_true", help="シェルで eval できる形で出力する")
     args = p.parse_args()
 
     machine = detect_or_exit()
-    pick = choose(machine, args.quant, args.offload)
+    pick = choose(machine, args.quant, args.offload, local_only=args.local)
+    path = local_gguf(pick.gguf_file)
     if args.env:
         print(f"QUANT={pick.quant}")
         print(f"GGUF_FILE={pick.gguf_file}")
+        print(f"GGUF_PATH={shlex.quote(str(path)) if path else ''}")
         print(f"OFFLOAD={pick.offload}")
         cfg = MODE_OFFLOAD_CONFIG[pick.offload]
         print(f"OFFLOAD_CONFIG='{json.dumps(cfg) if cfg else ''}'")
         return
     if args.json:
-        print(json.dumps({"machine": asdict(machine), "choice": asdict(pick),
+        print(json.dumps({"machine": asdict(machine), "choice": asdict(pick), "gguf_path": str(path) if path else None,
                           "offload_config": MODE_OFFLOAD_CONFIG[pick.offload]}, ensure_ascii=False, indent=2))
         return
 
@@ -351,12 +428,17 @@ def main() -> None:
     print(f"RAM : {fmt(machine.ram_bytes)}")
     print(f"GPU : {machine.gpu_name}（VRAM {fmt(machine.vram_bytes)}, compute capability {machine.compute_capability}）")
     print()
-    print(f"{'量子化':<8}{'オフロード':<12}{'VRAM 見積':>11}{'RAM 見積':>11}  判定")
+    have = local_quants()
+    print(f"{'量子化':<8}{'オフロード':<12}{'VRAM 見積':>11}{'RAM 見積':>11}  取得済  判定")
     for c in candidates(machine):
         mark = "選択" if (c.quant, c.offload) == (pick.quant, pick.offload) else ("収まる" if c.fits else "-")
-        print(f"{c.quant:<8}{c.offload:<12}{fmt(c.vram_bytes):>11}{fmt(c.ram_bytes):>11}  {mark}")
+        got = "○" if c.quant in have else ("×" if c.quant in UNSUPPORTED else "-")
+        print(f"{c.quant:<8}{c.offload:<12}{fmt(c.vram_bytes):>11}{fmt(c.ram_bytes):>11}  {got:^6}  {mark}")
     print()
+    for q, why in UNSUPPORTED.items():
+        print(f"× {q}: {why}")
     print(f"→ {pick.quant} / {pick.offload}（{pick.gguf_file}）" + ("" if pick.fits else "  ※ 見積もりでは収まらない"))
+    print(f"  GGUF: {path}" if path else f"  GGUF: 未取得。{download_hint(pick.quant)}")
 
 
 if __name__ == "__main__":

@@ -9,9 +9,24 @@ GGUF に入っているのは DiT だけで、残りはベースモデル `Qwen/
 
 | 部品 | 取得元 | サイズ |
 |---|---|---:|
-| DiT | `abenzerps/Qwen-Image-2.1-Uncensored-Quantized` の GGUF（量子化は自動選択） | 4.2〜14.2 GB |
+| DiT | `abenzerps/Qwen-Image-2.1-Uncensored-Quantized` のリビジョン `7959e65` の GGUF（量子化は自動選択） | 4.2〜14.2 GB |
 | text encoder | `Qwen/Qwen-Image-2.1` の `text_encoder/`（BF16） | 17.5 GB |
 | VAE | `Qwen/Qwen-Image-2.1` の `vae/` | 1.35 GB |
+
+## GGUF の取得元（リビジョン固定）
+
+GGUF の配布元 `abenzerps/Qwen-Image-2.1-Uncensored-Quantized` は、2026-11-04 に `abenzerps/Qwen-Image-2.1-Turbo-Quantized` へ改名され、
+`main` の中身も別モデル（Turbo 版）に差し替わった。このリポジトリが使う `qwen-image-2.1-UC-*.gguf` は、旧リビジョン
+`7959e658915f52274897fb573ffeda49de8dc16b` にだけ残っている（#5）。そこで次のようにしている。
+
+- `download.sh` は `--revision` でこのコミットに固定して取得し、`SHA256SUMS` と照合する（リビジョンは `autoconfig.GGUF_REVISION`）
+- `serve.sh`・`generate.py` は、GGUF を `repo/file.gguf` ではなくキャッシュ内のパス
+  （`~/.cache/huggingface/hub/models--abenzerps--Qwen-Image-2.1-Uncensored-Quantized/snapshots/7959e65…/`）で渡す。
+  `repo/file.gguf` の形では起動のたびに Hub の `main` を見にいき、404 で失敗するうえ、キャッシュの `refs/main` が書き換わって
+  取得済みのファイルをオフラインで参照できなくなる（#6）。パスで渡せば Hub へは問い合わせない
+- `serve.sh`・`generate.py`・Web UI は、取得済みの量子化の中からだけ選ぶ。未取得の量子化を指定すると、取得方法を出して止まる
+
+配布元がこのコミットを消すと、新しく取得できなくなる。Turbo 版へ移るかどうかは別に検証する。
 
 ## 量子化とオフロード方式の自動選択
 
@@ -19,6 +34,10 @@ GGUF に入っているのは DiT だけで、残りはベースモデル `Qwen/
 収まる組み合わせのうち、画質（量子化の精度）の高いものを選び、同じ量子化なら転送の少ない方式を選ぶ。ただし、遅い `full-layer` は
 `none` と `te-layer` のどちらでも収まらないときにだけ選ぶ。
 `download.sh`・`serve.sh`・`generate.py` はどれもこの選択に従うので、端末ごとに設定を書き換える必要はない。
+`serve.sh`・`generate.py`（`--local`）は、取得済みの量子化だけを候補にする。
+
+Q5_K_M と Q4_K_M は候補から外している（`autoconfig.UNSUPPORTED`）。この 2 つは各層の `to_q`・`to_k` が Q5_K / Q4_K、`to_v` が Q6_K で、
+vLLM が q・k・v をまとめて読む層の中で量子化方式が混ざる。vLLM-Omni 0.32.0 ではウォームアップで `qkv.split` の形が合わずに落ちる（#8）。
 
 ```
 $ python3 scripts/autoconfig.py
@@ -26,14 +45,17 @@ CPU : Intel(R) Core(TM) i9-14900HX（32 スレッド, x86_64）
 RAM : 62.5 GiB
 GPU : NVIDIA GeForce RTX 4090 Laptop GPU（VRAM 16.0 GiB, compute capability 8.9）
 
-量子化     オフロード           VRAM 見積     RAM 見積  判定
-BF16    none           34.1 GiB   10.5 GiB  -
-BF16    te-layer       20.4 GiB   24.2 GiB  -
-Q8_0    none           28.0 GiB   10.5 GiB  -
-Q8_0    te-layer       14.3 GiB   24.2 GiB  選択
-Q6_K    te-layer       12.7 GiB   24.2 GiB  収まる
+量子化     オフロード           VRAM 見積     RAM 見積  取得済  判定
+BF16    none           34.1 GiB   10.5 GiB    ○     -
+BF16    te-layer       20.4 GiB   24.2 GiB    ○     -
+Q8_0    none           28.0 GiB   10.5 GiB    ○     -
+Q8_0    te-layer       14.3 GiB   24.2 GiB    ○     選択
+Q6_K    te-layer       12.7 GiB   24.2 GiB    ○     収まる
 ...
+× Q5_K_M: q・k と v で量子化方式が混在し、vLLM-Omni がウォームアップで落ちる（#8）
+× Q4_K_M: q・k と v で量子化方式が混在し、vLLM-Omni がウォームアップで落ちる（#8）
 → Q8_0 / te-layer（qwen-image-2.1-UC-Q8_0.gguf）
+  GGUF: /home/<user>/.cache/huggingface/hub/models--abenzerps--Qwen-Image-2.1-Uncensored-Quantized/snapshots/7959e65…/qwen-image-2.1-UC-Q8_0.gguf
 ```
 
 オフロード方式は 3 種類ある。`none` はすべての部品を GPU に置く。`te-layer` は text encoder の層を CPU メモリに置き、
@@ -47,9 +69,9 @@ Q6_K    te-layer       12.7 GiB   24.2 GiB  収まる
 - VRAM の作業領域（約 2.8 GiB）は 1024×1024 の値で、それより大きい画像では足りなくなる可能性がある【推定】
 - RAM は te-layer（プロセスと共有メモリで 20.4 GiB）と full-layer（29.8 GiB）で実測した。`none` の RAM は推定
 - full-layer の VRAM は、te-layer の作業領域を流用した式で見積もるので、実測（6,561 MiB）より約 1.4 GiB 大きく出る
-- 机上の選択結果は、VRAM 8 GB / RAM 64 GB で Q8_0・full-layer、8 GB / 32 GB で Q5_K_M・full-layer、12 GB / 32 GB で Q4_K_M・te-layer、
-  24 GB で BF16・te-layer、48 GB 以上で BF16・オフロードなしになる。実機で動かしたのは RTX 4090 Laptop での Q8_0 の te-layer と full-layer だけで、
-  8 GB の GPU そのもの、Q8_0 以外の量子化、`none` は試していない
+- 机上の選択結果は、VRAM 8 GB / RAM 64 GB で Q8_0・full-layer、8 GB / 32 GB で Q4_0・full-layer、12 GB / 32 GB で Q4_0・te-layer、
+  24 GB で BF16・te-layer、48 GB 以上で BF16・オフロードなしになる。実機で動かしたのは RTX 4090 Laptop での Q8_0 の te-layer と full-layer、
+  BF16 の full-layer、Q6_K・Q4_0 の te-layer（後の 3 つは 512×512・8 ステップで 1 枚生成しただけ）。8 GB の GPU そのもの、`none` は試していない
 
 VRAM が 8 GB を切る端末では、収まる組み合わせが無いとして止まる。
 
@@ -111,7 +133,7 @@ RAM はジョブの cgroup のプロセスメモリと共有メモリの合計�
 
 ## 参考リンク
 
-- GGUF 版のモデルカード（ファイル一覧・ライセンス）: https://huggingface.co/abenzerps/Qwen-Image-2.1-Uncensored-Quantized
+- GGUF 版のモデルカード（使っているリビジョン `7959e65` のファイル一覧・ライセンス）: https://huggingface.co/abenzerps/Qwen-Image-2.1-Uncensored-Quantized/tree/7959e658915f52274897fb573ffeda49de8dc16b
 - ベースモデル: https://huggingface.co/Qwen/Qwen-Image-2.1
 - vLLM-Omni の Qwen-Image-2.1 レシピ（公式の動かし方）: https://github.com/vllm-project/vllm-omni/blob/main/recipes/Qwen/Qwen-Image-2.1.md
 - vLLM-Omni の GGUF 対応表: https://github.com/vllm-project/vllm-omni/blob/main/docs/user_guide/quantization/gguf.md
