@@ -1,0 +1,67 @@
+{
+ "label": "Q4_K_M_te-layer",
+ "quant": "Q4_K_M",
+ "offload": "te-layer",
+ "size": "1184x896",
+ "state": "ready",
+ "load_sec": 42.0,
+ "restarts": 1,
+ "stall_sec": 90.0,
+ "log": "/home/ubuntu/Documents/project/Qwen-Image-2.1-Verification/logs/serve-20261105-232727.log",
+ "records": [
+  {
+   "label": "Q4_K_M_te-layer",
+   "steps": 50,
+   "cfg": 4.0,
+   "prompt": 0,
+   "seed": 1,
+   "vram_peak_mib": 15791,
+   "mem_available_min_mib": 39578,
+   "swap_used_max_mib": 402,
+   "ok": false,
+   "error": "HTTP 500 {\"error\":{\"message\":\"Image edit failed: CUDA out of memory. Tried to allocate 196.00 MiB. GPU 0 has a total capacity of 15.57 GiB of which 153.06 MiB is free. Including non-PyTorch memory, this process has 15.34 GiB memory in use. Of the allocated memory 14.25 GiB is allocated by PyTorch, and 789.24\nVRAM が足りません。参考画像を入れると DiT が扱うトークンが増える。VRAM 16 GB では、参考画像を使うときはサーバーを QWEN_OFFLOAD=full-layer で起動し直す（te-layer では CFG > 1.0 は収まらず、CFG 1.0 でも落ちることがある）",
+   "stalled": false
+  },
+  {
+   "label": "Q4_K_M_te-layer",
+   "steps": 50,
+   "cfg": 4.0,
+   "prompt": 1,
+   "seed": 1,
+   "vram_peak_mib": 15817,
+   "mem_available_min_mib": 36329,
+   "swap_used_max_mib": 402,
+   "ok": false,
+   "error": "HTTP 500 {\"error\":{\"message\":\"Image edit failed: CUDA out of memory. Tried to allocate 196.00 MiB. GPU 0 has a total capacity of 15.57 GiB of which 123.06 MiB is free. Including non-PyTorch memory, this process has 15.37 GiB memory in use. Of the allocated memory 14.57 GiB is allocated by PyTorch, and 498.27\nVRAM が足りません。参考画像を入れると DiT が扱うトークンが増える。VRAM 16 GB では、参考画像を使うときはサーバーを QWEN_OFFLOAD=full-layer で起動し直す（te-layer では CFG > 1.0 は収まらず、CFG 1.0 でも落ちることがある）",
+   "stalled": false
+  },
+  {
+   "label": "Q4_K_M_te-layer",
+   "steps": 50,
+   "cfg": 1.0,
+   "prompt": 0,
+   "seed": 1,
+   "vram_peak_mib": 15931,
+   "mem_available_min_mib": 36491,
+   "swap_used_max_mib": 402,
+   "ok": true,
+   "sec": 65.93,
+   "denoise_sec": 62,
+   "file": "Q4_K_M_te-layer_s50_cfg1_p0_seed1.png"
+  },
+  {
+   "label": "Q4_K_M_te-layer",
+   "steps": 50,
+   "cfg": 1.0,
+   "prompt": 1,
+   "seed": 1,
+   "vram_peak_mib": 15611,
+   "mem_available_min_mib": 36417,
+   "swap_used_max_mib": 402,
+   "ok": true,
+   "sec": 66.96,
+   "denoise_sec": 63,
+   "file": "Q4_K_M_te-layer_s50_cfg1_p1_seed1.png"
+  }
+ ]
+}

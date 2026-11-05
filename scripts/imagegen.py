@@ -1,27 +1,141 @@
 """CLI（``cli.py``）と Web UI（``webui.py``）が共有する、画像生成 API の呼び出しと保存の処理。
 
-起動中のサーバー（``scripts/serve.sh``）の OpenAI 互換 API（``POST /v1/images/generations``）へ
-``n=1`` のリクエストを送り、PNG を ``<連番>_seed<シード>.png`` で保存して条件を ``history.jsonl`` に追記する。
+起動中のサーバー（``scripts/serve.sh``）の OpenAI 互換 API へ ``n=1`` のリクエストを送り、
+PNG を ``<連番>_seed<シード>.png`` で保存して条件を ``history.jsonl`` に追記する。
+参考画像が無ければ ``POST /v1/images/generations``（JSON）、あれば ``POST /v1/images/edits``（multipart/form-data）へ送る。
 
-Shared client helpers for the text-to-image API of a running vLLM-Omni server.
+Shared client helpers for the text-to-image and image-conditioned APIs of a running vLLM-Omni server.
 """
 
 from __future__ import annotations
 
 import base64
+import hashlib
+import io
 import json
+import math
+import mimetypes
 import random
+import shutil
 import time
 import urllib.error
 import urllib.request
+import uuid
+from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
+
+from PIL import Image
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 MODEL = "Qwen/Qwen-Image-2.1"
 DEFAULT_URL = "http://127.0.0.1:8091"
 SEED_MAX = 2**31 - 1
 START_HINT = "先に起動してください: scripts/serve.sh 8091（ロードに約 50 秒かかる）"
+# Qwen-Image-2.1 のパイプラインが受け付ける参考画像の上限（vLLM-Omni の QWEN_IMAGE_21_MAX_INPUT_IMAGES）
+MAX_REF_IMAGES = 4
+# 出力サイズを参考画像に合わせるときの面積（パイプラインの OUTPUT_RESOLUTION の 2 乗）
+AUTO_AREA = 1024 * 1024
+AUTO_SIZE = "auto"
+DEFAULT_SIZE = "1024x1024"
+OOM_HINT = (
+    "VRAM が足りません。参考画像を入れると DiT が扱うトークンが増える。VRAM 16 GB では、参考画像を使うときは"
+    "サーバーを既定の Q5_K_M・full-layer（QWEN_QUANT・QWEN_OFFLOAD を指定しない）で起動し直す"
+    "（te-layer では、量子化を Q4_K_M まで強めても CFG > 1.0 は収まらない）"
+)
+
+
+@dataclass(frozen=True)
+class RefImage:
+    """参考画像 1 枚。読み込み時に画像として開けることを確かめてある。"""
+
+    path: Path
+    data: bytes
+    sha256: str
+    width: int
+    height: int
+
+    @property
+    def mime(self) -> str:
+        return mimetypes.guess_type(self.path.name)[0] or "application/octet-stream"
+
+    def record(self, saved_as: str | None = None) -> dict:
+        """``history.jsonl`` に残す情報。
+
+        Args:
+            saved_as: 保存先にコピーしたファイルの、保存先からの相対パス。
+
+        Returns:
+            dict: 元のファイル名・SHA-256・ピクセルサイズ（とコピー先）。
+        """
+        rec = {"name": self.path.name, "sha256": self.sha256, "size": f"{self.width}x{self.height}"}
+        if saved_as:
+            rec["saved_as"] = saved_as
+        return rec
+
+
+def load_ref_images(paths: list[str | Path]) -> list[RefImage]:
+    """参考画像を読み込んで検証する。
+
+    Args:
+        paths: 画像のパス（最大 ``MAX_REF_IMAGES`` 枚）。
+
+    Returns:
+        list[RefImage]: 読み込んだ参考画像。
+
+    Raises:
+        ValueError: 枚数が多すぎる、ファイルが無い、画像として開けない場合（メッセージは利用者向け）。
+    """
+    if len(paths) > MAX_REF_IMAGES:
+        raise ValueError(f"参考画像は {MAX_REF_IMAGES} 枚までです（いま {len(paths)} 枚）")
+    refs = []
+    for p in paths:
+        path = Path(p).expanduser()
+        if not path.is_file():
+            raise ValueError(f"参考画像が見つかりません: {path}")
+        data = path.read_bytes()
+        try:
+            with Image.open(io.BytesIO(data)) as im:
+                im.verify()
+            with Image.open(io.BytesIO(data)) as im:
+                width, height = im.size
+        except Exception as e:  # noqa: BLE001  PIL は形式ごとに別の例外を出す
+            raise ValueError(f"画像として開けません: {path}（{type(e).__name__}）") from None
+        refs.append(RefImage(path, data, hashlib.sha256(data).hexdigest(), width, height))
+    return refs
+
+
+def auto_size(refs: list[RefImage]) -> str:
+    """参考画像に合わせた出力サイズを返す。
+
+    パイプラインと同じく、最後の参考画像の縦横比で面積を約 1024×1024 にし、32 の倍数に丸める。
+    サーバーの ``size=auto`` は参考画像のピクセルサイズをそのまま使うため（大きな写真だと出力も巨大になる）、
+    クライアント側でこの値を計算して送る。
+
+    Args:
+        refs: 参考画像。空なら ``DEFAULT_SIZE``。
+
+    Returns:
+        str: ``幅x高さ``。
+    """
+    if not refs:
+        return DEFAULT_SIZE
+    ratio = refs[-1].width / refs[-1].height
+    width = math.sqrt(AUTO_AREA * ratio)
+    return f"{max(32, round(width / 32) * 32)}x{max(32, round(width / ratio / 32) * 32)}"
+
+
+def resolve_size(size: str, refs: list[RefImage]) -> str:
+    """``auto`` を実際のサイズに直す。
+
+    Args:
+        size: ``幅x高さ`` か ``auto``。
+        refs: 参考画像。
+
+    Returns:
+        str: ``幅x高さ``。
+    """
+    return auto_size(refs) if size.lower() == AUTO_SIZE else size
 
 
 def parse_size(size: str) -> tuple[int, int]:
@@ -92,8 +206,11 @@ def request_image(
     cfg_scale: float,
     negative_prompt: str | None,
     timeout: float,
+    images: list[RefImage] | None = None,
 ) -> tuple[bytes, float]:
     """1 枚生成して PNG のバイト列を返す。
+
+    参考画像が無ければ ``/v1/images/generations``、あれば ``/v1/images/edits`` に送る。
 
     Args:
         url: サーバーの URL。
@@ -104,6 +221,7 @@ def request_image(
         cfg_scale: true_cfg_scale。
         negative_prompt: ネガティブプロンプト。空や None なら送らない。
         timeout: 1 リクエストのタイムアウト秒数。
+        images: 参考画像（最大 ``MAX_REF_IMAGES`` 枚）。None や空なら text-to-image。
 
     Returns:
         tuple[bytes, float]: PNG データと所要秒数。
@@ -126,15 +244,47 @@ def request_image(
     }
     if negative_prompt:
         body["negative_prompt"] = negative_prompt
-    req = urllib.request.Request(
-        f"{url}/v1/images/generations",
-        data=json.dumps(body).encode(),
-        headers={"Content-Type": "application/json"},
-    )
+    if images:
+        data, content_type = _multipart(body, images)
+        req = urllib.request.Request(f"{url}/v1/images/edits", data=data, headers={"Content-Type": content_type})
+    else:
+        req = urllib.request.Request(
+            f"{url}/v1/images/generations",
+            data=json.dumps(body).encode(),
+            headers={"Content-Type": "application/json"},
+        )
     t0 = time.perf_counter()
     with urllib.request.urlopen(req, timeout=timeout) as r:
         resp = json.load(r)
     return base64.b64decode(resp["data"][0]["b64_json"]), time.perf_counter() - t0
+
+
+def _multipart(fields: dict, images: list[RefImage]) -> tuple[bytes, str]:
+    """``/v1/images/edits`` 用の multipart/form-data 本文を作る。
+
+    Args:
+        fields: フォームの値（文字列にして送る）。
+        images: ``image[]`` として送る画像。
+
+    Returns:
+        tuple[bytes, str]: 本文と Content-Type ヘッダーの値。
+    """
+    boundary = f"----qwen21-{uuid.uuid4().hex}"
+    out = io.BytesIO()
+    for key, value in fields.items():
+        out.write(f'--{boundary}\r\nContent-Disposition: form-data; name="{key}"\r\n\r\n'.encode())
+        out.write(f"{value}\r\n".encode())
+    for i, ref in enumerate(images):
+        # ファイル名はサーバーでは使わないので、日本語名などで壊れないよう連番にする
+        name = f"image{i}{ref.path.suffix.lower()}"
+        out.write(
+            f'--{boundary}\r\nContent-Disposition: form-data; name="image[]"; filename="{name}"\r\n'
+            f"Content-Type: {ref.mime}\r\n\r\n".encode()
+        )
+        out.write(ref.data)
+        out.write(b"\r\n")
+    out.write(f"--{boundary}--\r\n".encode())
+    return out.getvalue(), f"multipart/form-data; boundary={boundary}"
 
 
 def describe_error(e: Exception) -> str:
@@ -147,7 +297,11 @@ def describe_error(e: Exception) -> str:
         str: エラーの説明。
     """
     if isinstance(e, urllib.error.HTTPError):
-        return f"HTTP {e.code} {e.read().decode(errors='replace')[:300]}"
+        body = e.read().decode(errors="replace")
+        msg = f"HTTP {e.code} {body[:300]}"
+        if "out of memory" in body:
+            msg += f"\n{OOM_HINT}"
+        return msg
     if isinstance(e, TimeoutError) or isinstance(getattr(e, "reason", None), TimeoutError):
         return f"タイムアウトしました（{e}）"
     if isinstance(e, (ValueError, KeyError, IndexError)):
@@ -181,6 +335,32 @@ def history_count(out_dir: Path) -> int:
         return 0
     with history.open(encoding="utf-8") as f:
         return sum(1 for _ in f)
+
+
+def save_ref_images(out_dir: Path, refs: list[RefImage]) -> list[dict]:
+    """参考画像を保存先の ``refs/`` にコピーし、``history.jsonl`` に残す情報を返す。
+
+    同じ内容の画像は 1 回だけコピーする（ファイル名は SHA-256 の先頭 16 文字）。
+
+    Args:
+        out_dir: 保存先（無ければ作る）。
+        refs: 参考画像。
+
+    Returns:
+        list[dict]: 1 枚ごとの ``RefImage.record``。
+
+    Raises:
+        OSError: 書き込みに失敗した場合。
+    """
+    rec = []
+    for ref in refs:
+        rel = Path("refs") / f"{ref.sha256[:16]}{ref.path.suffix.lower()}"
+        dest = out_dir / rel
+        if not dest.exists():
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(ref.path, dest)
+        rec.append(ref.record(rel.as_posix()))
+    return rec
 
 
 def save_image(out_dir: Path, index: int, png: bytes, record: dict, cfg_tag: str = "") -> Path:

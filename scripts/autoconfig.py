@@ -3,10 +3,14 @@
 見積もりは 2026-11-02 の実測（RTX 4090 Laptop 16 GB・RAM 64 GB、Q8_0・te-layer・1024×1024・CFG あり）を基準にする。
 選び方は次のとおり。
 
+0. 既定の組み合わせ ``DEFAULT``（Q5_K_M・full-layer）が収まれば、それを選ぶ。参考画像を使う前提の既定で、
+   VRAM 16 GB では te-layer だと参考画像あり・CFG > 1.0 が量子化によらず VRAM 不足になり、full-layer の中では
+   Q5_K_M が速さと画質の釣り合いが良かった（2026-11-05 の実測、doc/how-it-works.md）。``--local`` では取得済みのときだけ
 1. 量子化（BF16 > Q8_0 > Q6_K > Q5_K_M > Q4_K_M > Q4_0）とオフロード方式の全組み合わせについて、
    必要な VRAM と RAM を見積もり、端末に収まるものだけを残す
 2. DiT まで層単位で流す ``full-layer`` は毎ステップ転送が入って遅くなる（1024×1024・50 ステップで te-layer の約 1.8 倍）。
    ``none`` か ``te-layer`` で収まる組み合わせがあればそちらを優先し、無いときだけ ``full-layer`` を使う
+   （この見積もりは text-to-image の作業領域で、参考画像の分は含まない）
 3. その中で画質（量子化の精度）の高いものを選び、同じ量子化なら転送の少ない方式を選ぶ
 
 ``full-layer`` は ``plugin/`` の境界揃えパッチ（問題 4）が前提。これが無いと GGUF の Triton カーネルが
@@ -64,6 +68,8 @@ QUANTS: list[tuple[str, str, int]] = [
 # この環境で起動できない量子化と理由（名前 → 理由）。自動選択・Web UI の選択肢から外し、明示的に指定されたら起動前に止める。
 # Q5_K_M・Q4_K_M は q・k と v で量子化方式が混在してウォームアップで落ちていたが、plugin/ のパッチ（問題 5）で直した（#8）
 UNSUPPORTED: dict[str, str] = {}
+# 量子化・オフロードとも auto のときに最初に試す組み合わせ（参考画像を使う前提）。収まらなければ見積もりで選ぶ
+DEFAULT = ("Q5_K_M", "full-layer")
 # 速い順。none=全部 GPU、te-layer=text encoder を層単位で CPU から流す（DiT は GPU に常駐）、
 # full-layer=DiT も層単位で流す（ほかで収まらないときだけ選ぶ）
 MODES = ["none", "te-layer", "full-layer"]
@@ -318,6 +324,8 @@ def choose(
 ) -> Candidate:
     """端末に合う組み合わせを選ぶ。``quant`` / ``offload`` を指定すると、その条件の中から選ぶ。
 
+    どちらも指定しないときは、``DEFAULT`` が収まれば（``local_only`` なら取得済みなら）それを選ぶ。
+
     Args:
         machine: ``detect`` の戻り値。
         quant: 量子化の指定（``None`` または ``"auto"`` で自動）。
@@ -357,6 +365,10 @@ def choose(
     if quant is not None and offload is not None:
         return pool[0]
     fitting = [c for c in pool if c.fits]
+    if quant is None and offload is None:
+        default = [c for c in fitting if (c.quant, c.offload) == DEFAULT]
+        if default:
+            return default[0]
     preferred = [c for c in fitting if c.offload != "full-layer"]
     for group in (preferred, fitting):
         if group:

@@ -5,6 +5,7 @@ UI は vLLM-Omni サーバーとは別のプロセスとして単独で起動し
 端末で ``scripts/serve.sh`` を起動したサーバーにも、そのままつながる。
 生成は ``cli.py`` と同じ OpenAI 互換 API でサーバーへ送り、UI 側ではモデルを読み込まない。
 複数枚は ``n=1`` で 1 枚ずつ送り、できた順にギャラリーへ足す。
+参考画像（最大 4 枚）を入れると ``POST /v1/images/edits`` へ送り、参考画像とプロンプトから生成する。
 画像は ``outputs/<日時>_webui/`` に ``<連番>_seed<シード>.png`` で保存し、条件を ``history.jsonl`` に追記する。
 
 待ち受けは既定で ``127.0.0.1`` のみ。サーバーにも UI にも認証がないので、別マシンからは ``ssh -L`` で転送する::
@@ -12,7 +13,7 @@ UI は vLLM-Omni サーバーとは別のプロセスとして単独で起動し
     .venv/bin/python scripts/webui.py            # http://127.0.0.1:7860
     ssh -L 7860:127.0.0.1:7860 <サーバー>        # 別マシンから使うとき
 
-Gradio web UI for a vLLM-Omni text-to-image server, with start/stop management of the server.
+Gradio web UI for a vLLM-Omni text-to-image / image-conditioned server, with start/stop management of the server.
 """
 
 from __future__ import annotations
@@ -31,15 +32,20 @@ import gradio as gr
 import autoconfig
 
 from imagegen import (
+    AUTO_SIZE,
     DEFAULT_URL,
+    MAX_REF_IMAGES,
     SEED_MAX,
     describe_error,
     history_count,
+    load_ref_images,
     new_output_dir,
     parse_size,
     pick_seed,
     request_image,
+    resolve_size,
     save_image,
+    save_ref_images,
     server_problem,
 )
 from server_manager import ServerManager
@@ -67,6 +73,8 @@ SIZE_PRESETS = {
     "512x512（試し用）": (512, 512),
 }
 CUSTOM = "カスタム"
+AUTO_PRESET = "参考画像に合わせる（auto）"
+DEFAULT_PRESET = "1024x1024（1:1）"
 MAX_COUNT = 10
 STOPPED_MSG = "⏹️ 中止しました。サーバー側で生成中だった 1 枚は、できあがると保存先に保存される（ギャラリーには出ない）"
 CANCEL_NOTE = "中止してもサーバー側で生成中の 1 枚は止まらず、終わるまで次の生成は始まりません。"
@@ -218,6 +226,7 @@ def make_generate(session: Session):
 
     def generate(
         prompt: str,
+        ref_files: list[str] | None,
         negative_prompt: str,
         width: float | None,
         height: float | None,
@@ -230,6 +239,7 @@ def make_generate(session: Session):
 
         Args:
             prompt: 生成プロンプト。
+            ref_files: 参考画像のパス（最大 ``MAX_REF_IMAGES`` 枚）。空なら text-to-image。
             negative_prompt: ネガティブプロンプト（空なら送らない）。
             width: 幅。
             height: 高さ。
@@ -252,6 +262,11 @@ def make_generate(session: Session):
         problems = []
         if not prompt:
             problems.append("プロンプトを入力してください")
+        refs = []
+        try:
+            refs = load_ref_images(list(ref_files or []))
+        except ValueError as e:
+            problems.append(str(e))
         size = f"{int(width or 0)}x{int(height or 0)}"
         try:
             parse_size(size)
@@ -293,6 +308,9 @@ def make_generate(session: Session):
 
         lines: list[str] = []
         total = 0.0
+        ref_records = None
+        if refs:
+            notes.append(f"参考画像 {len(refs)} 枚から生成します（/v1/images/edits）")
 
         def status(head: str) -> str:
             return "  \n".join([head, *lines, *(f"ℹ️ {n}" for n in notes)])
@@ -310,6 +328,7 @@ def make_generate(session: Session):
                     cfg_scale=cfg_scale,
                     negative_prompt=negative,
                     timeout=session.timeout,
+                    images=refs,
                 )
             except (urllib.error.URLError, OSError, ValueError, KeyError, IndexError) as e:
                 # ValueError・KeyError・IndexError は応答が想定の形でない場合（JSON が壊れている、data が無いなど）
@@ -327,6 +346,10 @@ def make_generate(session: Session):
                 "seconds": round(sec, 2),
             }
             try:
+                if refs:
+                    if ref_records is None:
+                        ref_records = save_ref_images(session.out_dir, refs)
+                    record["images"] = ref_records
                 path = save_image(session.out_dir, session.next_index(), png, record)
             except OSError as e:
                 lines.append(f"❌ {i + 1}/{count} 枚目の保存に失敗: {e}")
@@ -340,6 +363,22 @@ def make_generate(session: Session):
         yield gallery, status(f"🟢 {count} 枚完了（計 {total:.1f}s）保存先: `{session.out_dir}`")
 
     return generate
+
+
+def ref_size(files: list[str] | None) -> tuple:
+    """参考画像に合わせた幅・高さを返す（読めない画像があれば変えない）。
+
+    Args:
+        files: 参考画像のパス。
+
+    Returns:
+        tuple: 幅と高さ。参考画像が無ければ 1024×1024。
+    """
+    try:
+        refs = load_ref_images(list(files or []))
+    except ValueError:
+        return gr.skip(), gr.skip()
+    return parse_size(resolve_size(AUTO_SIZE, refs))
 
 
 def build_ui(session: Session) -> gr.Blocks:
@@ -361,7 +400,7 @@ def build_ui(session: Session) -> gr.Blocks:
                     local_quant_choices(),
                     value=session.quant,
                     label="量子化",
-                    info="取得済み（HF キャッシュにある）ものだけを表示。auto はその中から端末の VRAM・RAM に合わせて選ぶ",
+                    info="取得済み（HF キャッシュにある）ものだけを表示。auto は Q5_K_M・full-layer（参考画像向けの既定）、収まらなければ端末の VRAM・RAM に合わせて選ぶ",
                 )
                 offload = gr.Dropdown(OFFLOAD_CHOICES, value=session.offload, label="オフロード方式")
             with gr.Row():
@@ -373,12 +412,30 @@ def build_ui(session: Session) -> gr.Blocks:
         with gr.Row():
             with gr.Column(scale=2):
                 prompt = gr.Textbox(label="プロンプト", lines=4, placeholder="A ceramic teapot on a wooden table")
+                refs = gr.File(
+                    label=f"参考画像（任意、最大 {MAX_REF_IMAGES} 枚）",
+                    file_count="multiple",
+                    file_types=["image"],
+                    type="filepath",
+                )
+                gr.Markdown(
+                    "<small>入れると、参考画像とプロンプトから生成する。外すと text-to-image に戻る。"
+                    "VRAM 16 GB では、サーバーをオフロード方式 full-layer で起動しておく（te-layer だと VRAM が足りない）</small>"
+                )
+                refs_preview = gr.Gallery(
+                    label="参考画像", columns=4, height=140, object_fit="contain", visible=False, interactive=False
+                )
                 negative = gr.Textbox(
                     label="ネガティブプロンプト（任意）",
                     lines=2,
                     info="CFG はネガティブプロンプトがあるときだけ効く。避けたい要素が無ければ空白 1 文字でよい",
                 )
-                preset = gr.Dropdown([*SIZE_PRESETS, CUSTOM], value="1024x1024（1:1）", label="サイズ")
+                preset = gr.Dropdown(
+                    [AUTO_PRESET, *SIZE_PRESETS, CUSTOM],
+                    value=DEFAULT_PRESET,
+                    label="サイズ",
+                    info="参考画像に合わせると、最後の参考画像の縦横比で面積を約 1024×1024 にする",
+                )
                 with gr.Row():
                     width = gr.Number(1024, label="幅", precision=0, step=32, minimum=32)
                     height = gr.Number(1024, label="高さ", precision=0, step=32, minimum=32)
@@ -400,11 +457,24 @@ def build_ui(session: Session) -> gr.Blocks:
                 gallery = gr.Gallery(label="生成画像", columns=2, height=640, object_fit="contain")
                 status = gr.Markdown()
 
-        preset.change(
-            lambda name: SIZE_PRESETS.get(name, (gr.skip(), gr.skip())),
-            inputs=preset,
-            outputs=[width, height],
-        )
+        def preset_size(name: str, files: list[str] | None) -> tuple:
+            if name == AUTO_PRESET:
+                return ref_size(files)
+            return SIZE_PRESETS.get(name, (gr.skip(), gr.skip()))
+
+        preset.change(preset_size, inputs=[preset, refs], outputs=[width, height])
+
+        def refs_changed(files: list[str] | None, name: str) -> tuple:
+            """参考画像を入れたらサイズを auto に、外したら既定に戻す（カスタムのときは触らない）。"""
+            files = list(files or [])
+            preview = gr.update(value=files, visible=bool(files))
+            if files and name != CUSTOM:
+                return preview, AUTO_PRESET, *ref_size(files)
+            if not files and name == AUTO_PRESET:
+                return preview, DEFAULT_PRESET, *SIZE_PRESETS[DEFAULT_PRESET]
+            return preview, gr.skip(), gr.skip(), gr.skip()
+
+        refs.change(refs_changed, inputs=[refs, preset], outputs=[refs_preview, preset, width, height])
 
         def match_preset(w: float | None, h: float | None) -> str:
             return next((k for k, v in SIZE_PRESETS.items() if v == (w, h)), CUSTOM)
@@ -413,7 +483,7 @@ def build_ui(session: Session) -> gr.Blocks:
             box.input(match_preset, inputs=[width, height], outputs=preset)
         event = run.click(
             make_generate(session),
-            inputs=[prompt, negative, width, height, steps, cfg, seed, count],
+            inputs=[prompt, refs, negative, width, height, steps, cfg, seed, count],
             outputs=[gallery, status],
             concurrency_id="generate",
             concurrency_limit=1,

@@ -3,10 +3,11 @@
 画像生成モデル Qwen-Image-2.1 の GGUF 版（`abenzerps/Qwen-Image-2.1-Uncensored-Quantized` のリビジョン `7959e65`）を、
 NVIDIA GPU 1 枚で vLLM-Omni 0.32.0 に載せて動かすための環境一式。OpenAI 互換 API・対話 CLI・Web UI・バッチ生成のスクリプトを含む。
 
-端末の CPU・RAM・VRAM を検出し、収まる中で画質が最も高い量子化とオフロード方式を自動で選んで、取得から起動までを行う。
-VRAM 16 GB・RAM 64 GB の端末では Q8_0 を選び、text encoder（17.5 GB）を 1 層ずつ CPU から GPU へ送る構成で動く。
-1024×1024・50 ステップで 1 枚 83〜123 秒、VRAM のピークは 14,077 MiB だった（RTX 4090 Laptop）。
-VRAM 8 GB 級では DiT も 1 層ずつ送る構成を選び、VRAM のピークは 6.4 GB に下がる（1 枚あたりの時間は約 1.8 倍）。
+既定では、量子化 Q5_K_M と、DiT と text encoder を 1 層ずつ CPU から GPU へ送るオフロード（full-layer）で起動する。
+参考画像からの生成を VRAM 16 GB で動かすための選択で、参考画像あり・CFG 4.0・1184×896・50 ステップで 1 枚 135 秒、
+VRAM のピークは 11,151 MiB だった（RTX 4090 Laptop）。この組み合わせが収まらない端末では、CPU・RAM・VRAM から
+収まる量子化とオフロード方式を自動で選ぶ。text-to-image だけなら、`QWEN_QUANT=Q8_0 QWEN_OFFLOAD=te-layer` のほうが速い
+（1024×1024・50 ステップで 1 枚 83〜123 秒）。
 vLLM-Omni 0.32.0 のままではこの構成で動かないので、`plugin/` のパッチで補っている。
 GGUF の配布元は 2026-11-04 に Turbo 版へ改名・差し替えされたため、UC 版が残る旧リビジョンに固定して取得し、
 サーバーにはキャッシュ内のパスを渡している（#5・#6）。
@@ -39,6 +40,13 @@ scripts/serve.sh 8091               # サーバーを起動する（ロードに
 # -> outputs/<日時>_cli/001_seed<シード>.png, 002_seed<シード>.png
 ```
 
+参考画像を渡すと、参考画像とプロンプトから画像を作る（`--image` は最大 4 回。Web UI にも入力欄がある）。
+VRAM 16 GB では、サーバーを `QWEN_OFFLOAD=full-layer` で起動しておく（[使い方](doc/usage.md#参考画像から生成する)）。
+
+```bash
+.venv/bin/python scripts/cli.py --image photo.png "Turn this into a snowy winter scene at night" --negative-prompt " "
+```
+
 ブラウザから使うときは Web UI を立ち上げて http://127.0.0.1:7860 を開く。サーバーの起動・停止も画面からできる。
 
 ```bash
@@ -49,7 +57,7 @@ GPU やドライバが見つからない端末、収まる組み合わせが無�
 
 ## 文書
 
-- [使い方](doc/usage.md) — API（curl・OpenAI SDK）、対話 CLI、Web UI、オフライン生成、パラメータ
+- [使い方](doc/usage.md) — API（curl・OpenAI SDK）、対話 CLI、Web UI、参考画像からの生成、オフライン生成、パラメータ
 - [仕組み](doc/how-it-works.md) — 量子化とオフロード方式の自動選択、パッチの内容、実測、検証の範囲
 - [UC 版と Turbo 版の比較](doc/turbo-compare.md) — 同じ条件・プロンプト・シードでの生成物と生成速度の違い（Q8_0）
 - [導入とトラブル対処](doc/setup.md) — `setup.sh` が選ぶビルド、エラーごとの対処、ディレクトリ構成

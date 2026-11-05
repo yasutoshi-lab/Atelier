@@ -30,6 +30,15 @@ GGUF の配布元 `abenzerps/Qwen-Image-2.1-Uncensored-Quantized` は、2026-11-
 
 ## 量子化とオフロード方式の自動選択
 
+**既定は Q5_K_M・full-layer**（2026-11-06 から）。量子化もオフロードも指定しない（`auto`）とき、この組み合わせが見積もりで収まり、
+`--local` なら取得済みであれば、これを選ぶ。参考画像を使う前提の既定で、理由は次の実測による（[量子化を強めれば te-layer で使えるか](#量子化を強めれば-te-layer-で使えるか)）。
+
+- VRAM 16 GB の te-layer では、参考画像あり・CFG 4.0 が Q4_K_M まで量子化を強めても VRAM 不足になる
+- full-layer は重みが小さいほど速く、Q5_K_M は Q8_0 より 1 割強速い。Q4_K_M との差は 1 秒ほどで、画質は Q5_K_M のほうが Q8_0 に近い
+
+text-to-image だけなら `QWEN_QUANT=Q8_0 QWEN_OFFLOAD=te-layer` のほうが速い。VRAM 24 GB 以上の GPU でも既定は同じになるが、
+その GPU で参考画像を te-layer や `none` で使えるかは試していない。片方だけ指定したとき、または既定が収まらないときは、次の見積もりで選ぶ。
+
 `scripts/autoconfig.py` が端末の CPU・RAM・VRAM を検出し、量子化 6 種とオフロード方式 3 種の全組み合わせについて、必要な VRAM と RAM を見積もる。
 収まる組み合わせのうち、画質（量子化の精度）の高いものを選び、同じ量子化なら転送の少ない方式を選ぶ。ただし、遅い `full-layer` は
 `none` と `te-layer` のどちらでも収まらないときにだけ選ぶ。
@@ -48,10 +57,10 @@ GPU : NVIDIA GeForce RTX 4090 Laptop GPU（VRAM 16.0 GiB, compute capability 8.9
 BF16    none           34.1 GiB   10.5 GiB    ○     -
 BF16    te-layer       20.4 GiB   24.2 GiB    ○     -
 Q8_0    none           28.0 GiB   10.5 GiB    ○     -
-Q8_0    te-layer       14.3 GiB   24.2 GiB    ○     選択
+Q8_0    te-layer       14.3 GiB   24.2 GiB    ○     収まる
 Q6_K    te-layer       12.7 GiB   24.2 GiB    ○     収まる
 ...
-→ Q8_0 / te-layer（qwen-image-2.1-UC-Q8_0.gguf）
+→ Q5_K_M / full-layer（qwen-image-2.1-UC-Q5_K_M.gguf）
   GGUF: /home/<user>/.cache/huggingface/hub/models--abenzerps--Qwen-Image-2.1-Uncensored-Quantized/snapshots/7959e65…/qwen-image-2.1-UC-Q8_0.gguf
 ```
 
@@ -66,7 +75,7 @@ Q6_K    te-layer       12.7 GiB   24.2 GiB    ○     収まる
 - VRAM の作業領域（約 2.8 GiB）は 1024×1024 の値で、それより大きい画像では足りなくなる可能性がある【推定】
 - RAM は te-layer（プロセスと共有メモリで 20.4 GiB）と full-layer（29.8 GiB）で実測した。`none` の RAM は推定
 - full-layer の VRAM は、te-layer の作業領域を流用した式で見積もるので、実測（6,561 MiB）より約 1.4 GiB 大きく出る
-- 机上の選択結果は、VRAM 8 GB / RAM 64 GB で Q8_0・full-layer、8 GB / 32 GB で Q5_K_M・full-layer、12 GB / 32 GB で Q4_K_M・te-layer、
+- 既定（Q5_K_M・full-layer）を使わない場合の机上の選択結果は、VRAM 8 GB / RAM 64 GB で Q8_0・full-layer、8 GB / 32 GB で Q5_K_M・full-layer、12 GB / 32 GB で Q4_K_M・te-layer、
   24 GB で BF16・te-layer、48 GB 以上で BF16・オフロードなしになる。8 GB の GPU そのもの、`none` は試していない
 - 実機（RTX 4090 Laptop）で動かした組み合わせは次のとおり。1024×1024・50 ステップで測ったのは Q8_0 と Q4_K_M・te-layer だけで、
   ほかは 512×512・8 ステップで 1 枚生成しただけ
@@ -153,10 +162,89 @@ te-layer の 1024×1024 は `prompts/sample.txt` の 3 プロンプトを続け�
 full-layer は英語の 1 枚。VRAM ピークは `nvidia-smi` を 0.5 秒間隔で記録した最大値で、ほかのプロセスの使用分も含む。
 RAM はジョブの cgroup のプロセスメモリと共有メモリの合計の最大値で、ファイルキャッシュは含まない。te-layer の値はサーバー起動中に測った。
 
+### 参考画像から生成する場合（#12）
+
+2026-11-05、Q8_0。参考画像は 1024×768 の 1 枚（自作の生成画像）、出力は `auto` の 1184×896、50 ステップ。`cli.py` で連続して生成した値。
+比較のため、同じサーバー・同じサイズの text-to-image も測った。
+
+| オフロード | 条件 | 結果 | 1 枚あたり | VRAM ピーク |
+|---|---|---|---:|---:|
+| te-layer | 参考画像あり・CFG 1.0 | 2 枚とも成功。ただし別の回では同じ条件で VRAM 不足になった | 65〜70 秒 | 15,927 MiB |
+| te-layer | 参考画像あり・CFG 4.0 | VRAM 不足（`CUDA out of memory`） | — | 15,937 MiB |
+| full-layer | 参考画像あり・CFG 4.0 | 3 枚とも成功 | 147〜183 秒 | 11,425 MiB |
+| full-layer | 参考画像なし・CFG 4.0（比較） | 3 枚とも成功 | 159〜165 秒 | 11,437 MiB |
+
+- te-layer では、参考画像の分だけ DiT のトークンが増え（1024×1024 相当で約 4,000）、注意機構の作業領域が足りなくなる。
+  CFG 4.0 はネガティブ側も計算するので、768×768 の出力でも落ちた。CFG 1.0 は収まることもあるが、VRAM の余りが無く、
+  直前の生成で確保されたメモリ（CUDA グラフなど）の状態によって落ちる。**参考画像を使うときは full-layer にする**
+- full-layer では、参考画像があっても時間・VRAM は text-to-image とほぼ同じだった。text と参考画像の部分は、1 回目のステップで計算した
+  K/V を残りのステップで使い回す作り（プレフィックスの KV キャッシュ）になっている
+- VRAM 不足のときは HTTP 500 が返り、`cli.py`・`webui.py` は full-layer を勧めるメッセージを出す。
+  VRAM 不足が続くと、サーバーが終了することがあった（後述の量子化の比較で、te-layer の 4 構成で計 5 回）。その場合は起動し直す
+
+#### 量子化を強めれば te-layer で使えるか
+
+使えなかった（2026-11-05）。Q8_0・Q6_K・Q5_K_M・Q4_K_M を te-layer と full-layer で起動し、上と同じ参考画像・出力サイズで、
+「雪の夜にする」「椅子に猫を足す」の 2 プロンプト（シード 1）を CFG 4.0 と CFG 1.0 で生成した。
+各条件の最初に計測しない 1 枚を生成してから測り、メモリ上限（MemoryHigh 44G・MemoryMax 48G・スワップ 0）を付けて流した。
+
+| 量子化 | 読み込み直後の VRAM（te-layer） | te-layer・CFG 4.0 | te-layer・CFG 1.0 | full-layer・CFG 4.0 | full-layer・CFG 1.0 | Q8_0・full-layer との差（CFG 4.0） |
+|---|---:|---|---:|---:|---:|---|
+| Q8_0 | 10.90 GiB | 2 枚とも VRAM 不足 | 63〜67 秒 | 153〜154 秒 | 82〜86 秒 | （基準） |
+| Q6_K | 9.28 GiB | 2 枚とも VRAM 不足 | 65〜70 秒 | 145〜147 秒 | 70〜71 秒 | PSNR 29.8 dB・SSIM 0.959 |
+| Q5_K_M | 8.84 GiB | 2 枚とも VRAM 不足 | 66〜68 秒 | 135〜137 秒 | 69〜70 秒 | PSNR 28.8 dB・SSIM 0.938 |
+| Q4_K_M | 8.40 GiB | 2 枚とも VRAM 不足 | 66〜67 秒 | 133〜136 秒 | 68〜69 秒 | PSNR 26.6 dB・SSIM 0.929 |
+
+- **te-layer・CFG 4.0 は、Q4_K_M まで強めても収まらない。** full-layer の読み込み直後は 4.06 GiB、生成中のピークは
+  約 11.1〜11.4 GiB なので、参考画像あり・CFG 4.0 の作業領域は約 7 GiB と見積もれる。te-layer では Q4_K_M でも
+  8.40 + 約 7 GiB で、GPU の 15.57 GiB を超える。量子化で減るのは重みの分（Q8_0 → Q4_K_M で 2.5 GiB）だけで、作業領域は変わらない
+- **te-layer・CFG 1.0 は、どの量子化でも計測した 2 枚は成功した。** ただし Q6_K では、直前に VRAM 不足が起きたサーバーで
+  計測しない 1 枚が VRAM 不足になった。VRAM ピークはどれも 15.6〜15.9 GiB で、余りはほとんど無い
+- **full-layer は、強い量子化ほど速い。** 1 ステップごとに重みを CPU から転送するので、重みが小さいほど転送が減る。
+  CFG 4.0 では Q8_0 の 154 秒に対し、Q4_K_M で 135 秒（約 12% 短い）。CFG 1.0 では 84 秒から 69 秒になった
+- **te-layer の速さは量子化でほとんど変わらない**（CFG 1.0 で 65〜67 秒）。DiT の重みは GPU に常駐していて、転送が無い
+- **画質**: 構図・置き換えはどの量子化でも同じで、並べても違いは細部（猫の毛並み、雪の粒）に限られる。
+  Q8_0 との PSNR は、強い量子化ほど下がる。CFG 1.0 では Q6_K 35.5 dB、Q5_K_M 32.8 dB、Q4_K_M 27.6 dB
+- 同じ量子化の te-layer と full-layer は、CFG 1.0 で画素まで同じ画像になった（Q8_0・Q5_K_M・Q4_K_M）。
+  Q6_K だけ差が出たのは、te-layer の 1 枚目がサーバーを起動し直した直後の生成だったため（起動直後の 1 枚は少し変わる）
+
+**VRAM 16 GB で参考画像を使うなら、full-layer に Q5_K_M か Q4_K_M を組み合わせるのが速い。**
+画質を優先するなら Q8_0・full-layer のまま。CFG 1.0 で足りるなら te-layer（1 枚 65 秒前後）も使えるが、VRAM の余りが無い。
+
+再現手順と記録:
+
+```bash
+MEM_HIGH=44G MEM_MAX=48G MEM_SWAP_MAX=0 scripts/run_job.sh qwen-quant-bench scripts/quant_bench/run.sh outputs/quant-bench <参考画像>
+```
+
+生データ（1 枚ごとの成否・時間・VRAM）、集計（`summary.json`）、並べた画像（上段 te-layer・下段 full-layer、左から Q8_0・Q6_K・Q5_K_M・Q4_K_M）は
+[`results/quant-bench-20261105/`](results/quant-bench-20261105/) に置いた。
+
+| CFG 4.0・雪の夜 | CFG 4.0・猫 |
+|---|---|
+| ![](results/quant-bench-20261105/sheet_s50_cfg4_p0_seed1.jpg) | ![](results/quant-bench-20261105/sheet_s50_cfg4_p1_seed1.jpg) |
+
+**画質**: カフェの写真を雪の夜にする・椅子に猫を足す、では構図を保ったまま狙いどおりに変わった
+（[例](results/image-input-20261105/cafe_snow_cat.jpg)。左から参考画像、雪の夜、猫）。
+一方、リンゴの写真で「リンゴを洋梨に替える」と指示した例では、構図と置き換えは合っているものの、画面全体がざらついた
+（[例](results/image-input-20261105/apple_to_pear_grainy.jpg)）。同じ指示で次を試したが、どれもざらつきは変わらなかった。
+
+| 試したこと | 結果 |
+|---|---|
+| 量子化を Q8_0 → BF16 | 同じようにざらつく |
+| GGUF を UC 版 → Turbo 版（8 ステップ・CFG 1.0 も） | 同じようにざらつく |
+| CUDA グラフを止める（`--no-enable-cuda-graph-decode`） | 画素まで同じ |
+| text encoder の vision tower を層単位オフロードから外す | 画素まで同じ |
+| VAE のタイル処理を止める | 細部が少し変わるだけ |
+
+量子化・このリポジトリのパッチ・オフロードは原因ではない。残る候補は、vLLM-Omni の 2.1 の実装か、abenzerps の 2 つの GGUF に共通する
+元の重みで、公式の DiT の重み（このリポジトリでは取得していない）で試せば切り分けられる（推測）。
+
 ## 検証の範囲
 
-- 確かめたのは、テキストからの画像生成（オフライン生成とサーバー経由。curl・OpenAI SDK・`request.py`・`cli.py`・`webui.py`）。
-  画像を入力に渡す生成（編集）は試していない
+- 確かめたのは、テキストからの画像生成（オフライン生成とサーバー経由。curl・OpenAI SDK・`request.py`・`cli.py`・`webui.py`）と、
+  参考画像からの生成（サーバー経由。`cli.py`・`webui.py`。参考画像 1 枚）。参考画像 2〜4 枚、マスクを使ったインペイント（`mask_image`）、
+  オフライン生成（`generate.py`）での参考画像は試していない
 - Qwen-Image-2.1 は、vLLM-Omni 公式ドキュメントの GGUF 対応表にもオフロード対応表にも載っていない。動いているのは上記のパッチを当てた状態
 - 同じ GGUF リポジトリの NVFP4 版（`qwen-image-2.1-UC-NVFP4.safetensors`）は使えない。中身が ComfyUI 用の形式で、
   vLLM-Omni が読む NVIDIA ModelOpt 形式と違う。加えて vLLM-Omni の NVFP4 は Blackwell 世代（compute capability 10.0 以上）でしか
