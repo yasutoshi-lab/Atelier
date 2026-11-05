@@ -23,4 +23,10 @@ ARGS=(--host 127.0.0.1 --port "$PORT"
   --diffusion-quantization-config "{\"method\":\"gguf\",\"gguf_model\":\"${GGUF}\"}"
   --vae-use-tiling --max-num-seqs 1)
 [[ -n "$OFFLOAD_CONFIG" ]] && ARGS+=(--diffusion-offload-config "$OFFLOAD_CONFIG")
+# text と参考画像の K/V（プレフィックスの KV キャッシュ。全層ぶんを VRAM に置く）の持ち方。
+# auto=BF16、fp8_v=V だけ FP8、fp8=K と V を FP8。VRAM 16 GB・full-layer で収まる参考画像は auto 1 枚、fp8_v 2 枚、fp8 3 枚（2026-11-06）。
+# 既定は fp8_v（BF16 との差は PSNR 43 dB 前後で、見た目は変わらない）
+PREFIX_KV=${QWEN_PREFIX_KV:-fp8_v}
+[[ "$PREFIX_KV" != auto ]] && ARGS+=(--stage-overrides "{\"0\":{\"extras\":{\"prefix_kv_cache_dtype\":\"${PREFIX_KV}\"}}}")
+echo "[serve] prefix_kv=${PREFIX_KV}" >&2
 exec .venv/bin/vllm serve "$BASE" --omni --served-model-name Qwen/Qwen-Image-2.1 "${ARGS[@]}"
