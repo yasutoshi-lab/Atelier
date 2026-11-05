@@ -41,7 +41,7 @@ scripts/serve.sh 8091               # サーバーを起動する（ロードに
 ```
 
 参考画像を渡すと、参考画像とプロンプトから画像を作る（`--image` は最大 4 回。Web UI にも入力欄がある）。
-VRAM 16 GB では、サーバーを `QWEN_OFFLOAD=full-layer` で起動しておく（[使い方](doc/usage.md#参考画像から生成する)）。
+既定の Q5_K_M・full-layer のサーバーならそのまま使える（[使い方](doc/usage.md#参考画像から生成する)）。
 
 ```bash
 .venv/bin/python scripts/cli.py --image photo.png "Turn this into a snowy winter scene at night" --negative-prompt " "
@@ -51,6 +51,15 @@ VRAM 16 GB では、サーバーを `QWEN_OFFLOAD=full-layer` で起動してお
 
 ```bash
 .venv/bin/python scripts/webui.py --start-server   # UI と同時にサーバーも起動する。UI を止めるとサーバーも止まる
+```
+
+デスクトップ環境（GNOME など）で使うときは、メモリ上限を付けてログインセッションの外で起動する。
+メモリが逼迫したときに、systemd-oomd がデスクトップごと止めるのを避けるため（[詳しく](doc/setup.md#長いジョブを-systemd-で動かす任意)）。
+sudo の権限が要る。
+
+```bash
+scripts/run_job.sh qwen-webui .venv/bin/python scripts/webui.py --start-server   # 上限は MemoryHigh 44G・MemoryMax 48G
+sudo systemctl stop qwen-webui                                                    # UI と、UI が起動したサーバーを止める
 ```
 
 GPU やドライバが見つからない端末、収まる組み合わせが無い端末では、原因を表示して止まる。

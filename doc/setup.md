@@ -65,6 +65,7 @@ GNOME などのデスクトップ環境では、メモリが逼迫すると syst
 
 ```bash
 scripts/run_job.sh qwen-serve scripts/serve.sh 8091   # 既定の Q5_K_M・full-layer。ログは logs/qwen-serve-<日時>.log
+scripts/run_job.sh qwen-webui .venv/bin/python scripts/webui.py --start-server   # Web UI とサーバーをまとめて起動する
 QWEN_OFFLOAD=te-layer QWEN_QUANT=Q8_0 scripts/run_job.sh qwen-serve scripts/serve.sh 8091   # text-to-image だけで速さを優先するとき
 QWEN_PREFIX_KV=fp8 scripts/run_job.sh qwen-serve scripts/serve.sh 8091   # 参考画像を 3 枚使うとき
 sudo systemctl stop qwen-serve                        # 止める

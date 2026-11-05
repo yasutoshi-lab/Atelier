@@ -127,6 +127,18 @@ UI はサーバーとは別のプロセスで、単独で起動する。生成�
 .venv/bin/python scripts/webui.py --start-server   # UI と同時にサーバーも起動する
 ```
 
+メモリ上限を付けて起動するときは `scripts/run_job.sh` を使う（[導入とトラブル対処](setup.md#長いジョブを-systemd-で動かす任意)）。
+UI から起動したサーバーも同じ上限の中で動く。ログは `logs/qwen-webui-<日時>.log` に出る。
+
+```bash
+scripts/run_job.sh qwen-webui .venv/bin/python scripts/webui.py --start-server
+sudo systemctl stop qwen-webui   # UI を止める。UI が起動したサーバーも止まる（--keep-server を付けたときを除く）
+```
+
+UI は待ち受けポート（`--port`）を変えれば同時にいくつ起動してもよいが、サーバーを止められるのは、そのサーバーを起動した UI だけ。ほかの UI からは、
+動いているサーバーへ生成を送ることはできるが、止めたり起動し直したりはできない。起動した UI が終了したあとに開いた UI は、
+動いているサーバーを引き継ぐ（`--keep-server` で UI だけ止めたとき）。
+
 ### サーバーの起動・停止
 
 画面上部の「vLLM サーバーの起動・停止」で、量子化とオフロード方式（どちらも `auto` なら `serve.sh` と同じく Q5_K_M・full-layer）を選んで「起動」を押す。
