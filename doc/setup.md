@@ -85,6 +85,7 @@ sudo systemctl stop qwen-serve                        # 止める
 │   ├── request.py      # API へ 1 回だけ送るクライアント
 │   ├── generate.py     # オフライン生成
 │   ├── turbo_compare/  # UC 版と Turbo 版の比較（doc/turbo-compare.md）
+│   ├── quant_bench/    # 参考画像ありの量子化×オフロードの比較（doc/how-it-works.md）
 │   └── run_job.sh      # systemd-run でメモリ上限を付けて起動（任意）
 ├── plugin/             # vLLM-Omni 0.32.0 向けパッチ（vllm.general_plugins）
 ├── doc/                # 詳しい文書

@@ -1,0 +1,69 @@
+{
+ "label": "Q4_K_M_full-layer",
+ "quant": "Q4_K_M",
+ "offload": "full-layer",
+ "size": "1184x896",
+ "state": "ready",
+ "load_sec": 33.0,
+ "restarts": 0,
+ "stall_sec": 90.0,
+ "log": "/home/ubuntu/Documents/project/Qwen-Image-2.1-Verification/logs/serve-20261105-233124.log",
+ "records": [
+  {
+   "label": "Q4_K_M_full-layer",
+   "steps": 50,
+   "cfg": 4.0,
+   "prompt": 0,
+   "seed": 1,
+   "vram_peak_mib": 11145,
+   "mem_available_min_mib": 28375,
+   "swap_used_max_mib": 412,
+   "ok": true,
+   "sec": 133.49,
+   "denoise_sec": 129,
+   "file": "Q4_K_M_full-layer_s50_cfg4_p0_seed1.png"
+  },
+  {
+   "label": "Q4_K_M_full-layer",
+   "steps": 50,
+   "cfg": 4.0,
+   "prompt": 1,
+   "seed": 1,
+   "vram_peak_mib": 11145,
+   "mem_available_min_mib": 26329,
+   "swap_used_max_mib": 413,
+   "ok": true,
+   "sec": 136.18,
+   "denoise_sec": 132,
+   "file": "Q4_K_M_full-layer_s50_cfg4_p1_seed1.png"
+  },
+  {
+   "label": "Q4_K_M_full-layer",
+   "steps": 50,
+   "cfg": 1.0,
+   "prompt": 0,
+   "seed": 1,
+   "vram_peak_mib": 11145,
+   "mem_available_min_mib": 28338,
+   "swap_used_max_mib": 413,
+   "ok": true,
+   "sec": 69.23,
+   "denoise_sec": 66,
+   "file": "Q4_K_M_full-layer_s50_cfg1_p0_seed1.png"
+  },
+  {
+   "label": "Q4_K_M_full-layer",
+   "steps": 50,
+   "cfg": 1.0,
+   "prompt": 1,
+   "seed": 1,
+   "vram_peak_mib": 11145,
+   "mem_available_min_mib": 28366,
+   "swap_used_max_mib": 413,
+   "ok": true,
+   "sec": 68.19,
+   "denoise_sec": 65,
+   "file": "Q4_K_M_full-layer_s50_cfg1_p1_seed1.png"
+  }
+ ]
+}

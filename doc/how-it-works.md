@@ -170,7 +170,50 @@ RAM はジョブの cgroup のプロセスメモリと共有メモリの合計�
   直前の生成で確保されたメモリ（CUDA グラフなど）の状態によって落ちる。**参考画像を使うときは full-layer にする**
 - full-layer では、参考画像があっても時間・VRAM は text-to-image とほぼ同じだった。text と参考画像の部分は、1 回目のステップで計算した
   K/V を残りのステップで使い回す作り（プレフィックスの KV キャッシュ）になっている
-- VRAM 不足のときは、サーバーは落ちずに HTTP 500 を返し、`cli.py`・`webui.py` は full-layer か CFG 1.0 を勧めるメッセージを出す
+- VRAM 不足のときは HTTP 500 が返り、`cli.py`・`webui.py` は full-layer を勧めるメッセージを出す。
+  VRAM 不足が続くと、サーバーが終了することがあった（後述の量子化の比較で、te-layer の 4 構成で計 5 回）。その場合は起動し直す
+
+#### 量子化を強めれば te-layer で使えるか
+
+使えなかった（2026-11-05）。Q8_0・Q6_K・Q5_K_M・Q4_K_M を te-layer と full-layer で起動し、上と同じ参考画像・出力サイズで、
+「雪の夜にする」「椅子に猫を足す」の 2 プロンプト（シード 1）を CFG 4.0 と CFG 1.0 で生成した。
+各条件の最初に計測しない 1 枚を生成してから測り、メモリ上限（MemoryHigh 44G・MemoryMax 48G・スワップ 0）を付けて流した。
+
+| 量子化 | 読み込み直後の VRAM（te-layer） | te-layer・CFG 4.0 | te-layer・CFG 1.0 | full-layer・CFG 4.0 | full-layer・CFG 1.0 | Q8_0・full-layer との差（CFG 4.0） |
+|---|---:|---|---:|---:|---:|---|
+| Q8_0 | 10.90 GiB | 2 枚とも VRAM 不足 | 63〜67 秒 | 153〜154 秒 | 82〜86 秒 | （基準） |
+| Q6_K | 9.28 GiB | 2 枚とも VRAM 不足 | 65〜70 秒 | 145〜147 秒 | 70〜71 秒 | PSNR 29.8 dB・SSIM 0.959 |
+| Q5_K_M | 8.84 GiB | 2 枚とも VRAM 不足 | 66〜68 秒 | 135〜137 秒 | 69〜70 秒 | PSNR 28.8 dB・SSIM 0.938 |
+| Q4_K_M | 8.40 GiB | 2 枚とも VRAM 不足 | 66〜67 秒 | 133〜136 秒 | 68〜69 秒 | PSNR 26.6 dB・SSIM 0.929 |
+
+- **te-layer・CFG 4.0 は、Q4_K_M まで強めても収まらない。** full-layer の読み込み直後は 4.06 GiB、生成中のピークは
+  約 11.1〜11.4 GiB なので、参考画像あり・CFG 4.0 の作業領域は約 7 GiB と見積もれる。te-layer では Q4_K_M でも
+  8.40 + 約 7 GiB で、GPU の 15.57 GiB を超える。量子化で減るのは重みの分（Q8_0 → Q4_K_M で 2.5 GiB）だけで、作業領域は変わらない
+- **te-layer・CFG 1.0 は、どの量子化でも計測した 2 枚は成功した。** ただし Q6_K では、直前に VRAM 不足が起きたサーバーで
+  計測しない 1 枚が VRAM 不足になった。VRAM ピークはどれも 15.6〜15.9 GiB で、余りはほとんど無い
+- **full-layer は、強い量子化ほど速い。** 1 ステップごとに重みを CPU から転送するので、重みが小さいほど転送が減る。
+  CFG 4.0 では Q8_0 の 154 秒に対し、Q4_K_M で 135 秒（約 12% 短い）。CFG 1.0 では 84 秒から 69 秒になった
+- **te-layer の速さは量子化でほとんど変わらない**（CFG 1.0 で 65〜67 秒）。DiT の重みは GPU に常駐していて、転送が無い
+- **画質**: 構図・置き換えはどの量子化でも同じで、並べても違いは細部（猫の毛並み、雪の粒）に限られる。
+  Q8_0 との PSNR は、強い量子化ほど下がる。CFG 1.0 では Q6_K 35.5 dB、Q5_K_M 32.8 dB、Q4_K_M 27.6 dB
+- 同じ量子化の te-layer と full-layer は、CFG 1.0 で画素まで同じ画像になった（Q8_0・Q5_K_M・Q4_K_M）。
+  Q6_K だけ差が出たのは、te-layer の 1 枚目がサーバーを起動し直した直後の生成だったため（起動直後の 1 枚は少し変わる）
+
+**VRAM 16 GB で参考画像を使うなら、full-layer に Q5_K_M か Q4_K_M を組み合わせるのが速い。**
+画質を優先するなら Q8_0・full-layer のまま。CFG 1.0 で足りるなら te-layer（1 枚 65 秒前後）も使えるが、VRAM の余りが無い。
+
+再現手順と記録:
+
+```bash
+MEM_HIGH=44G MEM_MAX=48G MEM_SWAP_MAX=0 scripts/run_job.sh qwen-quant-bench scripts/quant_bench/run.sh outputs/quant-bench <参考画像>
+```
+
+生データ（1 枚ごとの成否・時間・VRAM）、集計（`summary.json`）、並べた画像（上段 te-layer・下段 full-layer、左から Q8_0・Q6_K・Q5_K_M・Q4_K_M）は
+[`results/quant-bench-20261105/`](results/quant-bench-20261105/) に置いた。
+
+| CFG 4.0・雪の夜 | CFG 4.0・猫 |
+|---|---|
+| ![](results/quant-bench-20261105/sheet_s50_cfg4_p0_seed1.jpg) | ![](results/quant-bench-20261105/sheet_s50_cfg4_p1_seed1.jpg) |
 
 **画質**: カフェの写真を雪の夜にする・椅子に猫を足す、では構図を保ったまま狙いどおりに変わった
 （[例](results/image-input-20261105/cafe_snow_cat.jpg)。左から参考画像、雪の夜、猫）。

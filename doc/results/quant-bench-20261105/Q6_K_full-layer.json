@@ -1,0 +1,69 @@
+{
+ "label": "Q6_K_full-layer",
+ "quant": "Q6_K",
+ "offload": "full-layer",
+ "size": "1184x896",
+ "state": "ready",
+ "load_sec": 42.0,
+ "restarts": 0,
+ "stall_sec": 90.0,
+ "log": "/home/ubuntu/Documents/project/Qwen-Image-2.1-Verification/logs/serve-20261105-225924.log",
+ "records": [
+  {
+   "label": "Q6_K_full-layer",
+   "steps": 50,
+   "cfg": 4.0,
+   "prompt": 0,
+   "seed": 1,
+   "vram_peak_mib": 11375,
+   "mem_available_min_mib": 29370,
+   "swap_used_max_mib": 402,
+   "ok": true,
+   "sec": 144.76,
+   "denoise_sec": 138,
+   "file": "Q6_K_full-layer_s50_cfg4_p0_seed1.png"
+  },
+  {
+   "label": "Q6_K_full-layer",
+   "steps": 50,
+   "cfg": 4.0,
+   "prompt": 1,
+   "seed": 1,
+   "vram_peak_mib": 11375,
+   "mem_available_min_mib": 27606,
+   "swap_used_max_mib": 402,
+   "ok": true,
+   "sec": 146.61,
+   "denoise_sec": 140,
+   "file": "Q6_K_full-layer_s50_cfg4_p1_seed1.png"
+  },
+  {
+   "label": "Q6_K_full-layer",
+   "steps": 50,
+   "cfg": 1.0,
+   "prompt": 0,
+   "seed": 1,
+   "vram_peak_mib": 11375,
+   "mem_available_min_mib": 29356,
+   "swap_used_max_mib": 400,
+   "ok": true,
+   "sec": 69.64,
+   "denoise_sec": 66,
+   "file": "Q6_K_full-layer_s50_cfg1_p0_seed1.png"
+  },
+  {
+   "label": "Q6_K_full-layer",
+   "steps": 50,
+   "cfg": 1.0,
+   "prompt": 1,
+   "seed": 1,
+   "vram_peak_mib": 11375,
+   "mem_available_min_mib": 29316,
+   "swap_used_max_mib": 400,
+   "ok": true,
+   "sec": 71.34,
+   "denoise_sec": 65,
+   "file": "Q6_K_full-layer_s50_cfg1_p1_seed1.png"
+  }
+ ]
+}

@@ -192,7 +192,8 @@ UI にも認証はない。Gradio の公開リンク（`share=True`）は使っ�
 `POST /v1/images/generations` へ送る。
 
 **VRAM 16 GB では、サーバーを full-layer で起動しておく。** 参考画像を入れると、DiT が扱うトークンが参考画像の分（1024×1024 相当で約 4,000）増え、
-te-layer では VRAM が足りない（下の実測）。
+te-layer では VRAM が足りない（下の実測）。量子化を Q4_K_M まで強めても te-layer では収まらない。
+full-layer は重みが小さいほど速く、`QWEN_QUANT=Q5_K_M` や `Q4_K_M` にすると Q8_0 より 1 割強短くなる（[比較](how-it-works.md#量子化を強めれば-te-layer-で使えるか)）。
 
 ```bash
 QWEN_QUANT=Q8_0 QWEN_OFFLOAD=full-layer scripts/serve.sh 8091
