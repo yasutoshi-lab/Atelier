@@ -39,6 +39,13 @@ scripts/serve.sh 8091               # サーバーを起動する（ロードに
 # -> outputs/<日時>_cli/001_seed<シード>.png, 002_seed<シード>.png
 ```
 
+参考画像を渡すと、参考画像とプロンプトから画像を作る（`--image` は最大 4 回。Web UI にも入力欄がある）。
+VRAM 16 GB では、サーバーを `QWEN_OFFLOAD=full-layer` で起動しておく（[使い方](doc/usage.md#参考画像から生成する)）。
+
+```bash
+.venv/bin/python scripts/cli.py --image photo.png "Turn this into a snowy winter scene at night" --negative-prompt " "
+```
+
 ブラウザから使うときは Web UI を立ち上げて http://127.0.0.1:7860 を開く。サーバーの起動・停止も画面からできる。
 
 ```bash
@@ -49,7 +56,7 @@ GPU やドライバが見つからない端末、収まる組み合わせが無�
 
 ## 文書
 
-- [使い方](doc/usage.md) — API（curl・OpenAI SDK）、対話 CLI、Web UI、オフライン生成、パラメータ
+- [使い方](doc/usage.md) — API（curl・OpenAI SDK）、対話 CLI、Web UI、参考画像からの生成、オフライン生成、パラメータ
 - [仕組み](doc/how-it-works.md) — 量子化とオフロード方式の自動選択、パッチの内容、実測、検証の範囲
 - [UC 版と Turbo 版の比較](doc/turbo-compare.md) — 同じ条件・プロンプト・シードでの生成物と生成速度の違い（Q8_0）
 - [導入とトラブル対処](doc/setup.md) — `setup.sh` が選ぶビルド、エラーごとの対処、ディレクトリ構成
