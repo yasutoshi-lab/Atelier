@@ -14,6 +14,9 @@ vLLM-Omni 0.32.0 の ``QwenImage21Pipeline``（と vllm-gguf-plugin 0.0.5）に�
 5. vllm-gguf-plugin の拡散モデル用 ``DiffusionGGUFLinearMethod.apply`` は、q・k・v で量子化方式が混在する融合層
    （Q5_K_M・Q4_K_M の ``to_qkv``）でシャードごとの出力を ``axis=1`` で連結する。入力は ``(B, L, C)`` の 3 次元なので
    トークンの軸で連結されて ``(B, 3L, C)`` になり、``qkv.split`` で落ちる（#8）。
+6. ComfyUI 形式の GGUF（abenzerps の Turbo 版など）は、テンソル名に ``model.diffusion_model.`` の接頭辞が付き、
+   RMSNorm の重み（``attn.norm_q`` / ``attn.norm_k``）まで Q8_0 などに量子化されている。vllm-gguf-plugin の
+   Qwen-Image 用アダプタは接頭辞を外さず、量子化された 1 次元の重みを受け取る先も無いので、読み込みが失敗する（#11）。
 
 ``vllm.general_plugins`` のエントリポイントとして登録するので、エンジンのワーカープロセスでも読み込まれる。
 
@@ -88,6 +91,7 @@ def register() -> None:
         _patch_pipeline()
         _patch_layerwise_alignment()
         _patch_gguf_mixed_shard_concat()
+        _patch_qwen_image_gguf_adapter()
     except ImportError:
         return
 
@@ -206,3 +210,64 @@ def _patch_gguf_mixed_shard_concat() -> None:
 
     cls.apply = apply
     cls._qwen21_concat_patched = True
+
+
+_COMFY_PREFIX = "model.diffusion_model."
+
+
+def _patch_qwen_image_gguf_adapter() -> None:
+    """ComfyUI 形式の Qwen-Image GGUF を読めるようにする（問題 6）。
+
+    - テンソル名の先頭の ``model.diffusion_model.`` を外す（BF16 のまま置く層の判定に使う名前も同じ）
+    - 量子化された 1 次元のテンソル（RMSNorm の重み）は、読み込み時に BF16 へ逆量子化して通常の重みとして渡す
+
+    接頭辞も量子化された 1 次元のテンソルも無い GGUF（UC 版など）では、元の処理と同じ結果になる。
+
+    Raises:
+        ImportError: 対象モジュールが無い場合（呼び出し側で握りつぶす）。
+    """
+    import gguf
+    import torch
+    from vllm_gguf_plugin.weights_adapter.diffusion import base
+    from vllm_gguf_plugin.weights_adapter.diffusion import qwen_image as qi
+
+    cls = qi.QwenImageDiffusionGGUFAdapter
+    if getattr(cls, "_qwen21_comfy_patched", False):
+        return
+
+    def _dequant_targets(gguf_file: str) -> dict[str, gguf.GGMLQuantizationType]:
+        """量子化された 1 次元のテンソル（元の名前 → 量子化方式）を返す。"""
+        reader = gguf.GGUFReader(gguf_file)
+        return {
+            t.name: t.tensor_type
+            for t in reader.tensors
+            if t.tensor_type.name not in base.UNQUANTIZED_GGUF_TYPE_NAMES and len(t.shape) == 1
+        }
+
+    def weights_iterator(self):
+        targets = _dequant_targets(self.gguf_file)
+        qtype_names = {name.replace("weight", "qweight_type"): name for name in targets}
+        qweight_names = {name.replace("weight", "qweight"): name for name in targets}
+        converted = 0
+        for name, tensor in base.gguf_quant_weights_iterator(self.gguf_file):
+            if name in qtype_names:
+                continue  # 逆量子化して渡すので、量子化方式の情報は要らない
+            if name in qweight_names:
+                orig = qweight_names[name]
+                data = gguf.quants.dequantize(tensor.numpy(), targets[orig])
+                tensor = torch.from_numpy(data.astype("float32").reshape(-1)).to(torch.bfloat16)
+                name = orig
+                converted += 1
+            yield name.removeprefix(_COMFY_PREFIX), tensor
+        if converted:
+            logger.info("qwen21_gguf_patch: dequantized %d 1-D GGUF tensors (RMSNorm weights) to BF16", converted)
+
+    orig_unquantized = cls.unquantized_weight_names
+
+    def unquantized_weight_names(self):
+        for name in orig_unquantized(self):
+            yield name.removeprefix(_COMFY_PREFIX)
+
+    cls.weights_iterator = weights_iterator
+    cls.unquantized_weight_names = unquantized_weight_names
+    cls._qwen21_comfy_patched = True

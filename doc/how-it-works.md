@@ -85,7 +85,7 @@ VRAM が 8 GB を切る端末では、収まる組み合わせが無いとして
 ## vLLM-Omni へのパッチ
 
 vLLM-Omni 0.32.0 は Qwen-Image-2.1 の GGUF にも、te-layer・full-layer の構成にも対応していない。最初は vLLM-Omni 標準の、部品を丸ごと入れ替える
-オフロードを試したが、初期化の途中で GPU の 15.5 GB を使い切って止まった。`plugin/qwen21_gguf_patch` はそこを補う（vllm-gguf-plugin の不具合 1 点を含めて 5 点）。
+オフロードを試したが、初期化の途中で GPU の 15.5 GB を使い切って止まった。`plugin/qwen21_gguf_patch` はそこを補う（vllm-gguf-plugin の不具合・未対応 2 点を含めて 6 点）。
 site-packages は書き換えず、`vllm.general_plugins` のエントリポイントとして全プロセスで読み込ませている。
 
 - **初期化を CPU で行う。** 2.1 のパイプラインは、オフロードを指定しても text encoder と VAE を初期化の時点で GPU に載せるため、
@@ -97,6 +97,8 @@ site-packages は書き換えず、`vllm.general_plugins` のエントリポイ�
   `Following weights were not initialized from checkpoint` で失敗する
 - **層単位オフロードで重みの先頭を 256 バイト境界に揃える。** 下の「full-layer が落ちた原因」を参照
 - **量子化方式が混在する q・k・v の出力を正しい軸で連結する。** 下の「Q5_K_M・Q4_K_M が落ちた原因」を参照
+- **ComfyUI 形式の GGUF を読めるようにする。** テンソル名の `model.diffusion_model.` を外し、Q8_0 などに量子化された 1 次元の重み（RMSNorm）を
+  BF16 に戻す。abenzerps の Turbo 版がこの形式。[UC 版と Turbo 版の比較](turbo-compare.md) を参照
 
 vLLM-Omni を上げるときは、上流で直っていないか確かめてからこのパッチを外す。
 

@@ -51,6 +51,7 @@ GPU やドライバが見つからない端末、収まる組み合わせが無�
 
 - [使い方](doc/usage.md) — API（curl・OpenAI SDK）、対話 CLI、Web UI、オフライン生成、パラメータ
 - [仕組み](doc/how-it-works.md) — 量子化とオフロード方式の自動選択、パッチの内容、実測、検証の範囲
+- [UC 版と Turbo 版の比較](doc/turbo-compare.md) — 同じ条件・プロンプト・シードでの生成物と生成速度の違い（Q8_0）
 - [導入とトラブル対処](doc/setup.md) — `setup.sh` が選ぶビルド、エラーごとの対処、ディレクトリ構成
 
 ## ライセンス
