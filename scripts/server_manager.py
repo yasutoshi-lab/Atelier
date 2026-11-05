@@ -81,7 +81,11 @@ class ServerManager:
     # ---- 記録の読み書き ----
 
     def _adopt(self) -> None:
-        """前回の UI が起動したサーバーが生きていれば引き継ぐ。死んでいれば記録を消す。"""
+        """前回の UI が起動したサーバーが生きていれば引き継ぐ。死んでいれば記録を消す。
+
+        起動した UI（記録の ``owner``）がまだ動いているときは引き継がない。引き継ぐと、こちらを終了したときに
+        相手の UI のサーバーまで止めてしまう（2026-11-06、2 つ目の UI を止めたら 1 つ目のサーバーが止まった）。
+        """
         if not self.state_file.exists():
             return
         try:
@@ -93,6 +97,9 @@ class ServerManager:
         if port != self.port or not _is_our_server(pid):
             self.state_file.unlink(missing_ok=True)
             return
+        owner = rec.get("owner")
+        if owner and owner != _process_id(os.getpid()) and owner == _process_id(owner[0]):
+            return  # 起動した UI がまだ動いている。記録はそのままにして、ほかのサーバーと同じ扱いにする
         self._pid = pid
         self._log = Path(rec["log"]) if rec.get("log") else None
         self._started_at = rec.get("started_at")
@@ -106,6 +113,7 @@ class ServerManager:
             "log": str(self._log) if self._log else None,
             "started_at": self._started_at,
             "config": self._config,
+            "owner": _process_id(os.getpid()),
         }
         self.state_file.write_text(json.dumps(rec, ensure_ascii=False), encoding="utf-8")
 
@@ -304,6 +312,18 @@ class ServerManager:
 
 def _strip_ansi(text: str) -> str:
     return re.sub(r"\x1b\[[0-9;]*[A-Za-z]", "", text)
+
+
+def _process_id(pid: int) -> list[int] | None:
+    """PID と起動時刻（/proc/<pid>/stat の starttime）の組を返す。PID の使い回しと区別するため。無ければ None。"""
+    try:
+        stat = Path(f"/proc/{pid}/stat").read_text()
+    except OSError:
+        return None
+    fields = stat.rsplit(")", 1)[-1].split()
+    if fields[0] == "Z":
+        return None
+    return [pid, int(fields[19])]
 
 
 def _is_our_server(pid: int) -> bool:
