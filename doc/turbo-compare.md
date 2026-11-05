@@ -85,6 +85,21 @@ MEM_HIGH=44G MEM_MAX=48G MEM_SWAP_MAX=0 scripts/run_job.sh qwen-turbo-cmp script
   少ないステップ・CFG 1.0 向けに調整されたモデルに、高い CFG と多いステップを与えたためと見ている（推測）
 - 構図は、リンゴと肖像は近く、カフェはまったく別の画像になった。水彩のシード 2 は配置が似ている
 
+## 記録
+
+計測の生データと、並べた画像は [`results/turbo-compare-20261105/`](results/turbo-compare-20261105/) に置いた。
+
+- `uc.json`・`turbo.json`: 1 枚ごとの成否・所要時間・ノイズ除去の時間・VRAM ピーク・空きメモリの最小値・スワップの最大値
+- `metrics.json`: 組ごとの PSNR・SSIM・平均差・構図の差・明暗の差と、速度の集計
+- `pair_<条件>_p<プロンプト>.jpg`: 上段 UC 版・中段 Turbo 版・下段 差分（3 倍に強調）。左がシード 1、右がシード 2
+
+1024×1024 の元画像（32 枚、約 140 MB）は git に入れていない。手元の `outputs/turbo-compare/` にある。
+
+| 条件 | リンゴ | カフェ | 水彩 | 肖像 |
+|---|---|---|---|---|
+| 8 ステップ・CFG 1.0 | ![](results/turbo-compare-20261105/pair_s8_cfg1_p0.jpg) | ![](results/turbo-compare-20261105/pair_s8_cfg1_p1.jpg) | ![](results/turbo-compare-20261105/pair_s8_cfg1_p2.jpg) | ![](results/turbo-compare-20261105/pair_s8_cfg1_p3.jpg) |
+| 50 ステップ・CFG 4.0 | ![](results/turbo-compare-20261105/pair_s50_cfg4_p0.jpg) | ![](results/turbo-compare-20261105/pair_s50_cfg4_p1.jpg) | ![](results/turbo-compare-20261105/pair_s50_cfg4_p2.jpg) | ![](results/turbo-compare-20261105/pair_s50_cfg4_p3.jpg) |
+
 ## 重みの違い
 
 `weight_diff.py` で、2 つの GGUF のテンソルを逆量子化して比べた。
