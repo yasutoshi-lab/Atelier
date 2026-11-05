@@ -61,7 +61,7 @@ GGUF は配布元のリビジョン `7959e65` に固定して取得する（配�
 
 GNOME などのデスクトップ環境では、メモリが逼迫すると systemd-oomd がデスクトップのセッションごとプロセスを止めることがある。
 `scripts/run_job.sh` は、ジョブを `sudo systemd-run` でログインセッションの外に起動し、メモリ上限（`MemoryHigh=32G`・`MemoryMax=40G`）を付ける。
-上限値は RAM 64 GB の環境に合わせてある。自分の環境に合わせて書き換えること。sudo の権限が要る。
+上限値は RAM 64 GB の環境に合わせてある。環境変数 `MEM_HIGH`・`MEM_MAX`・`MEM_SWAP_MAX`（既定は `infinity`。`0` にするとスワップを使わず、上限を超えたら止められる）で変えられる。sudo の権限が要る。
 
 ```bash
 scripts/run_job.sh qwen-serve scripts/serve.sh 8091   # ログは logs/qwen-serve-<日時>.log
@@ -83,6 +83,7 @@ sudo systemctl stop qwen-serve                        # 止める
 │   ├── imagegen.py     # cli.py と webui.py が共有する API 呼び出し・保存処理
 │   ├── request.py      # API へ 1 回だけ送るクライアント
 │   ├── generate.py     # オフライン生成
+│   ├── turbo_compare/  # UC 版と Turbo 版の比較（doc/turbo-compare.md）
 │   └── run_job.sh      # systemd-run でメモリ上限を付けて起動（任意）
 ├── plugin/             # vLLM-Omni 0.32.0 向けパッチ（vllm.general_plugins）
 ├── doc/                # 詳しい文書
