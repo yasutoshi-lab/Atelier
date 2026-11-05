@@ -30,6 +30,15 @@ GGUF の配布元 `abenzerps/Qwen-Image-2.1-Uncensored-Quantized` は、2026-11-
 
 ## 量子化とオフロード方式の自動選択
 
+**既定は Q5_K_M・full-layer**（2026-11-06 から）。量子化もオフロードも指定しない（`auto`）とき、この組み合わせが見積もりで収まり、
+`--local` なら取得済みであれば、これを選ぶ。参考画像を使う前提の既定で、理由は次の実測による（[量子化を強めれば te-layer で使えるか](#量子化を強めれば-te-layer-で使えるか)）。
+
+- VRAM 16 GB の te-layer では、参考画像あり・CFG 4.0 が Q4_K_M まで量子化を強めても VRAM 不足になる
+- full-layer は重みが小さいほど速く、Q5_K_M は Q8_0 より 1 割強速い。Q4_K_M との差は 1 秒ほどで、画質は Q5_K_M のほうが Q8_0 に近い
+
+text-to-image だけなら `QWEN_QUANT=Q8_0 QWEN_OFFLOAD=te-layer` のほうが速い。VRAM 24 GB 以上の GPU でも既定は同じになるが、
+その GPU で参考画像を te-layer や `none` で使えるかは試していない。片方だけ指定したとき、または既定が収まらないときは、次の見積もりで選ぶ。
+
 `scripts/autoconfig.py` が端末の CPU・RAM・VRAM を検出し、量子化 6 種とオフロード方式 3 種の全組み合わせについて、必要な VRAM と RAM を見積もる。
 収まる組み合わせのうち、画質（量子化の精度）の高いものを選び、同じ量子化なら転送の少ない方式を選ぶ。ただし、遅い `full-layer` は
 `none` と `te-layer` のどちらでも収まらないときにだけ選ぶ。
@@ -48,10 +57,10 @@ GPU : NVIDIA GeForce RTX 4090 Laptop GPU（VRAM 16.0 GiB, compute capability 8.9
 BF16    none           34.1 GiB   10.5 GiB    ○     -
 BF16    te-layer       20.4 GiB   24.2 GiB    ○     -
 Q8_0    none           28.0 GiB   10.5 GiB    ○     -
-Q8_0    te-layer       14.3 GiB   24.2 GiB    ○     選択
+Q8_0    te-layer       14.3 GiB   24.2 GiB    ○     収まる
 Q6_K    te-layer       12.7 GiB   24.2 GiB    ○     収まる
 ...
-→ Q8_0 / te-layer（qwen-image-2.1-UC-Q8_0.gguf）
+→ Q5_K_M / full-layer（qwen-image-2.1-UC-Q5_K_M.gguf）
   GGUF: /home/<user>/.cache/huggingface/hub/models--abenzerps--Qwen-Image-2.1-Uncensored-Quantized/snapshots/7959e65…/qwen-image-2.1-UC-Q8_0.gguf
 ```
 
@@ -66,7 +75,7 @@ Q6_K    te-layer       12.7 GiB   24.2 GiB    ○     収まる
 - VRAM の作業領域（約 2.8 GiB）は 1024×1024 の値で、それより大きい画像では足りなくなる可能性がある【推定】
 - RAM は te-layer（プロセスと共有メモリで 20.4 GiB）と full-layer（29.8 GiB）で実測した。`none` の RAM は推定
 - full-layer の VRAM は、te-layer の作業領域を流用した式で見積もるので、実測（6,561 MiB）より約 1.4 GiB 大きく出る
-- 机上の選択結果は、VRAM 8 GB / RAM 64 GB で Q8_0・full-layer、8 GB / 32 GB で Q5_K_M・full-layer、12 GB / 32 GB で Q4_K_M・te-layer、
+- 既定（Q5_K_M・full-layer）を使わない場合の机上の選択結果は、VRAM 8 GB / RAM 64 GB で Q8_0・full-layer、8 GB / 32 GB で Q5_K_M・full-layer、12 GB / 32 GB で Q4_K_M・te-layer、
   24 GB で BF16・te-layer、48 GB 以上で BF16・オフロードなしになる。8 GB の GPU そのもの、`none` は試していない
 - 実機（RTX 4090 Laptop）で動かした組み合わせは次のとおり。1024×1024・50 ステップで測ったのは Q8_0 と Q4_K_M・te-layer だけで、
   ほかは 512×512・8 ステップで 1 枚生成しただけ

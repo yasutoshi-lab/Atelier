@@ -400,7 +400,7 @@ def build_ui(session: Session) -> gr.Blocks:
                     local_quant_choices(),
                     value=session.quant,
                     label="量子化",
-                    info="取得済み（HF キャッシュにある）ものだけを表示。auto はその中から端末の VRAM・RAM に合わせて選ぶ",
+                    info="取得済み（HF キャッシュにある）ものだけを表示。auto は Q5_K_M・full-layer（参考画像向けの既定）、収まらなければ端末の VRAM・RAM に合わせて選ぶ",
                 )
                 offload = gr.Dropdown(OFFLOAD_CHOICES, value=session.offload, label="オフロード方式")
             with gr.Row():

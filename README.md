@@ -3,10 +3,11 @@
 画像生成モデル Qwen-Image-2.1 の GGUF 版（`abenzerps/Qwen-Image-2.1-Uncensored-Quantized` のリビジョン `7959e65`）を、
 NVIDIA GPU 1 枚で vLLM-Omni 0.32.0 に載せて動かすための環境一式。OpenAI 互換 API・対話 CLI・Web UI・バッチ生成のスクリプトを含む。
 
-端末の CPU・RAM・VRAM を検出し、収まる中で画質が最も高い量子化とオフロード方式を自動で選んで、取得から起動までを行う。
-VRAM 16 GB・RAM 64 GB の端末では Q8_0 を選び、text encoder（17.5 GB）を 1 層ずつ CPU から GPU へ送る構成で動く。
-1024×1024・50 ステップで 1 枚 83〜123 秒、VRAM のピークは 14,077 MiB だった（RTX 4090 Laptop）。
-VRAM 8 GB 級では DiT も 1 層ずつ送る構成を選び、VRAM のピークは 6.4 GB に下がる（1 枚あたりの時間は約 1.8 倍）。
+既定では、量子化 Q5_K_M と、DiT と text encoder を 1 層ずつ CPU から GPU へ送るオフロード（full-layer）で起動する。
+参考画像からの生成を VRAM 16 GB で動かすための選択で、参考画像あり・CFG 4.0・1184×896・50 ステップで 1 枚 135 秒、
+VRAM のピークは 11,151 MiB だった（RTX 4090 Laptop）。この組み合わせが収まらない端末では、CPU・RAM・VRAM から
+収まる量子化とオフロード方式を自動で選ぶ。text-to-image だけなら、`QWEN_QUANT=Q8_0 QWEN_OFFLOAD=te-layer` のほうが速い
+（1024×1024・50 ステップで 1 枚 83〜123 秒）。
 vLLM-Omni 0.32.0 のままではこの構成で動かないので、`plugin/` のパッチで補っている。
 GGUF の配布元は 2026-11-04 に Turbo 版へ改名・差し替えされたため、UC 版が残る旧リビジョンに固定して取得し、
 サーバーにはキャッシュ内のパスを渡している（#5・#6）。

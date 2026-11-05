@@ -40,8 +40,8 @@ AUTO_SIZE = "auto"
 DEFAULT_SIZE = "1024x1024"
 OOM_HINT = (
     "VRAM が足りません。参考画像を入れると DiT が扱うトークンが増える。VRAM 16 GB では、参考画像を使うときは"
-    "サーバーを QWEN_OFFLOAD=full-layer で起動し直す（te-layer では、量子化を Q4_K_M まで強めても CFG > 1.0 は収まらない。"
-    "full-layer なら QWEN_QUANT=Q5_K_M などで速くなる）"
+    "サーバーを既定の Q5_K_M・full-layer（QWEN_QUANT・QWEN_OFFLOAD を指定しない）で起動し直す"
+    "（te-layer では、量子化を Q4_K_M まで強めても CFG > 1.0 は収まらない）"
 )
 
 

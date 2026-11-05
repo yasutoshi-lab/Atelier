@@ -1,7 +1,8 @@
 # 使い方
 
 サーバー（OpenAI 互換 API）・対話 CLI・Web UI・オフライン生成の 4 通りで画像を作れる。CLI と Web UI はサーバーへリクエストを送る。どれも、量子化とオフロード方式は
-`scripts/autoconfig.py` が端末に合わせて自動で選ぶ（→[仕組み](how-it-works.md)）。
+既定で Q5_K_M・full-layer になる（参考画像を使う前提。収まらない端末では `scripts/autoconfig.py` が端末に合わせて選ぶ。→[仕組み](how-it-works.md)）。
+text-to-image だけで速さを優先するなら `QWEN_QUANT=Q8_0 QWEN_OFFLOAD=te-layer` を付けて起動する。
 
 ## サーバー（OpenAI 互換 API）
 
@@ -128,7 +129,7 @@ UI はサーバーとは別のプロセスで、単独で起動する。生成�
 
 ### サーバーの起動・停止
 
-画面上部の「vLLM サーバーの起動・停止」で、量子化とオフロード方式（どちらも `auto` なら `serve.sh` と同じく自動で選ぶ）を選んで「起動」を押す。
+画面上部の「vLLM サーバーの起動・停止」で、量子化とオフロード方式（どちらも `auto` なら `serve.sh` と同じく Q5_K_M・full-layer）を選んで「起動」を押す。
 量子化の欄には、取得済み（HF キャッシュにある）で、この環境で起動できるものだけが出る。UI の起動後に取得した量子化は、画面を開き直すと選べる。
 ロードには 35〜40 秒かかった（Q8_0・te-layer）。状態は 2 秒ごとに更新され、ログの末尾も同じ欄に出る。
 
@@ -191,12 +192,12 @@ UI にも認証はない。Gradio の公開リンク（`share=True`）は使っ�
 `cli.py` と `webui.py` は、参考画像があれば `POST /v1/images/edits` へ multipart/form-data で送り、無ければ今までどおり
 `POST /v1/images/generations` へ送る。
 
-**VRAM 16 GB では、サーバーを full-layer で起動しておく。** 参考画像を入れると、DiT が扱うトークンが参考画像の分（1024×1024 相当で約 4,000）増え、
+**VRAM 16 GB では、サーバーを full-layer で起動しておく（既定の Q5_K_M・full-layer のままでよい）。** 参考画像を入れると、DiT が扱うトークンが参考画像の分（1024×1024 相当で約 4,000）増え、
 te-layer では VRAM が足りない（下の実測）。量子化を Q4_K_M まで強めても te-layer では収まらない。
-full-layer は重みが小さいほど速く、`QWEN_QUANT=Q5_K_M` や `Q4_K_M` にすると Q8_0 より 1 割強短くなる（[比較](how-it-works.md#量子化を強めれば-te-layer-で使えるか)）。
+full-layer は重みが小さいほど速く、Q5_K_M は Q8_0 より 1 割強短い（[比較](how-it-works.md#量子化を強めれば-te-layer-で使えるか)）。
 
 ```bash
-QWEN_QUANT=Q8_0 QWEN_OFFLOAD=full-layer scripts/serve.sh 8091
+scripts/serve.sh 8091          # 既定の Q5_K_M・full-layer。画質を優先するなら QWEN_QUANT=Q8_0 を付ける
 .venv/bin/python scripts/cli.py --image photo.png "Turn this into a snowy winter scene at night" --negative-prompt " "
 .venv/bin/python scripts/cli.py --image a.png --image b.png "Put the cat from the first image on the sofa in the second image"
 ```

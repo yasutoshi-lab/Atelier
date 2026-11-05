@@ -30,7 +30,7 @@ scripts/setup.sh --recreate        # .venv を作り直す
 
 ## download.sh が取得するもの
 
-`download.sh` は、`autoconfig.py` が選んだ量子化の GGUF を 1 つと、ベースモデルの DiT 以外（約 18 GB）を HuggingFace のキャッシュへ取得し、
+`download.sh` は、`autoconfig.py` が選んだ量子化の GGUF を 1 つ（既定は Q5_K_M）と、ベースモデルの DiT 以外（約 18 GB）を HuggingFace のキャッシュへ取得し、
 GGUF を配布元の `SHA256SUMS` と照合する。量子化を固定したいときは `QWEN_QUANT=Q4_K_M scripts/download.sh` のように指定する。
 GGUF は配布元のリビジョン `7959e65` に固定して取得する（配布元の `main` は Turbo 版に差し替わっている。#5）。
 回線によっては、HuggingFace の xet 方式の取得が途中で止まる。そのときは `HF_HUB_DISABLE_XET=1` を付けて HTTP で取り直す。
@@ -60,12 +60,12 @@ GGUF は配布元のリビジョン `7959e65` に固定して取得する（配�
 ## 長いジョブを systemd で動かす（任意）
 
 GNOME などのデスクトップ環境では、メモリが逼迫すると systemd-oomd がデスクトップのセッションごとプロセスを止めることがある。
-`scripts/run_job.sh` は、ジョブを `sudo systemd-run` でログインセッションの外に起動し、メモリ上限（`MemoryHigh=32G`・`MemoryMax=40G`）を付ける。
-上限値は RAM 64 GB の環境に合わせてある。環境変数 `MEM_HIGH`・`MEM_MAX`・`MEM_SWAP_MAX`（既定は `infinity`。`0` にするとスワップを使わず、上限を超えたら止められる）で変えられる。量子化とオフロード方式は `QWEN_QUANT`・`QWEN_OFFLOAD` を付ければジョブへ渡す（ほかの環境変数は渡さない）。sudo の権限が要る。
+`scripts/run_job.sh` は、ジョブを `sudo systemd-run` でログインセッションの外に起動し、メモリ上限（`MemoryHigh=44G`・`MemoryMax=48G`）を付ける。
+上限値は RAM 64 GB の環境に合わせてある。既定の full-layer はプロセスと共有メモリで約 30 GiB 使い、32G 程度の上限では余裕が少ない（32G では te-layer の Q8_0 でもスワップに入って遅くなった）。環境変数 `MEM_HIGH`・`MEM_MAX`・`MEM_SWAP_MAX`（既定は `infinity`。`0` にするとスワップを使わず、上限を超えたら止められる）で変えられる。量子化とオフロード方式は `QWEN_QUANT`・`QWEN_OFFLOAD` を付ければジョブへ渡す（ほかの環境変数は渡さない）。sudo の権限が要る。
 
 ```bash
-scripts/run_job.sh qwen-serve scripts/serve.sh 8091   # ログは logs/qwen-serve-<日時>.log
-QWEN_OFFLOAD=full-layer QWEN_QUANT=Q8_0 scripts/run_job.sh qwen-serve scripts/serve.sh 8091   # 参考画像を使うとき
+scripts/run_job.sh qwen-serve scripts/serve.sh 8091   # 既定の Q5_K_M・full-layer。ログは logs/qwen-serve-<日時>.log
+QWEN_OFFLOAD=te-layer QWEN_QUANT=Q8_0 scripts/run_job.sh qwen-serve scripts/serve.sh 8091   # text-to-image だけで速さを優先するとき
 sudo systemctl stop qwen-serve                        # 止める
 ```
 
