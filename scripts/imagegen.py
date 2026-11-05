@@ -39,9 +39,9 @@ AUTO_AREA = 1024 * 1024
 AUTO_SIZE = "auto"
 DEFAULT_SIZE = "1024x1024"
 OOM_HINT = (
-    "VRAM が足りません。参考画像を入れると DiT が扱うトークンが増える。VRAM 16 GB では、参考画像を使うときは"
-    "サーバーを既定の Q5_K_M・full-layer（QWEN_QUANT・QWEN_OFFLOAD を指定しない）で起動し直す"
-    "（te-layer では、量子化を Q4_K_M まで強めても CFG > 1.0 は収まらない）"
+    "VRAM が足りません。参考画像を入れると DiT が扱うトークンと K/V が増える。VRAM 16 GB で収まるのは、"
+    "既定の Q5_K_M・full-layer・QWEN_PREFIX_KV=fp8_v で参考画像 2 枚まで。3 枚使うときはサーバーを QWEN_PREFIX_KV=fp8 で"
+    "起動し直す（4 枚は収まらない）。te-layer では 1 枚でも CFG > 1.0 は収まらない"
 )
 
 

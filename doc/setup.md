@@ -61,12 +61,13 @@ GGUF は配布元のリビジョン `7959e65` に固定して取得する（配�
 
 GNOME などのデスクトップ環境では、メモリが逼迫すると systemd-oomd がデスクトップのセッションごとプロセスを止めることがある。
 `scripts/run_job.sh` は、ジョブを `sudo systemd-run` でログインセッションの外に起動し、メモリ上限（`MemoryHigh=44G`・`MemoryMax=48G`）を付ける。
-上限値は RAM 64 GB の環境に合わせてある。既定の full-layer はプロセスと共有メモリで約 30 GiB 使い、32G 程度の上限では余裕が少ない（32G では te-layer の Q8_0 でもスワップに入って遅くなった）。環境変数 `MEM_HIGH`・`MEM_MAX`・`MEM_SWAP_MAX`（既定は `infinity`。`0` にするとスワップを使わず、上限を超えたら止められる）で変えられる。量子化とオフロード方式は `QWEN_QUANT`・`QWEN_OFFLOAD` を付ければジョブへ渡す（ほかの環境変数は渡さない）。sudo の権限が要る。
+上限値は RAM 64 GB の環境に合わせてある。既定の full-layer はプロセスと共有メモリで約 30 GiB 使い、32G 程度の上限では余裕が少ない（32G では te-layer の Q8_0 でもスワップに入って遅くなった）。環境変数 `MEM_HIGH`・`MEM_MAX`・`MEM_SWAP_MAX`（既定は `infinity`。`0` にするとスワップを使わず、上限を超えたら止められる）で変えられる。量子化とオフロード方式、参考画像の K/V の持ち方は `QWEN_QUANT`・`QWEN_OFFLOAD`・`QWEN_PREFIX_KV` を付ければジョブへ渡す（ほかの環境変数は渡さない）。sudo の権限が要る。
 
 ```bash
 scripts/run_job.sh qwen-serve scripts/serve.sh 8091   # 既定の Q5_K_M・full-layer。ログは logs/qwen-serve-<日時>.log
 scripts/run_job.sh qwen-webui .venv/bin/python scripts/webui.py --start-server   # Web UI とサーバーをまとめて起動する
 QWEN_OFFLOAD=te-layer QWEN_QUANT=Q8_0 scripts/run_job.sh qwen-serve scripts/serve.sh 8091   # text-to-image だけで速さを優先するとき
+QWEN_PREFIX_KV=fp8 scripts/run_job.sh qwen-serve scripts/serve.sh 8091   # 参考画像を 3 枚使うとき
 sudo systemctl stop qwen-serve                        # 止める
 ```
 
