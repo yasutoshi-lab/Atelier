@@ -270,10 +270,52 @@ vLLM-Omni には、この K/V を FP8 で持つ設定（`extras.prefix_kv_cache_
 左から参考画像 3 枚、2 枚（カフェとリンゴ）から作った画像（`fp8_v`）、3 枚から作った画像（`fp8`）。
 参考画像 1 枚で K/V の持ち方を変えた比較は [`one_ref_kv_dtype.jpg`](results/multi-ref-20261106/one_ref_kv_dtype.jpg)（左から `auto`・`fp8_v`・`fp8`）。
 
+#### プロンプトで参考画像を指す書き方
+
+パイプライン（`pipeline_qwen_image_21.py` の `_get_qwen_prompt_embeds`）は、参考画像に渡した順で `<image1>`・`<image2>`… を付け、
+そのあとにユーザーのプロンプトをつなげてテキストエンコーダへ渡す。
+
+```
+<|im_start|>user
+<image1><|vision_start|><|image_pad|><|vision_end|> <image2><|vision_start|><|image_pad|><|vision_end|>{プロンプト}<|im_end|>
+```
+
+- `<image1>` は特殊トークンではない。トークナイザでは `<`・`image`・`1`・`>` に分かれる、ただの文字列
+- ファイル名はプロンプトに入らない。画像を指せるのは順番だけ。順番は `cli.py` の `--image` を書いた順（`:image` ではパスを並べた順）
+
+どの表記で画像を指すと指示どおりになるかを比べた（2026-11-07）。参考画像は生成した架空の人物 2 人
+（A: 長い黒髪・公園・赤チェックのシャツ、B: 白髪で眼鏡・白いレンガ壁・黄色いレインコート）。
+人物と服の組み合わせでは、ラベルを読まなくても内容から役割がわかってしまうので、人物どうしにした。
+指示は「1 枚目の人物に 2 枚目の人物の服を着せる。1 枚目の顔・髪・ポーズ・背景は変えない」で、次の 3 通りに書いた。
+
+| 表記 | プロンプト |
+|---|---|
+| tag | `Dress the person in image1 in the outfit worn by the person in image2. Keep the face, hairstyle, pose and background of image1 unchanged.` |
+| ordinal | `Dress the person in the first image in the outfit worn by the person in the second image. Keep the face, hairstyle, pose and background of the first image unchanged.` |
+| both | `Dress the person in image1 (the first image) in the outfit worn by the person in image2 (the second image). Keep the face, hairstyle, pose and background of image1 (the first image) unchanged.` |
+
+順番を AB と BA の両方で渡し、seed 1・2 で生成した（3 表記 × 2 順 × 2 seed = 12 枚）。
+Q5_K_M・full-layer・`fp8_v`・CFG 4.0・50 ステップ・896×1184 で、1 枚 143〜150 秒。
+
+| 表記 | 背景が 1 枚目のもの | 服が 2 枚目のもの | 顔が 1 枚目の人物 |
+|---|---|---|---|
+| tag（`image1`） | 4/4 | 4/4 | 3/4（BA の seed 2 で 2 枚目の顔になった） |
+| ordinal（`the first image`） | 4/4 | 4/4 | 4/4 |
+| both（併記） | 4/4 | 4/4 | 1/4（AB の seed 2、BA の seed 1・2 で 2 枚目の顔になった） |
+
+- **順番の対応は効いている。** 12 枚すべてで背景は 1 枚目、服は 2 枚目から取り、順番を入れ替えると結果も入れ替わった
+- 失敗はすべて、2 枚目の人物の顔が来るもの（服と一緒に人物ごと持ってくる）。同じ表記でも seed によって出たり出なかったりした
+- ordinal がいちばん安定し、併記がいちばん崩れた。各 4 枚なので、tag と ordinal の差は偶然の範囲かもしれない（推測）。
+  併記が崩れた理由はわからない（括弧付きの参照を繰り返して文が長くなったためかもしれない。推測）
+
+![順番 AB（上 2 行）と BA（下 2 行）。各行は左から参考画像 2 枚、tag・ordinal・both](results/prompt-ref-20261107/order_notation.jpg)
+
+上 2 行が順番 AB、下 2 行が BA（各行の左 2 枚が渡した参考画像、続けて tag・ordinal・both。上の行が seed 1、下の行が seed 2）。
+
 ## 検証の範囲
 
 - 確かめたのは、テキストからの画像生成（オフライン生成とサーバー経由。curl・OpenAI SDK・`request.py`・`cli.py`・`webui.py`）と、
-  参考画像からの生成（サーバー経由。`cli.py`・`webui.py`。参考画像 1 枚）。参考画像 2〜4 枚、マスクを使ったインペイント（`mask_image`）、
+  参考画像からの生成（サーバー経由。`cli.py`・`webui.py`。参考画像 1〜3 枚）。参考画像 4 枚、マスクを使ったインペイント（`mask_image`）、
   オフライン生成（`generate.py`）での参考画像は試していない
 - Qwen-Image-2.1 は、vLLM-Omni 公式ドキュメントの GGUF 対応表にもオフロード対応表にも載っていない。動いているのは上記のパッチを当てた状態
 - 同じ GGUF リポジトリの NVFP4 版（`qwen-image-2.1-UC-NVFP4.safetensors`）は使えない。中身が ComfyUI 用の形式で、

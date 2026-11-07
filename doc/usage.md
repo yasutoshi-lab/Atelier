@@ -222,6 +222,18 @@ scripts/serve.sh 8091          # 既定の Q5_K_M・full-layer。画質を優先
 | `:image clear` | 参考画像を外す（text-to-image に戻る） |
 | `:image` | 今の参考画像を表示する |
 
+- **プロンプトで参考画像を指す**: 渡した順に「the first image」「the second image」と書く。パイプラインは渡した順に
+  `<image1>`・`<image2>`… のラベルを付けてからプロンプトを渡す。ファイル名はモデルに届かないので、「test1.jpg の人物」のようには指せない。
+  順番は `--image` を書いた順（`:image` ではパスを並べた順）。Web UI の並び順がそのまま渡るかは確かめていない。
+  `image1` と書いても対応は取れるが、試した範囲では「the first image」がいちばん安定し、`image1 (the first image)` のような併記は
+  2 枚目の人物の顔が混ざりやすかった（[実測](how-it-works.md#プロンプトで参考画像を指す書き方)）。
+  顔が入れ替わったら seed を変える。ベースにする画像の縦横比で出したいときは、それを最後に置くか `--size` を指定する（下の「出力サイズ」）
+
+  ```bash
+  .venv/bin/python scripts/cli.py --image person.png --image outfit.png --size 896x1184 --negative-prompt " " \
+    "Dress the person in the first image in the outfit worn by the person in the second image. Keep the face, hairstyle, pose and background of the first image unchanged."
+  ```
+
 - **出力サイズ**: 既定（`auto`）では、最後の参考画像の縦横比で面積を約 1024×1024 にし、32 の倍数に丸める（4:3 の画像なら 1184×896）。
   パイプラインが参考画像から決める値と同じ。サーバーの `size=auto` は参考画像のピクセルサイズをそのまま使い、大きな写真だと出力も巨大になるので、
   クライアント側で計算して送っている
