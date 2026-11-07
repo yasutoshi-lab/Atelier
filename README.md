@@ -47,7 +47,9 @@ scripts/serve.sh 8091               # サーバーを起動する（ロードに
 .venv/bin/python scripts/cli.py --image photo.png "Turn this into a snowy winter scene at night" --negative-prompt " "
 ```
 
-ブラウザから使うときは Web UI を立ち上げて http://127.0.0.1:7860 を開く。サーバーの起動・停止も画面からできる。
+ブラウザから使うときは Web UI を立ち上げ、起動時に出る `http://<この端末の IP>:7860` を開く。同じ LAN の別の PC からも開ける。
+サーバーの起動・停止も画面からできる。UI には既定で認証がないので、ほかの人もいるネットワークでは `--auth-file` でログインを付ける
+（この端末だけで使うなら `--host 127.0.0.1`。[詳しく](doc/usage.md#別のマシン同じ-lanから使う)）。
 
 ```bash
 .venv/bin/python scripts/webui.py --start-server   # UI と同時にサーバーも起動する。UI を止めるとサーバーも止まる
