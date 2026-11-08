@@ -106,8 +106,8 @@ ORDINALS = ["the first image", "the second image", "the third image", "the fourt
 REF_NOTE = (
     "<small>1 枚ずつ追加する。並んだ順にモデルへ渡し、プロンプトでは番号の横の呼び方（the first image など）で指す。"
     "サイズを「参考画像に合わせる（auto）」にすると、出力の縦横比は最後の 1 枚で決まる。"
-    "VRAM 16 GB では、既定のサーバー（Q5_K_M・full-layer・QWEN_PREFIX_KV=fp8_v）で 2 枚まで、"
-    "3 枚使うときはサーバーを QWEN_PREFIX_KV=fp8 で起動する</small>"
+    "VRAM 16 GB の既定のサーバー（Q5_K_M・full-layer・QWEN_PREFIX_KV=fp8_v）では、CFG 1.0 なら 3 枚まで収まった。"
+    "CFG 4.0 では 2 枚まで（3 枚使うときはサーバーを QWEN_PREFIX_KV=fp8 で起動する）</small>"
 )
 Update = tuple[list[GalleryItem], str]
 
