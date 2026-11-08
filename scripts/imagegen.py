@@ -3,6 +3,8 @@
 起動中のサーバー（``scripts/serve.sh``）の OpenAI 互換 API へ ``n=1`` のリクエストを送り、
 PNG を ``<連番>_seed<シード>.png`` で保存して条件を ``history.jsonl`` に追記する。
 参考画像が無ければ ``POST /v1/images/generations``（JSON）、あれば ``POST /v1/images/edits``（multipart/form-data）へ送る。
+参考画像は PNG・JPEG・WebP ならそのまま送り、iPhone の HEIC などそれ以外の形式と、EXIF に回転の指定がある写真は、
+回転を反映して JPEG（透過があれば PNG）に変換してから送る。
 
 Shared client helpers for the text-to-image and image-conditioned APIs of a running vLLM-Omni server.
 """
@@ -16,7 +18,6 @@ import json
 import math
 import mimetypes
 import random
-import shutil
 import time
 import urllib.error
 import urllib.request
@@ -25,7 +26,15 @@ from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
 
-from PIL import Image
+from PIL import Image, ImageOps
+
+try:
+    # iPhone の写真（HEIC・HEIF）を Pillow で開けるようにする
+    from pillow_heif import register_heif_opener
+except ImportError:  # pragma: no cover  requirements.txt で入れる。無くても HEIC 以外は使える
+    register_heif_opener = None
+else:
+    register_heif_opener()
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 MODEL = "Qwen/Qwen-Image-2.1"
@@ -43,21 +52,37 @@ OOM_HINT = (
     "既定の Q5_K_M・full-layer・QWEN_PREFIX_KV=fp8_v で参考画像 2 枚まで。3 枚使うときはサーバーを QWEN_PREFIX_KV=fp8 で"
     "起動し直す（4 枚は収まらない）。te-layer では 1 枚でも CFG > 1.0 は収まらない"
 )
+# 参考画像をそのままサーバーへ送る形式（Pillow の format 名）。これ以外は変換する
+PASSTHROUGH_FORMATS = {"PNG", "JPEG", "WEBP"}
+CONVERT_JPEG_QUALITY = 95
+# EXIF の Orientation タグ
+EXIF_ORIENTATION = 0x0112
 
 
 @dataclass(frozen=True)
 class RefImage:
-    """参考画像 1 枚。読み込み時に画像として開けることを確かめてある。"""
+    """参考画像 1 枚。読み込み時に画像として開けることを確かめてある。
+
+    ``data`` はサーバーへ送る中身。変換した場合は元のファイルではなく変換後の画像で、
+    ``suffix`` もその形式（``.jpg`` など）、``converted`` に変換の内容が入る。
+    """
 
     path: Path
     data: bytes
     sha256: str
     width: int
     height: int
+    suffix: str = ""
+    converted: str | None = None
+
+    @property
+    def ext(self) -> str:
+        """送る中身の拡張子（小文字）。"""
+        return (self.suffix or self.path.suffix).lower()
 
     @property
     def mime(self) -> str:
-        return mimetypes.guess_type(self.path.name)[0] or "application/octet-stream"
+        return mimetypes.guess_type(f"x{self.ext}")[0] or "application/octet-stream"
 
     def record(self, saved_as: str | None = None) -> dict:
         """``history.jsonl`` に残す情報。
@@ -69,6 +94,8 @@ class RefImage:
             dict: 元のファイル名・SHA-256・ピクセルサイズ（とコピー先）。
         """
         rec = {"name": self.path.name, "sha256": self.sha256, "size": f"{self.width}x{self.height}"}
+        if self.converted:
+            rec["converted"] = self.converted
         if saved_as:
             rec["saved_as"] = saved_as
         return rec
@@ -98,11 +125,50 @@ def load_ref_images(paths: list[str | Path]) -> list[RefImage]:
             with Image.open(io.BytesIO(data)) as im:
                 im.verify()
             with Image.open(io.BytesIO(data)) as im:
+                data, suffix, converted = normalize_image(im, data)
+            with Image.open(io.BytesIO(data)) as im:
                 width, height = im.size
         except Exception as e:  # noqa: BLE001  PIL は形式ごとに別の例外を出す
-            raise ValueError(f"画像として開けません: {path}（{type(e).__name__}）") from None
-        refs.append(RefImage(path, data, hashlib.sha256(data).hexdigest(), width, height))
+            hint = ""
+            if register_heif_opener is None and path.suffix.lower() in (".heic", ".heif"):
+                hint = "。HEIC を読むには pillow-heif を入れてください（uv pip install -r requirements.txt）"
+            raise ValueError(f"画像として開けません: {path}（{type(e).__name__}）{hint}") from None
+        refs.append(
+            RefImage(path, data, hashlib.sha256(data).hexdigest(), width, height, suffix, converted)
+        )
     return refs
+
+
+def normalize_image(im: Image.Image, data: bytes) -> tuple[bytes, str, str | None]:
+    """サーバーへ送れる形にする（必要なときだけ変換する）。
+
+    PNG・JPEG・WebP で EXIF に回転の指定が無ければ、元のデータをそのまま返す。
+    それ以外（HEIC など）や、回転の指定がある写真（iPhone の縦向きの写真は、画素を横向きのまま保存して EXIF で回す）は、
+    回転を反映してから JPEG（透過があれば PNG）にする。変換すると EXIF（撮影場所などを含む）は残らない。
+
+    Args:
+        im: 開いた画像。
+        data: 元のファイルの中身。
+
+    Returns:
+        tuple: 送るデータ、その拡張子（そのまま送るときは空文字）、変換の説明（変換しなければ None）。
+    """
+    fmt = (im.format or "").upper()
+    orientation = im.getexif().get(EXIF_ORIENTATION, 1)
+    rotated = orientation not in (None, 1)
+    if fmt in PASSTHROUGH_FORMATS and not rotated:
+        return data, "", None
+    out = ImageOps.exif_transpose(im)
+    has_alpha = out.mode in ("RGBA", "LA", "PA") or (out.mode == "P" and "transparency" in out.info)
+    buf = io.BytesIO()
+    if has_alpha:
+        out.save(buf, format="PNG")
+        to, suffix = "PNG", ".png"
+    else:
+        out.convert("RGB").save(buf, format="JPEG", quality=CONVERT_JPEG_QUALITY)
+        to, suffix = "JPEG", ".jpg"
+    note = f"{fmt or '不明'}→{to}" + ("（EXIF の回転を反映）" if rotated else "")
+    return buf.getvalue(), suffix, note
 
 
 def auto_size(refs: list[RefImage]) -> str:
@@ -276,7 +342,7 @@ def _multipart(fields: dict, images: list[RefImage]) -> tuple[bytes, str]:
         out.write(f"{value}\r\n".encode())
     for i, ref in enumerate(images):
         # ファイル名はサーバーでは使わないので、日本語名などで壊れないよう連番にする
-        name = f"image{i}{ref.path.suffix.lower()}"
+        name = f"image{i}{ref.ext}"
         out.write(
             f'--{boundary}\r\nContent-Disposition: form-data; name="image[]"; filename="{name}"\r\n'
             f"Content-Type: {ref.mime}\r\n\r\n".encode()
@@ -354,11 +420,11 @@ def save_ref_images(out_dir: Path, refs: list[RefImage]) -> list[dict]:
     """
     rec = []
     for ref in refs:
-        rel = Path("refs") / f"{ref.sha256[:16]}{ref.path.suffix.lower()}"
+        rel = Path("refs") / f"{ref.sha256[:16]}{ref.ext}"
         dest = out_dir / rel
         if not dest.exists():
             dest.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copyfile(ref.path, dest)
+            dest.write_bytes(ref.data)  # 変換した画像は、送った中身を残す
         rec.append(ref.record(rel.as_posix()))
     return rec
 
