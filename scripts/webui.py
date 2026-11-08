@@ -7,6 +7,8 @@ UI は vLLM-Omni サーバーとは別のプロセスとして単独で起動し
 複数枚は ``n=1`` で 1 枚ずつ送り、できた順にギャラリーへ足す。
 参考画像（最大 4 枚）を入れると ``POST /v1/images/edits`` へ送り、参考画像とプロンプトから生成する。
 参考画像は 1 枚ずつ追加し、画面に並んだ順（1 枚目＝プロンプトで指す「the first image」）でサーバーへ渡す。
+「履歴」タブでは ``outputs/`` の下の過去の生成画像を一覧し、条件（``history.jsonl``）を見たり、生成フォームへ読み込んだりできる
+（読み取り専用。``--no-history`` で無効にできる）。
 画像は ``outputs/<日時>_webui/`` に ``<連番>_seed<シード>.png`` で保存し、条件を ``history.jsonl`` に追記する。
 
 待ち受けは既定で ``0.0.0.0``（同じネットワークの別ホストから開ける）。起動時に LAN から開く URL を表示する。
@@ -41,6 +43,7 @@ import autoconfig
 
 from imagegen import (
     AUTO_SIZE,
+    PROJECT_ROOT,
     DEFAULT_URL,
     MAX_REF_IMAGES,
     SEED_MAX,
@@ -56,6 +59,7 @@ from imagegen import (
     save_ref_images,
     server_problem,
 )
+import outputs_browser as ob
 from server_manager import ServerManager
 
 QUANT_CHOICES = ["auto", *(q for q, _, _ in autoconfig.QUANTS)]
@@ -90,6 +94,8 @@ STOPPED_MSG = "⏹️ 中止しました。サーバー側で生成中だった 
 CANCEL_NOTE = "中止してもサーバー側で生成中の 1 枚は止まらず、終わるまで次の生成は始まりません。"
 
 GalleryItem = tuple[str, str]
+# 「履歴」タブで 1 ページに出す枚数（画像は縮小せずに送るので、多すぎると重くなる）
+HISTORY_PAGE = 24
 # 参考画像の番号に添える、プロンプトでの呼び方（doc/how-it-works.md「プロンプトで参考画像を指す書き方」）
 ORDINALS = ["the first image", "the second image", "the third image", "the fourth image"]
 REF_NOTE = (
@@ -129,6 +135,11 @@ def parse_args() -> argparse.Namespace:
         "--keep-server",
         action="store_true",
         help="UI を終了しても、UI から起動したサーバーを止めない（次に UI を起動したとき引き継ぐ）",
+    )
+    p.add_argument(
+        "--no-history",
+        action="store_true",
+        help="「履歴」タブ（outputs/ の過去の生成画像の閲覧）を出さない",
     )
     p.add_argument(
         "--auth-file",
@@ -279,7 +290,8 @@ def access_notes(host: str, port: int, auth: bool) -> list[str]:
         lines.append("ログインを求めます（--auth-file）")
     else:
         lines.append(
-            "警告: LAN に公開中で、認証はありません。同じネットワークの誰でも生成とサーバーの起動・停止ができます"
+            "警告: LAN に公開中で、認証はありません。同じネットワークの誰でも生成とサーバーの起動・停止、"
+            "「履歴」タブでの outputs/ の画像の閲覧ができます"
             "（--auth-file でログインを付けるか、--host 127.0.0.1 でこの端末だけにする）"
         )
     return lines
@@ -585,11 +597,12 @@ def ref_size(files: list[str] | None) -> tuple:
     return parse_size(resolve_size(AUTO_SIZE, refs))
 
 
-def build_ui(session: Session) -> gr.Blocks:
+def build_ui(session: Session, history_root: Path | None = None) -> gr.Blocks:
     """画面を組み立てる。
 
     Args:
         session: 保存先と連番。
+        history_root: 「履歴」タブで見せるディレクトリ（``outputs/``）。None ならタブを出さない。
 
     Returns:
         gr.Blocks: 組み立てた画面。
@@ -613,67 +626,101 @@ def build_ui(session: Session) -> gr.Blocks:
                 srv_restart = gr.Button("再起動（設定を変えて起動し直す）")
             srv_msg = gr.Markdown()
             srv_log = gr.Textbox(label="サーバーのログ（末尾）", lines=LOG_LINES, max_lines=LOG_LINES, autoscroll=True)
-        with gr.Row():
-            with gr.Column(scale=2):
-                prompt = gr.Textbox(label="プロンプト", lines=4, placeholder="A ceramic teapot on a wooden table")
-                refs = gr.State([])  # 参考画像のパス（渡す順）
-                ref_index = gr.State(None)  # ギャラリーで選んでいる位置
-                ref_add = gr.File(
-                    label=f"参考画像を追加（任意、1 枚ずつ。最大 {MAX_REF_IMAGES} 枚）",
-                    file_count="single",
-                    file_types=["image"],
-                    type="filepath",
-                    height=110,
-                    elem_id="ref-add",
-                )
-                gr.Markdown(REF_NOTE)
-                with gr.Group(visible=False) as ref_box:
-                    refs_preview = gr.Gallery(
-                        label="参考画像（この順でモデルに渡す。クリックで選ぶ）",
-                        columns=MAX_REF_IMAGES,
-                        height=200,
-                        object_fit="contain",
-                        interactive=False,
-                        allow_preview=False,
-                        elem_id="ref-gallery",
+        with gr.Tabs() as tabs:
+            with gr.Tab("生成", id="generate"):
+                with gr.Row():
+                    with gr.Column(scale=2):
+                        prompt = gr.Textbox(label="プロンプト", lines=4, placeholder="A ceramic teapot on a wooden table")
+                        refs = gr.State([])  # 参考画像のパス（渡す順）
+                        ref_index = gr.State(None)  # ギャラリーで選んでいる位置
+                        ref_add = gr.File(
+                            label=f"参考画像を追加（任意、1 枚ずつ。最大 {MAX_REF_IMAGES} 枚）",
+                            file_count="single",
+                            file_types=["image"],
+                            type="filepath",
+                            height=110,
+                            elem_id="ref-add",
+                        )
+                        gr.Markdown(REF_NOTE)
+                        with gr.Group(visible=False) as ref_box:
+                            refs_preview = gr.Gallery(
+                                label="参考画像（この順でモデルに渡す。クリックで選ぶ）",
+                                columns=MAX_REF_IMAGES,
+                                height=200,
+                                object_fit="contain",
+                                interactive=False,
+                                allow_preview=False,
+                                elem_id="ref-gallery",
+                            )
+                            with gr.Row():
+                                ref_up = gr.Button("◀ 前へ", size="sm", elem_id="ref-up")
+                                ref_down = gr.Button("後へ ▶", size="sm", elem_id="ref-down")
+                                ref_del = gr.Button("選んだ画像を外す", size="sm", elem_id="ref-del")
+                                ref_clear = gr.Button("すべて外す", size="sm", elem_id="ref-clear")
+                        ref_msg = gr.Markdown(elem_id="ref-msg")
+                        negative = gr.Textbox(
+                            label="ネガティブプロンプト（任意）",
+                            lines=2,
+                            info="CFG はネガティブプロンプトがあるときだけ効く。避けたい要素が無ければ空白 1 文字でよい",
+                        )
+                        preset = gr.Dropdown(
+                            [AUTO_PRESET, *SIZE_PRESETS, CUSTOM],
+                            value=DEFAULT_PRESET,
+                            label="サイズ",
+                            info="参考画像に合わせると、最後の参考画像の縦横比で面積を約 1024×1024 にする",
+                        )
+                        with gr.Row():
+                            width = gr.Number(1024, label="幅", precision=0, step=32, minimum=32)
+                            height = gr.Number(1024, label="高さ", precision=0, step=32, minimum=32)
+                        with gr.Row():
+                            steps = gr.Slider(1, 100, value=50, step=1, label="ステップ数")
+                            cfg = gr.Slider(
+                                1.0, 10.0, value=4.0, step=0.1, label="CFG（true_cfg_scale）", info="1.0 で CFG なし"
+                            )
+                        with gr.Row():
+                            seed = gr.Textbox(
+                                label="シード", placeholder="ランダム", info="空ならランダム。指定時は 1 枚ごとに +1"
+                            )
+                            count = gr.Slider(1, MAX_COUNT, value=1, step=1, label="枚数")
+                        with gr.Row():
+                            run = gr.Button("生成", variant="primary", elem_id="run-btn")
+                            stop = gr.Button("中止")
+                        gr.Markdown(f"<small>{CANCEL_NOTE}</small>")
+                    with gr.Column(scale=3):
+                        gallery = gr.Gallery(label="生成画像", columns=2, height=640, object_fit="contain")
+                        status = gr.Markdown(elem_id="status-md")
+            if history_root is not None:
+                with gr.Tab("履歴", id="history"):
+                    gr.Markdown(
+                        f"<small>`{history_root}` の下の過去の生成画像を見る（読み取り専用）。"
+                        "画像を選ぶと条件（`history.jsonl`）が出る</small>"
                     )
                     with gr.Row():
-                        ref_up = gr.Button("◀ 前へ", size="sm", elem_id="ref-up")
-                        ref_down = gr.Button("後へ ▶", size="sm", elem_id="ref-down")
-                        ref_del = gr.Button("選んだ画像を外す", size="sm", elem_id="ref-del")
-                        ref_clear = gr.Button("すべて外す", size="sm", elem_id="ref-clear")
-                ref_msg = gr.Markdown(elem_id="ref-msg")
-                negative = gr.Textbox(
-                    label="ネガティブプロンプト（任意）",
-                    lines=2,
-                    info="CFG はネガティブプロンプトがあるときだけ効く。避けたい要素が無ければ空白 1 文字でよい",
-                )
-                preset = gr.Dropdown(
-                    [AUTO_PRESET, *SIZE_PRESETS, CUSTOM],
-                    value=DEFAULT_PRESET,
-                    label="サイズ",
-                    info="参考画像に合わせると、最後の参考画像の縦横比で面積を約 1024×1024 にする",
-                )
-                with gr.Row():
-                    width = gr.Number(1024, label="幅", precision=0, step=32, minimum=32)
-                    height = gr.Number(1024, label="高さ", precision=0, step=32, minimum=32)
-                with gr.Row():
-                    steps = gr.Slider(1, 100, value=50, step=1, label="ステップ数")
-                    cfg = gr.Slider(
-                        1.0, 10.0, value=4.0, step=0.1, label="CFG（true_cfg_scale）", info="1.0 で CFG なし"
-                    )
-                with gr.Row():
-                    seed = gr.Textbox(
-                        label="シード", placeholder="ランダム", info="空ならランダム。指定時は 1 枚ごとに +1"
-                    )
-                    count = gr.Slider(1, MAX_COUNT, value=1, step=1, label="枚数")
-                with gr.Row():
-                    run = gr.Button("生成", variant="primary", elem_id="run-btn")
-                    stop = gr.Button("中止")
-                gr.Markdown(f"<small>{CANCEL_NOTE}</small>")
-            with gr.Column(scale=3):
-                gallery = gr.Gallery(label="生成画像", columns=2, height=640, object_fit="contain")
-                status = gr.Markdown(elem_id="status-md")
+                        hist_dir = gr.Dropdown([], label="ディレクトリ（新しい順）", scale=4, elem_id="hist-dir")
+                        hist_refresh = gr.Button("一覧を更新", scale=1, elem_id="hist-refresh")
+                    with gr.Row():
+                        hist_prev = gr.Button("◀ 前のページ", size="sm", elem_id="hist-prev")
+                        hist_page_md = gr.Markdown(elem_id="hist-page")
+                        hist_next = gr.Button("次のページ ▶", size="sm", elem_id="hist-next")
+                    with gr.Row():
+                        with gr.Column(scale=3):
+                            hist_gallery = gr.Gallery(
+                                label="画像", columns=4, height=640, object_fit="contain", elem_id="hist-gallery"
+                            )
+                        with gr.Column(scale=2):
+                            hist_info = gr.Markdown(elem_id="hist-info")
+                            hist_refs = gr.Gallery(
+                                label="この画像の参考画像（渡した順）",
+                                columns=4,
+                                height=160,
+                                object_fit="contain",
+                                visible=False,
+                                allow_preview=False,
+                                elem_id="hist-refs",
+                            )
+                            hist_load = gr.Button(
+                                "この条件を生成フォームに読み込む", interactive=False, elem_id="hist-load"
+                            )
 
         def preset_size(name: str, files: list[str] | None) -> tuple:
             if name == AUTO_PRESET:
@@ -765,6 +812,99 @@ def build_ui(session: Session) -> gr.Blocks:
         demo.load(lambda: server_panel(manager), outputs=panel)
         # 画面を開き直したときに、UI の起動後に取得した量子化も選べるようにする
         demo.load(lambda: gr.update(choices=local_quant_choices()), outputs=quant)
+
+        if history_root is not None:
+            hist_paths = gr.State([])  # 今のページの画像のパス（ギャラリーの並び）
+            hist_page = gr.State(0)
+            hist_pick = gr.State(None)  # 選んでいる画像のパス
+
+            def dir_choices(current: str | None = None) -> dict:
+                dirs = ob.list_output_dirs(history_root)
+                choices = [(d.label, d.rel) for d in dirs]
+                value = current if current in {d.rel for d in dirs} else (dirs[0].rel if dirs else None)
+                return gr.update(choices=choices, value=value)
+
+            def show_page(rel: str | None, page: int) -> tuple:
+                entries = ob.list_images(history_root, rel)
+                pages = max(1, -(-len(entries) // HISTORY_PAGE))
+                page = min(max(0, page), pages - 1)
+                shown = entries[page * HISTORY_PAGE : (page + 1) * HISTORY_PAGE]
+                items = [(str(e.path), f"{e.path.name}  seed={e.record.get('seed', '?')}") for e in shown]
+                head = f"{page + 1} / {pages} ページ（{len(entries)} 枚）" if entries else "画像がありません"
+                return (
+                    items,
+                    [str(e.path) for e in shown],
+                    page,
+                    head,
+                    "",
+                    gr.update(value=[], visible=False),
+                    gr.update(interactive=False),
+                    None,
+                )
+
+            page_outputs = [
+                hist_gallery, hist_paths, hist_page, hist_page_md, hist_info, hist_refs, hist_load, hist_pick
+            ]
+            hist_refresh.click(dir_choices, inputs=hist_dir, outputs=hist_dir)
+            demo.load(dir_choices, outputs=hist_dir)
+            hist_dir.change(lambda rel: show_page(rel, 0), inputs=hist_dir, outputs=page_outputs)
+            hist_prev.click(lambda rel, pg: show_page(rel, pg - 1), inputs=[hist_dir, hist_page], outputs=page_outputs)
+            hist_next.click(lambda rel, pg: show_page(rel, pg + 1), inputs=[hist_dir, hist_page], outputs=page_outputs)
+
+            def on_hist_select(rel: str | None, paths: list[str], evt: gr.SelectData) -> tuple:
+                d = ob.resolve_dir(history_root, rel)
+                if d is None or not 0 <= evt.index < len(paths):
+                    return "", gr.update(visible=False), gr.update(interactive=False), None
+                path = Path(paths[evt.index])
+                entry = next((e for e in ob.list_images(history_root, rel) if e.path == path), None)
+                if entry is None:
+                    return "画像が見つかりません（一覧を更新してください）", gr.update(visible=False), gr.update(interactive=False), None
+                refs_ = ob.ref_paths(d, history_root, entry.record)
+                return (
+                    ob.describe(entry),
+                    gr.update(value=[str(r) for r in refs_], visible=bool(refs_)),
+                    gr.update(interactive=bool(entry.record)),
+                    str(path),
+                )
+
+            hist_gallery.select(
+                on_hist_select, inputs=[hist_dir, hist_paths], outputs=[hist_info, hist_refs, hist_load, hist_pick]
+            )
+
+            def load_to_form(rel: str | None, picked: str | None) -> tuple:
+                """選んだ画像の条件を生成フォームへ入れ、「生成」タブに切り替える（シードはそのまま入れる）。"""
+                d = ob.resolve_dir(history_root, rel)
+                entry = next((e for e in ob.list_images(history_root, rel) if str(e.path) == picked), None)
+                if d is None or entry is None or not entry.record:
+                    return (gr.skip(),) * 12
+                r = entry.record
+                try:
+                    w, h = parse_size(str(r.get("size", "")))
+                except ValueError:
+                    w, h = gr.skip(), gr.skip()
+                refs_ = [str(p) for p in ob.ref_paths(d, history_root, r)][:MAX_REF_IMAGES]
+                missing = len(r.get("images") or []) - len(refs_)
+                msg = f"⚠️ 参考画像のうち {missing} 枚はコピーが残っていないため読み込めませんでした" if missing > 0 else ""
+                return (
+                    r.get("prompt", ""),
+                    r.get("negative_prompt") or "",
+                    CUSTOM,  # 記録したサイズを保つ（参考画像を入れても auto に切り替えない）
+                    w,
+                    h,
+                    r.get("steps", gr.skip()),
+                    r.get("cfg_scale", gr.skip()),
+                    str(r["seed"]) if r.get("seed") is not None else "",
+                    refs_,
+                    None,
+                    msg,
+                    gr.Tabs(selected="generate"),
+                )
+
+            hist_load.click(
+                load_to_form,
+                inputs=[hist_dir, hist_pick],
+                outputs=[prompt, negative, preset, width, height, steps, cfg, seed, refs, ref_index, ref_msg, tabs],
+            )
     return demo
 
 
@@ -791,7 +931,8 @@ def main() -> None:
 
     # SIGTERM（systemctl stop・kill）でも後片付けを通す
     signal.signal(signal.SIGTERM, _raise_interrupt)
-    demo = build_ui(session)
+    history_root = None if args.no_history else PROJECT_ROOT / "outputs"
+    demo = build_ui(session, history_root)
     demo.queue(default_concurrency_limit=1)
     try:
         demo.launch(
@@ -799,7 +940,7 @@ def main() -> None:
             server_port=args.port,
             share=False,
             auth=args.auth,
-            allowed_paths=[str(session.out_dir)],
+            allowed_paths=[str(session.out_dir), *([str(history_root)] if history_root else [])],
         )
     except KeyboardInterrupt:
         pass
