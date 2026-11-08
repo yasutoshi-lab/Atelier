@@ -89,7 +89,9 @@ SIZE_PRESETS = {
 CUSTOM = "カスタム"
 AUTO_PRESET = "参考画像に合わせる（auto）"
 DEFAULT_PRESET = "1024x1024（1:1）"
-MAX_COUNT = 10
+MAX_COUNT = 100
+# 状態表示に出す 1 枚ごとの結果の行数（多いときは古い行を省く）
+STATUS_LINES = 10
 STOPPED_MSG = "⏹️ 中止しました。サーバー側で生成中だった 1 枚は、できあがると保存先に保存される（ギャラリーには出ない）"
 CANCEL_NOTE = "中止してもサーバー側で生成中の 1 枚は止まらず、終わるまで次の生成は始まりません。"
 
@@ -529,7 +531,10 @@ def make_generate(session: Session):
             notes.append(f"参考画像 {len(refs)} 枚から生成します（/v1/images/edits。渡す順 {order}）")
 
         def status(head: str) -> str:
-            return "  \n".join([head, *lines, *(f"ℹ️ {n}" for n in notes)])
+            shown = lines[-STATUS_LINES:]
+            if len(lines) > len(shown):
+                shown = [f"…（前の {len(lines) - len(shown)} 枚の結果は省略）", *shown]
+            return "  \n".join([head, *shown, *(f"ℹ️ {n}" for n in notes)])
 
         for i in range(count):
             seed_i = pick_seed(base_seed, i)
