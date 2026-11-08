@@ -42,9 +42,16 @@ def parse_args() -> argparse.Namespace:
     p.add_argument("--negative-prompt", default=None)
     p.add_argument("--base-model", default=DEFAULT_BASE_MODEL)
     p.add_argument(
+        "--model",
+        default=os.environ.get("QWEN_MODEL") or autoconfig.DEFAULT_MODEL,
+        choices=list(autoconfig.MODELS),
+        help=f"DiT の GGUF（turbo / uc）。既定は QWEN_MODEL、無ければ {autoconfig.DEFAULT_MODEL}。"
+        "--steps・--cfg-scale の既定値もこれに合わせる（turbo: 8・1.0、uc: 50・4.0）",
+    )
+    p.add_argument(
         "--quant",
         default=os.environ.get("QWEN_QUANT", "auto"),
-        help="GGUF の量子化（auto / BF16 / Q8_0 / Q6_K / Q5_K_M / Q4_K_M / Q4_0）。既定は端末に合わせて自動",
+        help="GGUF の量子化（auto / Q8_0 / Q6_K / Q5_K_M / Q4_K_M / Q4_0。UC 版は BF16 も）。既定は端末に合わせて自動",
     )
     p.add_argument(
         "--gguf",
@@ -54,8 +61,8 @@ def parse_args() -> argparse.Namespace:
     )
     p.add_argument("--height", type=int, default=1024)
     p.add_argument("--width", type=int, default=1024)
-    p.add_argument("--steps", type=int, default=50)
-    p.add_argument("--cfg-scale", type=float, default=4.0, help="true_cfg_scale。1.0 で CFG なし")
+    p.add_argument("--steps", type=int, default=None, help="既定はモデルに合わせる")
+    p.add_argument("--cfg-scale", type=float, default=None, help="true_cfg_scale。1.0 で CFG なし。既定はモデルに合わせる")
     p.add_argument("--seed", type=int, default=42)
     p.add_argument("--num-images", type=int, default=1, help="プロンプトごとの生成枚数")
     p.add_argument(
@@ -76,12 +83,17 @@ def parse_args() -> argparse.Namespace:
         p.error("--height / --width は 32 の倍数にしてください")
     # --gguf が無ければ取得済みの量子化から選ぶ。repo/file.gguf で渡すと配布元の main を見にいき、
     # Turbo 版への差し替え（#5）で失敗するので、固定リビジョンのキャッシュ内のパスを渡す
-    pick = autoconfig.choose(autoconfig.detect_or_exit(), args.quant, args.offload, local_only=args.gguf is None)
+    model = autoconfig.MODELS[args.model]
+    args.steps = model.steps if args.steps is None else args.steps
+    args.cfg_scale = model.cfg_scale if args.cfg_scale is None else args.cfg_scale
+    pick = autoconfig.choose(
+        autoconfig.detect_or_exit(), args.quant, args.offload, local_only=args.gguf is None, model=args.model
+    )
     args.quant, args.offload = pick.quant, pick.offload
-    args.gguf = args.gguf or str(autoconfig.local_gguf(pick.gguf_file))
+    args.gguf = args.gguf or str(autoconfig.local_gguf(pick.gguf_file, args.model))
     if not pick.fits:
         print(f"警告: {pick.quant} / {pick.offload} は見積もりではこの端末に収まりません", file=sys.stderr)
-    print(f"[config] quant={args.quant} offload={args.offload} gguf={args.gguf}")
+    print(f"[config] model={args.model} quant={args.quant} offload={args.offload} gguf={args.gguf}")
     return args
 
 
@@ -239,6 +251,7 @@ def main() -> None:
     meta = {
         "run_id": run_id,
         "base_model": args.base_model,
+        "model": args.model,
         "quant": args.quant,
         "gguf": args.gguf,
         "params": {

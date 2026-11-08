@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # OpenAI 互換サーバー（/v1/images/generations）を起動する。
+# モデル（DiT の GGUF）は既定で Turbo 版。UC 版にするときは環境変数 QWEN_MODEL=uc を設定する。
 # 量子化とオフロード方式は scripts/autoconfig.py が端末の VRAM・RAM から選ぶ。
-# 固定したいときは環境変数 QWEN_QUANT（BF16 / Q8_0 / Q6_K / Q5_K_M / Q4_K_M / Q4_0）と
+# 固定したいときは環境変数 QWEN_QUANT（Q8_0 / Q6_K / Q5_K_M / Q4_K_M / Q4_0。UC 版は BF16 も）と
 # QWEN_OFFLOAD（none / te-layer / full-layer）を設定する。
 # 量子化は取得済み（HF キャッシュにある）ものから選び、GGUF はキャッシュ内のパスで渡す。
 # repo/file.gguf の形で渡すと起動のたびに Hub へ問い合わせ、配布元の改名・差し替え（#5）で失敗するうえ、
@@ -14,7 +15,7 @@ PORT=${1:-8091}
 CFG=$(.venv/bin/python scripts/autoconfig.py --env --local)   # 検出・選択・GGUF の確認に失敗したらここで止まる
 eval "$CFG"
 GGUF=${GGUF:-$GGUF_PATH}
-echo "[serve] quant=${QUANT} offload=${OFFLOAD} gguf=${GGUF}" >&2
+echo "[serve] model=${MODEL} quant=${QUANT} offload=${OFFLOAD} gguf=${GGUF}" >&2
 
 # リポジトリ名を渡すと BF16 の DiT（約 14GB）まで取りにいくので、キャッシュ内のパスを渡す
 BASE=$(.venv/bin/python -c 'from huggingface_hub import snapshot_download as s; print(s("Qwen/Qwen-Image-2.1", ignore_patterns=["transformer/*.safetensors","assets/*"], local_files_only=True))')

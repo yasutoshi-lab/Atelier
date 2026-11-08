@@ -4,9 +4,14 @@
 既定で Q5_K_M・full-layer になる（参考画像を使う前提。収まらない端末では `scripts/autoconfig.py` が端末に合わせて選ぶ。→[仕組み](how-it-works.md)）。
 text-to-image だけで速さを優先するなら `QWEN_QUANT=Q8_0 QWEN_OFFLOAD=te-layer` を付けて起動する。
 
+モデル（DiT の GGUF）は既定で **Turbo 版**で、8 ステップ・CFG 1.0 で使う。CLI・Web UI・オフライン生成のステップ数と CFG の既定値も
+これに合わせてある。UC 版（50 ステップ・CFG 4.0 向け）を使うときは、環境変数 `QWEN_MODEL=uc` を付けてサーバーを起動し、
+CLI・オフライン生成には `--model uc` を付ける（Web UI では「モデル」で選ぶ）。Turbo 版を 50 ステップ・CFG 4.0 で使うと、
+コントラストと彩度が強すぎる絵になる（[比較](turbo-compare.md)）。CFG 1.0 ではネガティブプロンプトは効かない。
+
 ## サーバー（OpenAI 互換 API）
 
-`scripts/serve.sh [ポート]` で起動する（既定 8091）。起動時に、選ばれた量子化とオフロード方式を `[serve] quant=... offload=...` と表示する。
+`scripts/serve.sh [ポート]` で起動する（既定 8091）。起動時に、選ばれたモデル・量子化・オフロード方式を `[serve] model=... quant=... offload=...` と表示する。
 `127.0.0.1` だけで待ち受け、認証はない。別のマシンから使うときは、ポートを外へ開けずに `ssh -L 8091:127.0.0.1:8091 <サーバー>` で転送する。
 起動中は GPU のメモリを確保し続けるので、使い終わったら Ctrl-C で止める。
 
@@ -25,9 +30,8 @@ curl -s http://127.0.0.1:8091/v1/images/generations \
     "prompt": "A ceramic teapot on a wooden table, soft morning light",
     "size": "1024x1024",
     "seed": 42,
-    "num_inference_steps": 50,
-    "true_cfg_scale": 4.0,
-    "negative_prompt": "blurry, low quality"
+    "num_inference_steps": 8,
+    "true_cfg_scale": 1.0
   }' | python3 -c 'import sys,json,base64; open("out.png","wb").write(base64.b64decode(json.load(sys.stdin)["data"][0]["b64_json"]))'
 ```
 
@@ -43,8 +47,7 @@ r = client.images.generate(
     prompt="A ceramic teapot on a wooden table, soft morning light",
     size="1024x1024",
     response_format="b64_json",
-    extra_body={"seed": 42, "num_inference_steps": 50, "true_cfg_scale": 4.0,
-                "negative_prompt": "blurry, low quality"},
+    extra_body={"seed": 42, "num_inference_steps": 8, "true_cfg_scale": 1.0},  # UC 版なら 50・4.0 とネガティブプロンプト
 )
 open("out.png", "wb").write(base64.b64decode(r.data[0].b64_json))
 ```
@@ -73,11 +76,11 @@ open("out.png", "wb").write(base64.b64decode(r.data[0].b64_json))
 
 ```
 出力先: outputs/my-session
-size=1024x1024 steps=50 cfg=4.0 seed=42 から +1 1 入力あたり=1 枚
+size=1024x1024 steps=8 cfg=1.0 seed=42 から +1 1 入力あたり=1 枚
 プロンプトを入力して Enter。空 Enter で直前のプロンプトを再生成（終了: exit / Ctrl-D）
 
 prompt> A ceramic teapot on a wooden table
-  84.1s -> outputs/my-session/001_seed42.png
+  13.0s -> outputs/my-session/001_seed42.png
 prompt> exit
 1 枚保存しました: outputs/my-session
 ```
@@ -97,6 +100,7 @@ prompt> exit
 
 | 引数 | 既定 | 内容 |
 |---|---|---|
+| `--model` | `QWEN_MODEL`、無ければ `turbo` | サーバーで動かしているモデル（`turbo` / `uc`）。`--steps`・`--cfg-scale` の既定値をこれに合わせる（turbo は 8・1.0、uc は 50・4.0） |
 | `-n`, `--count` | 1 | 1 回の入力で作る枚数。1 枚ごとに別のシードを使う。`0` で Ctrl-C まで作り続ける |
 | `--image` | なし | 参考画像。複数回指定で最大 4 枚。下の「参考画像から生成する」を参照 |
 | `--size` | 参考画像があれば `auto`、無ければ `1024x1024` | `auto` は、最後の参考画像の縦横比で面積を約 1024×1024 にする |
@@ -171,8 +175,8 @@ UI は待ち受けポート（`--port`）を変えれば同時にいくつ起動
 | 参考画像 | なし | 1 枚ずつ追加する（最大 4 枚）。入れると、参考画像とプロンプトから生成する。すべて外すと text-to-image に戻る。下の「参考画像の順番」を参照 |
 | ネガティブプロンプト | 空 | 空なら送らない。CFG を効かせたいだけなら空白 1 文字を入れる（下記） |
 | サイズ | 1024x1024 | プリセットから選ぶか、幅・高さを直接入れる（32 の倍数）。「参考画像に合わせる（auto）」は、最後の参考画像の縦横比で面積を約 1024×1024 にする。参考画像を入れると自動でこれに切り替わり、外すと 1024x1024 に戻る（カスタムのときは変えない） |
-| ステップ数 | 50 | 1〜100 |
-| CFG | 4.0 | `true_cfg_scale`。1.0 で CFG なし |
+| ステップ数 | 8（UC 版は 50） | 1〜100。「モデル」を切り替えると、そのモデルの推奨値になる |
+| CFG | 1.0（UC 版は 4.0） | `true_cfg_scale`。1.0 で CFG なし（ネガティブプロンプトは効かない）。「モデル」を切り替えると、そのモデルの推奨値になる |
 | シード | 空（ランダム） | 入れると、その値から 1 枚ごとに +1 する（`cli.py` と同じ規則）。押すたびにこの値から数え直す |
 | 枚数 | 1 | 1〜100。状態表示には直近 10 枚の結果だけを出す（全部は保存先の `history.jsonl` にある） |
 
@@ -192,6 +196,7 @@ UI 側も同時に 1 件しか実行しないので、複数のタブから押�
 | `--url` / `--timeout` | `http://127.0.0.1:8091` / 1800 秒 | 接続先のサーバーと 1 リクエストの待ち時間。起動するサーバーのポートも `--url` から取る。この端末以外の URL では起動・停止できない |
 | `-o`, `--output-dir` | `outputs/<日時>_webui/` | 既存のディレクトリなら、ファイルの連番を続きから振る |
 | `--start-server` | なし | UI の起動と同時にサーバーも起動する |
+| `--model` | `QWEN_MODEL`、無ければ `turbo` | 画面のモデルの初期値。ステップ数・CFG の初期値もこれに合わせる（`--start-server` でもこの値で起動する） |
 | `--quant` / `--offload` | `auto` / `auto` | 画面の量子化・オフロード方式の初期値（`--start-server` でもこの値で起動する） |
 | `--keep-server` | なし | UI を終了しても、UI から起動したサーバーを止めない |
 | `--auth-file` | なし | 「ユーザー名:パスワード」を 1 行書いたファイル。指定すると UI にログインを求める |
@@ -292,7 +297,7 @@ scripts/serve.sh 8091          # 既定の Q5_K_M・full-layer。画質を優先
   パイプラインが参考画像から決める値と同じ。サーバーの `size=auto` は参考画像のピクセルサイズをそのまま使い、大きな写真だと出力も巨大になるので、
   クライアント側で計算して送っている
 - **参考画像の扱い**: パイプラインが、どれも約 1024×1024 相当の面積に縮めてから使う。何枚入れても、出力の縦横比は最後の 1 枚で決まる
-- **枚数と VRAM**: 参考画像 1 枚ごとに、DiT が全層で保持する K/V が増える。VRAM 16 GB（既定の Q5_K_M・full-layer・CFG 4.0）で収まるのは次のとおり。
+- **枚数と VRAM**: 参考画像 1 枚ごとに、DiT が全層で保持する K/V が増える。VRAM 16 GB（Q5_K_M・full-layer・CFG 4.0）で収まるのは次のとおり。
   サーバーの起動時に環境変数 `QWEN_PREFIX_KV` で K/V の持ち方を変えられる（`run_job.sh` にも渡る）
 
   | `QWEN_PREFIX_KV` | K/V の持ち方 | 収まる参考画像 | 画質（BF16 との差） |
@@ -301,7 +306,9 @@ scripts/serve.sh 8091          # 既定の Q5_K_M・full-layer。画質を優先
   | `fp8_v`（既定） | V だけ FP8 | 2 枚 | PSNR 43 dB 前後。見た目は変わらない |
   | `fp8` | K と V を FP8 | 3 枚（VRAM ピーク 15.2 GB で余りが少ない） | PSNR 35 dB 前後。細部が少し変わる |
 
-  4 枚はどれでも収まらない（推測。`fp8` の 3 枚で上限近くまで使った）。詳しくは[実測](how-it-works.md#参考画像を複数使う場合)
+  4 枚はどれでも収まらない（推測。`fp8` の 3 枚で上限近くまで使った）。詳しくは[実測](how-it-works.md#参考画像を複数使う場合)。
+  この表は UC 版の CFG 4.0 で測った。Turbo 版の既定の CFG 1.0 はネガティブ側を計算しないぶん少なく、`fp8_v` のままで
+  2 枚は 10.9 GB、3 枚も 14.2 GB で収まった（3 枚は 1 例。[実測](turbo-compare.md#既定の構成での検証参考画像を含む2026-11-08)）
 - **記録**: 参考画像は保存先の `refs/<SHA-256 の先頭 16 文字>.<拡張子>` にコピーし（同じ内容なら 1 回だけ）、`history.jsonl` の `images` に
   元のファイル名・SHA-256・ピクセルサイズ・コピー先を残す。参考画像なしの行には `images` が無い
 
@@ -322,10 +329,11 @@ scripts/serve.sh 8091          # 既定の Q5_K_M・full-layer。画質を優先
 .venv/bin/python scripts/generate.py --prompt-file prompts/sample.txt --run-name sample   # 1 行 1 プロンプト
 ```
 
-`--height` / `--width`（既定 1024）・`--steps`（50）・`--cfg-scale`（4.0）・`--negative-prompt`・`--seed`（42。プロンプトごとに +1）・
+`--model`（`turbo` / `uc`。既定は `QWEN_MODEL`、無ければ `turbo`）・`--height` / `--width`（既定 1024）・
+`--steps`（Turbo 版は 8、UC 版は 50）・`--cfg-scale`（Turbo 版は 1.0、UC 版は 4.0）・`--negative-prompt`・`--seed`（42。プロンプトごとに +1）・
 `--num-images`（プロンプトごとの枚数）が使える。出力は `outputs/<日時>[_ラベル]/` に `<プロンプト番号>_<枚番号>_seed<シード>.png` と、
 量子化・オフロード方式・条件・所要時間・各ライブラリのバージョンを記録した `run.json`。
 
-量子化とオフロード方式を固定したいときは `--quant`（`BF16` / `Q8_0` / `Q6_K` / `Q5_K_M` / `Q4_K_M` / `Q4_0`）と
-`--offload`（`none` / `te-layer` / `full-layer`）を渡す。`serve.sh` と `download.sh` では、同じ指定を環境変数 `QWEN_QUANT`・`QWEN_OFFLOAD` で行う。
-固定した量子化は、先に `QWEN_QUANT=<量子化> scripts/download.sh` で取得しておく。
+量子化とオフロード方式を固定したいときは `--quant`（`Q8_0` / `Q6_K` / `Q5_K_M` / `Q4_K_M` / `Q4_0`。UC 版は `BF16` も）と
+`--offload`（`none` / `te-layer` / `full-layer`）を渡す。`serve.sh` と `download.sh` では、同じ指定を環境変数 `QWEN_MODEL`・`QWEN_QUANT`・`QWEN_OFFLOAD` で行う。
+固定した量子化は、先に `QWEN_MODEL=<モデル> QWEN_QUANT=<量子化> scripts/download.sh` で取得しておく。

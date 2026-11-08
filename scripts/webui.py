@@ -26,6 +26,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import re
 import signal
 import socket
@@ -62,7 +63,9 @@ from imagegen import (
 import outputs_browser as ob
 from server_manager import ServerManager
 
-QUANT_CHOICES = ["auto", *(q for q, _, _ in autoconfig.QUANTS)]
+QUANT_CHOICES = ["auto", *autoconfig.QUANT_NAMES]
+# モデルの選択肢（表示名, 値）
+MODEL_CHOICES = [(f"{m.label}（推奨 {m.steps} ステップ・CFG {m.cfg_scale}）", m.key) for m in autoconfig.MODELS.values()]
 OFFLOAD_CHOICES = ["auto", "none", "te-layer", "full-layer"]
 LOG_LINES = 14
 # LAN の URL に出さない仮想インターフェース（Docker・libvirt）
@@ -103,8 +106,8 @@ ORDINALS = ["the first image", "the second image", "the third image", "the fourt
 REF_NOTE = (
     "<small>1 枚ずつ追加する。並んだ順にモデルへ渡し、プロンプトでは番号の横の呼び方（the first image など）で指す。"
     "サイズを「参考画像に合わせる（auto）」にすると、出力の縦横比は最後の 1 枚で決まる。"
-    "VRAM 16 GB では、既定のサーバー（Q5_K_M・full-layer・QWEN_PREFIX_KV=fp8_v）で 2 枚まで、"
-    "3 枚使うときはサーバーを QWEN_PREFIX_KV=fp8 で起動する</small>"
+    "VRAM 16 GB の既定のサーバー（Q5_K_M・full-layer・QWEN_PREFIX_KV=fp8_v）では、CFG 1.0 なら 3 枚まで収まった。"
+    "CFG 4.0 では 2 枚まで（3 枚使うときはサーバーを QWEN_PREFIX_KV=fp8 で起動する）</small>"
 )
 Update = tuple[list[GalleryItem], str]
 
@@ -129,6 +132,13 @@ def parse_args() -> argparse.Namespace:
     p.add_argument("--timeout", type=int, default=1800, help="1 リクエストのタイムアウト秒数")
     p.add_argument("-o", "--output-dir", type=Path, default=None, help="保存先。既定は outputs/<日時>_webui/")
     p.add_argument("--start-server", action="store_true", help="UI の起動と同時に vLLM サーバーも起動する")
+    p.add_argument(
+        "--model",
+        default=os.environ.get("QWEN_MODEL") or autoconfig.DEFAULT_MODEL,
+        choices=list(autoconfig.MODELS),
+        help="UI から起動するサーバーのモデルの初期値。ステップ数・CFG の初期値もこれに合わせる"
+        f"（既定は QWEN_MODEL、無ければ {autoconfig.DEFAULT_MODEL}）",
+    )
     p.add_argument("--quant", default="auto", choices=QUANT_CHOICES, help="UI から起動するサーバーの量子化の初期値")
     p.add_argument(
         "--offload", default="auto", choices=OFFLOAD_CHOICES, help="UI から起動するサーバーのオフロード方式の初期値"
@@ -157,7 +167,7 @@ def parse_args() -> argparse.Namespace:
             p.error(str(e))
     else:
         args.auth = None
-    problem = quant_problem(args.quant) if args.quant != "auto" else None
+    problem = quant_problem(args.quant, args.model)
     if problem:
         p.error(problem.replace("`", ""))
     return args
@@ -177,6 +187,7 @@ class Session:
         manager: ServerManager,
         quant: str = "auto",
         offload: str = "auto",
+        model: str = autoconfig.DEFAULT_MODEL,
     ) -> None:
         """
         Args:
@@ -186,11 +197,13 @@ class Session:
             manager: vLLM サーバーの起動管理。
             quant: 画面の量子化の初期値。
             offload: 画面のオフロード方式の初期値。
+            model: 画面のモデルの初期値。
         """
         self.url = url
         self.manager = manager
         self.quant = quant
         self.offload = offload
+        self.model = model
         self.timeout = timeout
         self.out_dir = out_dir or new_output_dir("webui")
         self.index = history_count(self.out_dir)
@@ -318,27 +331,32 @@ def server_panel(manager: ServerManager) -> tuple[str, str, dict, dict]:
     return head, log, gr.update(interactive=can_start), gr.update(interactive=can_stop)
 
 
-def local_quant_choices() -> list[str]:
-    """量子化の選択肢（``auto`` と、取得済みの量子化）を返す。"""
-    return ["auto", *autoconfig.local_quants()]
+def local_quant_choices(model: str | None = None) -> list[str]:
+    """量子化の選択肢（``auto`` と、そのモデルの取得済みの量子化）を返す。"""
+    return ["auto", *autoconfig.local_quants(model)]
 
 
-def quant_problem(quant: str) -> str | None:
-    """その量子化でサーバーを起動できなければ理由を返す。
+def quant_problem(quant: str, model: str | None = None) -> str | None:
+    """そのモデル・量子化でサーバーを起動できなければ理由を返す。
 
     Args:
         quant: 量子化（``auto`` で自動）。
+        model: ``autoconfig.MODELS`` の名前（None で既定）。
 
     Returns:
         str | None: 起動できるなら None。そうでなければ利用者向けの理由。
     """
     if quant in autoconfig.UNSUPPORTED:
         return f"{quant} はこの環境では使えません: {autoconfig.UNSUPPORTED[quant]}"
-    have = autoconfig.local_quants()
+    m = autoconfig.get_model(model)
+    have = autoconfig.local_quants(m.key)
     if not have:
-        return f"GGUF がキャッシュに 1 つもありません（`{autoconfig.gguf_snapshot()}`）。`scripts/download.sh` で取得してください"
+        return (
+            f"{m.label}の GGUF がキャッシュに 1 つもありません（`{autoconfig.gguf_snapshot(m.key)}`）。"
+            f"`QWEN_MODEL={m.key} scripts/download.sh` で取得してください"
+        )
     if quant not in ("auto", *have):
-        return f"{quant} の GGUF は取得していません。`{autoconfig.download_hint(quant)}`"
+        return f"{m.label}の {quant} の GGUF は取得していません。`{autoconfig.download_hint(quant, m.key)}`"
     return None
 
 
@@ -618,8 +636,15 @@ def build_ui(session: Session, history_root: Path | None = None) -> gr.Blocks:
         server_md = gr.Markdown()
         with gr.Accordion("vLLM サーバーの起動・停止", open=True):
             with gr.Row():
+                model = gr.Dropdown(
+                    MODEL_CHOICES,
+                    value=session.model,
+                    label="モデル",
+                    info="切り替えると、生成のステップ数・CFG もそのモデルの推奨値にする。起動中のサーバーには「再起動」で反映",
+                    elem_id="srv-model",
+                )
                 quant = gr.Dropdown(
-                    local_quant_choices(),
+                    local_quant_choices(session.model),
                     value=session.quant,
                     label="量子化",
                     info="取得済み（HF キャッシュにある）ものだけを表示。auto は Q5_K_M・full-layer（参考画像向けの既定）、収まらなければ端末の VRAM・RAM に合わせて選ぶ",
@@ -678,9 +703,16 @@ def build_ui(session: Session, history_root: Path | None = None) -> gr.Blocks:
                             width = gr.Number(1024, label="幅", precision=0, step=32, minimum=32)
                             height = gr.Number(1024, label="高さ", precision=0, step=32, minimum=32)
                         with gr.Row():
-                            steps = gr.Slider(1, 100, value=50, step=1, label="ステップ数")
+                            init = autoconfig.MODELS[session.model]
+                            steps = gr.Slider(1, 100, value=init.steps, step=1, label="ステップ数", elem_id="steps")
                             cfg = gr.Slider(
-                                1.0, 10.0, value=4.0, step=0.1, label="CFG（true_cfg_scale）", info="1.0 で CFG なし"
+                                1.0,
+                                10.0,
+                                value=init.cfg_scale,
+                                step=0.1,
+                                label="CFG（true_cfg_scale）",
+                                info="1.0 で CFG なし（ネガティブプロンプトは効かない）",
+                                elem_id="cfg",
                             )
                         with gr.Row():
                             seed = gr.Textbox(
@@ -788,35 +820,43 @@ def build_ui(session: Session, history_root: Path | None = None) -> gr.Blocks:
 
         panel = [server_md, srv_log, srv_start, srv_stop]
 
-        def do_start(q: str, o: str) -> str:
-            problem = quant_problem(q)
-            return problem or manager.start(q, o)
+        def do_start(m: str, q: str, o: str) -> str:
+            problem = quant_problem(q, m)
+            return problem or manager.start(q, o, model=m)
 
         def do_stop() -> str:
             return manager.stop()
 
-        def do_restart(q: str, o: str) -> str:
-            problem = quant_problem(q)
+        def do_restart(m: str, q: str, o: str) -> str:
+            problem = quant_problem(q, m)
             if problem:
                 return problem  # 起動できない設定なら、動いているサーバーは止めない
             stopped = manager.stop()
-            return f"{stopped}。{manager.start(q, o)}"
+            return f"{stopped}。{manager.start(q, o, model=m)}"
+
+        def on_model(m: str, q: str) -> tuple[dict, int, float]:
+            # 量子化はそのモデルで取得済みのものに絞り、無い量子化を選んでいたら auto に戻す
+            choices = local_quant_choices(m)
+            spec = autoconfig.MODELS[m]
+            return gr.update(choices=choices, value=q if q in choices else "auto"), spec.steps, spec.cfg_scale
+
+        model.input(on_model, inputs=[model, quant], outputs=[quant, steps, cfg])
 
         # 起動・停止は生成と別の枠で動かす（生成中でも止められるように）
-        srv_start.click(do_start, inputs=[quant, offload], outputs=srv_msg, concurrency_id="server").then(
+        srv_start.click(do_start, inputs=[model, quant, offload], outputs=srv_msg, concurrency_id="server").then(
             lambda: server_panel(manager), outputs=panel
         )
         srv_stop.click(do_stop, outputs=srv_msg, concurrency_id="server").then(
             lambda: server_panel(manager), outputs=panel
         )
-        srv_restart.click(do_restart, inputs=[quant, offload], outputs=srv_msg, concurrency_id="server").then(
+        srv_restart.click(do_restart, inputs=[model, quant, offload], outputs=srv_msg, concurrency_id="server").then(
             lambda: server_panel(manager), outputs=panel
         )
         timer = gr.Timer(2.0)
         timer.tick(lambda: server_panel(manager), outputs=panel, show_progress="hidden", concurrency_limit=None)
         demo.load(lambda: server_panel(manager), outputs=panel)
         # 画面を開き直したときに、UI の起動後に取得した量子化も選べるようにする
-        demo.load(lambda: gr.update(choices=local_quant_choices()), outputs=quant)
+        demo.load(lambda m: gr.update(choices=local_quant_choices(m)), inputs=model, outputs=quant)
 
         if history_root is not None:
             hist_paths = gr.State([])  # 今のページの画像のパス（ギャラリーの並び）
@@ -922,12 +962,12 @@ def main() -> None:
     """引数を解釈して UI を起動する。終了時は、UI から起動したサーバーも止める（``--keep-server`` を除く）。"""
     args = parse_args()
     manager = ServerManager(args.url)
-    session = Session(args.url, args.timeout, args.output_dir, manager, args.quant, args.offload)
+    session = Session(args.url, args.timeout, args.output_dir, manager, args.quant, args.offload, args.model)
     st = manager.status()
     print(f"vLLM サーバー: {st.message}", flush=True)
     if args.start_server:
         if st.state in ("stopped", "exited"):
-            print(manager.start(args.quant, args.offload), flush=True)
+            print(manager.start(args.quant, args.offload, model=args.model), flush=True)
         else:
             print("--start-server: サーバーを起動できる状態ではないので、起動しませんでした", file=sys.stderr)
     print(f"保存先: {session.out_dir}", flush=True)
