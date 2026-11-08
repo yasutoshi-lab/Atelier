@@ -1,5 +1,8 @@
 """端末の CPU・RAM・VRAM から、使う GGUF の量子化とオフロード方式を選ぶ。
 
+モデル（DiT の GGUF）は ``MODELS`` の 2 種類から選ぶ。既定は Turbo 版（``DEFAULT_MODEL``）で、
+環境変数 ``QWEN_MODEL``（``turbo`` / ``uc``）か ``--model`` で UC 版に切り替えられる。
+
 見積もりは 2026-11-02 の実測（RTX 4090 Laptop 16 GB・RAM 64 GB、Q8_0・te-layer・1024×1024・CFG あり）を基準にする。
 選び方は次のとおり。
 
@@ -22,13 +25,13 @@
 
     python3 scripts/autoconfig.py            # 検出結果・候補・選択を表示
     python3 scripts/autoconfig.py --json     # JSON で出力
-    python3 scripts/autoconfig.py --env      # シェル用（QUANT=... GGUF_FILE=... GGUF_PATH=... OFFLOAD=...）
+    python3 scripts/autoconfig.py --env      # シェル用（MODEL=... QUANT=... GGUF_FILE=... GGUF_PATH=... OFFLOAD=...）
     python3 scripts/autoconfig.py --local    # 取得済み（HF キャッシュにある）量子化の中から選ぶ
 
 環境変数 ``QWEN_QUANT`` / ``QWEN_OFFLOAD`` を設定すると、自動選択より優先する。
 
-GGUF は配布元のリビジョン ``GGUF_REVISION`` に固定する。配布元は 2026-11-04 に Turbo 版へ改名・差し替えされ、
-``main`` には UC 版のファイルが無い（#5）。サーバーやオフライン生成には ``repo/file.gguf`` ではなく
+GGUF は配布元のリビジョンに固定する（``Model.revision``）。配布元は 2026-11-04 に Turbo 版へ改名・差し替えされ、
+``main`` には UC 版のファイルが無い（#5）。Turbo 版も、比較に使ったリビジョンに固定する。サーバーやオフライン生成には ``repo/file.gguf`` ではなく
 キャッシュ内のローカルパス（``GGUF_PATH``）を渡し、起動時に Hub へ問い合わせないようにする（#6）。
 
 Pick the GGUF quantization and offload mode that fit this machine.
@@ -50,21 +53,83 @@ from pathlib import Path
 GIB = 1024**3
 MIB = 1024**2
 
-# 旧名のまま指定する（新名 abenzerps/Qwen-Image-2.1-Turbo-Quantized へリダイレクトされる）。
-# キャッシュのディレクトリ名はこの名前から決まるので、取得済みのファイルとも合う
-GGUF_REPO = "abenzerps/Qwen-Image-2.1-Uncensored-Quantized"
-# UC 版の GGUF が残っている最後のコミット。配布元がこのコミットを消すと取得できなくなる
-GGUF_REVISION = "7959e658915f52274897fb573ffeda49de8dc16b"
 
-# (名前, ファイル名, バイト数)。上ほど高精度。サイズは HF API の値（2026-11-02）
-QUANTS: list[tuple[str, str, int]] = [
-    ("BF16", "qwen-image-2.1-UC-BF16.gguf", 14_230_272_800),
-    ("Q8_0", "qwen-image-2.1-UC-Q8_0.gguf", 7_591_557_920),
-    ("Q6_K", "qwen-image-2.1-UC-Q6_K.gguf", 5_876_556_576),
-    ("Q5_K_M", "qwen-image-2.1-UC-Q5_K_M.gguf", 5_221_284_640),
-    ("Q4_K_M", "qwen-image-2.1-UC-Q4_K_M.gguf", 4_604_558_112),
-    ("Q4_0", "qwen-image-2.1-UC-Q4_0.gguf", 4_151_573_280),
-]
+
+@dataclass(frozen=True)
+class Model:
+    """DiT の GGUF の配布元と、そのモデルに合う生成の既定値。"""
+
+    key: str  # QWEN_MODEL・--model で指定する名前
+    label: str  # 表示名
+    repo: str
+    revision: str  # 固定するコミット。配布元がこのコミットを消すと取得できなくなる
+    quants: tuple[tuple[str, str, int], ...]  # (名前, ファイル名, バイト数)。上ほど高精度
+    steps: int  # 既定のステップ数
+    cfg_scale: float  # 既定の true_cfg_scale
+
+
+MODELS: dict[str, Model] = {
+    # 少ないステップ向けに調整（蒸留）された版。8 ステップ・CFG 1.0 で仕上がる（doc/turbo-compare.md）。
+    # BF16 の GGUF は配布されていない。サイズは取得したファイルの値（2026-11-05）
+    "turbo": Model(
+        "turbo",
+        "Turbo 版",
+        "abenzerps/Qwen-Image-2.1-Turbo-Quantized",
+        "24d33ddeffd21374e8b04a84f93eb73a645fc74e",
+        (
+            ("Q8_0", "qwen-image-2.1-turbo-Q8_0.gguf", 7_591_558_176),
+            ("Q6_K", "qwen-image-2.1-turbo-Q6_K.gguf", 5_876_562_976),
+            ("Q5_K_M", "qwen-image-2.1-turbo-Q5_K_M.gguf", 4_936_078_368),
+            ("Q4_K_M", "qwen-image-2.1-turbo-Q4_K_M.gguf", 4_050_916_384),
+            ("Q4_0", "qwen-image-2.1-turbo-Q4_0.gguf", 4_050_906_144),
+        ),
+        8,
+        1.0,
+    ),
+    # 旧名のまま指定する（新名 abenzerps/Qwen-Image-2.1-Turbo-Quantized へリダイレクトされる）。
+    # キャッシュのディレクトリ名はこの名前から決まるので、取得済みのファイルとも合う。
+    # UC 版の GGUF が残っている最後のコミットに固定する。サイズは HF API の値（2026-11-02）
+    "uc": Model(
+        "uc",
+        "UC 版",
+        "abenzerps/Qwen-Image-2.1-Uncensored-Quantized",
+        "7959e658915f52274897fb573ffeda49de8dc16b",
+        (
+            ("BF16", "qwen-image-2.1-UC-BF16.gguf", 14_230_272_800),
+            ("Q8_0", "qwen-image-2.1-UC-Q8_0.gguf", 7_591_557_920),
+            ("Q6_K", "qwen-image-2.1-UC-Q6_K.gguf", 5_876_556_576),
+            ("Q5_K_M", "qwen-image-2.1-UC-Q5_K_M.gguf", 5_221_284_640),
+            ("Q4_K_M", "qwen-image-2.1-UC-Q4_K_M.gguf", 4_604_558_112),
+            ("Q4_0", "qwen-image-2.1-UC-Q4_0.gguf", 4_151_573_280),
+        ),
+        50,
+        4.0,
+    ),
+}
+# 2026-11-08 から Turbo 版を既定にする。UC 版は QWEN_MODEL=uc で使える
+DEFAULT_MODEL = "turbo"
+# どのモデルかによらない量子化の名前（精度の高い順）
+QUANT_NAMES = ["BF16", "Q8_0", "Q6_K", "Q5_K_M", "Q4_K_M", "Q4_0"]
+
+
+def get_model(key: str | None = None) -> Model:
+    """モデルを返す。
+
+    Args:
+        key: ``MODELS`` の名前。None か空なら環境変数 ``QWEN_MODEL``、それも無ければ ``DEFAULT_MODEL``。
+
+    Returns:
+        Model: モデル。
+
+    Raises:
+        SystemExit: 未知の名前の場合。
+    """
+    key = key or os.environ.get("QWEN_MODEL") or DEFAULT_MODEL
+    if key not in MODELS:
+        sys.exit(f"未知のモデル: {key}（{' / '.join(MODELS)}）")
+    return MODELS[key]
+
+
 # この環境で起動できない量子化と理由（名前 → 理由）。自動選択・Web UI の選択肢から外し、明示的に指定されたら起動前に止める。
 # Q5_K_M・Q4_K_M は q・k と v で量子化方式が混在してウォームアップで落ちていたが、plugin/ のパッチ（問題 5）で直した（#8）
 UNSUPPORTED: dict[str, str] = {}
@@ -117,6 +182,7 @@ class Machine:
 class Candidate:
     """量子化とオフロード方式の 1 組と、その見積もり。"""
 
+    model: str
     quant: str
     gguf_file: str
     offload: str
@@ -135,32 +201,43 @@ def hf_hub_cache() -> Path:
     return Path(xdg).expanduser() / "huggingface" / "hub"
 
 
-def gguf_snapshot() -> Path:
-    """固定したリビジョンの GGUF が入るキャッシュ内のディレクトリを返す（存在するとは限らない）。"""
-    return hf_hub_cache() / f"models--{GGUF_REPO.replace('/', '--')}" / "snapshots" / GGUF_REVISION
+def gguf_snapshot(model: str | None = None) -> Path:
+    """固定したリビジョンの GGUF が入るキャッシュ内のディレクトリを返す（存在するとは限らない）。
+
+    Args:
+        model: ``MODELS`` の名前（None で既定）。
+    """
+    m = get_model(model)
+    return hf_hub_cache() / f"models--{m.repo.replace('/', '--')}" / "snapshots" / m.revision
 
 
-def local_gguf(gguf_file: str) -> Path | None:
+def local_gguf(gguf_file: str, model: str | None = None) -> Path | None:
     """取得済みの GGUF のパスを返す。
 
     Args:
-        gguf_file: ``QUANTS`` のファイル名。
+        gguf_file: ``Model.quants`` のファイル名。
+        model: ``MODELS`` の名前（None で既定）。
 
     Returns:
         Path | None: キャッシュにあればそのパス。無ければ None。
     """
-    path = gguf_snapshot() / gguf_file
+    path = gguf_snapshot(model) / gguf_file
     return path if path.is_file() else None
 
 
-def local_quants() -> list[str]:
-    """取得済みで、この環境で起動できる量子化の名前を、精度の高い順に返す（``UNSUPPORTED`` は除く）。"""
-    return [q for q, fname, _ in QUANTS if q not in UNSUPPORTED and local_gguf(fname)]
+def local_quants(model: str | None = None) -> list[str]:
+    """取得済みで、この環境で起動できる量子化の名前を、精度の高い順に返す（``UNSUPPORTED`` は除く）。
+
+    Args:
+        model: ``MODELS`` の名前（None で既定）。
+    """
+    m = get_model(model)
+    return [q for q, fname, _ in m.quants if q not in UNSUPPORTED and local_gguf(fname, m.key)]
 
 
-def download_hint(quant: str) -> str:
+def download_hint(quant: str, model: str | None = None) -> str:
     """量子化を取得するコマンドの案内を返す。"""
-    return f"QWEN_QUANT={quant} scripts/download.sh で取得してください"
+    return f"QWEN_MODEL={get_model(model).key} QWEN_QUANT={quant} scripts/download.sh で取得してください"
 
 
 def _cpu_name() -> str:
@@ -308,19 +385,30 @@ def estimate(dit_bytes: int, mode: str) -> tuple[int, int]:
     return vram + VRAM_MARGIN, RAM_BASE + ram_offloaded + RAM_HEADROOM
 
 
-def candidates(machine: Machine) -> list[Candidate]:
-    """全組み合わせの見積もりを返す（精度の高い順・速い順）。"""
+def candidates(machine: Machine, model: str | None = None) -> list[Candidate]:
+    """全組み合わせの見積もりを返す（精度の高い順・速い順）。
+
+    Args:
+        machine: ``detect`` の戻り値。
+        model: ``MODELS`` の名前（None で既定）。
+    """
+    m = get_model(model)
     out = []
-    for quant, fname, size in QUANTS:
+    for quant, fname, size in m.quants:
         for mode in MODES:
             vram, ram = estimate(size, mode)
             fits = vram <= machine.vram_bytes and ram <= machine.ram_bytes
-            out.append(Candidate(quant, fname, mode, vram, ram, fits))
+            out.append(Candidate(m.key, quant, fname, mode, vram, ram, fits))
     return out
 
 
 def choose(
-    machine: Machine, quant: str | None = None, offload: str | None = None, *, local_only: bool = False
+    machine: Machine,
+    quant: str | None = None,
+    offload: str | None = None,
+    *,
+    local_only: bool = False,
+    model: str | None = None,
 ) -> Candidate:
     """端末に合う組み合わせを選ぶ。``quant`` / ``offload`` を指定すると、その条件の中から選ぶ。
 
@@ -331,6 +419,7 @@ def choose(
         quant: 量子化の指定（``None`` または ``"auto"`` で自動）。
         offload: オフロード方式の指定（``None`` または ``"auto"`` で自動）。
         local_only: True なら取得済み（キャッシュにある）量子化だけから選ぶ。
+        model: ``MODELS`` の名前（None なら ``QWEN_MODEL``、それも無ければ ``DEFAULT_MODEL``）。
 
     Returns:
         Candidate: 選んだ組み合わせ。両方を指定した場合は、収まらなくてもその組を返す（``fits`` で判別）。
@@ -338,11 +427,12 @@ def choose(
     Raises:
         SystemExit: 指定が不正、収まる組み合わせが無い、または ``local_only`` で使える GGUF が無い場合。
     """
+    m = get_model(model)
     quant = None if quant in (None, "", "auto") else quant
     offload = None if offload in (None, "", "auto") else offload
-    names = [q[0] for q in QUANTS]
+    names = [q[0] for q in m.quants]
     if quant is not None and quant not in names:
-        sys.exit(f"未知の量子化: {quant}（{' / '.join(names)}）")
+        sys.exit(f"{m.label}に無い量子化: {quant}（{' / '.join(names)}）")
     if offload is not None and offload not in MODES:
         sys.exit(f"未知のオフロード方式: {offload}（{' / '.join(MODES)}）")
     if quant in UNSUPPORTED:
@@ -350,17 +440,21 @@ def choose(
 
     pool = [
         c
-        for c in candidates(machine)
+        for c in candidates(machine, m.key)
         if c.quant not in UNSUPPORTED
         and (quant is None or c.quant == quant)
         and (offload is None or c.offload == offload)
     ]
     if local_only:
-        have = local_quants()
+        have = local_quants(m.key)
+        snap = gguf_snapshot(m.key)
         if quant is not None and quant not in have:
-            sys.exit(f"{quant} の GGUF がキャッシュにありません（{gguf_snapshot()}）。{download_hint(quant)}")
+            sys.exit(f"{m.label}の {quant} の GGUF がキャッシュにありません（{snap}）。{download_hint(quant, m.key)}")
         if not have:
-            sys.exit(f"GGUF がキャッシュに 1 つもありません（{gguf_snapshot()}）。scripts/download.sh で取得してください")
+            sys.exit(
+                f"{m.label}の GGUF がキャッシュに 1 つもありません（{snap}）。"
+                f"QWEN_MODEL={m.key} scripts/download.sh で取得してください"
+            )
         pool = [c for c in pool if c.quant in have]
     if quant is not None and offload is not None:
         return pool[0]
@@ -374,7 +468,7 @@ def choose(
         if group:
             # pool は精度の高い順・速い順に並んでいるので、先頭が最良
             return group[0]
-    scope = f"取得済みの量子化（{' / '.join(local_quants())}）に" if local_only else ""
+    scope = f"取得済みの量子化（{' / '.join(local_quants(m.key))}）に" if local_only else ""
     sys.exit(
         f"この端末に収まる組み合わせが{scope}ありません"
         f"（VRAM {fmt(machine.vram_bytes)} / RAM {fmt(machine.ram_bytes)}）。"
@@ -409,6 +503,12 @@ def main() -> None:
         SystemExit: 選べる組み合わせが無い場合など。
     """
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    p.add_argument(
+        "--model",
+        default=os.environ.get("QWEN_MODEL") or DEFAULT_MODEL,
+        choices=list(MODELS),
+        help=f"モデル（既定は {DEFAULT_MODEL}。環境変数 QWEN_MODEL でも指定できる）",
+    )
     p.add_argument("--quant", default=os.environ.get("QWEN_QUANT"), help="量子化を固定する（既定は自動）")
     p.add_argument("--offload", default=os.environ.get("QWEN_OFFLOAD"), help="オフロード方式を固定する（既定は自動）")
     p.add_argument("--local", action="store_true", help="取得済み（HF キャッシュにある）量子化の中から選ぶ")
@@ -418,9 +518,13 @@ def main() -> None:
     args = p.parse_args()
 
     machine = detect_or_exit()
-    pick = choose(machine, args.quant, args.offload, local_only=args.local)
-    path = local_gguf(pick.gguf_file)
+    pick = choose(machine, args.quant, args.offload, local_only=args.local, model=args.model)
+    model = MODELS[pick.model]
+    path = local_gguf(pick.gguf_file, pick.model)
     if args.env:
+        print(f"MODEL={model.key}")
+        print(f"GGUF_REPO={model.repo}")
+        print(f"GGUF_REVISION={model.revision}")
         print(f"QUANT={pick.quant}")
         print(f"GGUF_FILE={pick.gguf_file}")
         print(f"GGUF_PATH={shlex.quote(str(path)) if path else ''}")
@@ -436,10 +540,11 @@ def main() -> None:
     print(f"CPU : {machine.cpu}（{machine.cpu_cores} スレッド, {machine.arch}）")
     print(f"RAM : {fmt(machine.ram_bytes)}")
     print(f"GPU : {machine.gpu_name}（VRAM {fmt(machine.vram_bytes)}, compute capability {machine.compute_capability}）")
+    print(f"モデル: {model.label}（{model.repo}@{model.revision[:7]}、既定 {model.steps} ステップ・CFG {model.cfg_scale}）")
     print()
-    have = local_quants()
+    have = local_quants(model.key)
     print(f"{'量子化':<8}{'オフロード':<12}{'VRAM 見積':>11}{'RAM 見積':>11}  取得済  判定")
-    for c in candidates(machine):
+    for c in candidates(machine, model.key):
         mark = "選択" if (c.quant, c.offload) == (pick.quant, pick.offload) else ("収まる" if c.fits else "-")
         got = "○" if c.quant in have else ("×" if c.quant in UNSUPPORTED else "-")
         print(f"{c.quant:<8}{c.offload:<12}{fmt(c.vram_bytes):>11}{fmt(c.ram_bytes):>11}  {got:^6}  {mark}")
@@ -447,7 +552,7 @@ def main() -> None:
     for q, why in UNSUPPORTED.items():
         print(f"× {q}: {why}")
     print(f"→ {pick.quant} / {pick.offload}（{pick.gguf_file}）" + ("" if pick.fits else "  ※ 見積もりでは収まらない"))
-    print(f"  GGUF: {path}" if path else f"  GGUF: 未取得。{download_hint(pick.quant)}")
+    print(f"  GGUF: {path}" if path else f"  GGUF: 未取得。{download_hint(pick.quant, model.key)}")
 
 
 if __name__ == "__main__":

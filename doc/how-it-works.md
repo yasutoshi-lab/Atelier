@@ -9,7 +9,7 @@ GGUF に入っているのは DiT だけで、残りはベースモデル `Qwen/
 
 | 部品 | 取得元 | サイズ |
 |---|---|---:|
-| DiT | `abenzerps/Qwen-Image-2.1-Uncensored-Quantized` のリビジョン `7959e65` の GGUF（量子化は自動選択） | 4.2〜14.2 GB |
+| DiT | 既定は `abenzerps/Qwen-Image-2.1-Turbo-Quantized` のリビジョン `24d33dd` の GGUF（Turbo 版）。`QWEN_MODEL=uc` で `abenzerps/Qwen-Image-2.1-Uncensored-Quantized` のリビジョン `7959e65`（UC 版）。量子化は自動選択 | 4.1〜14.2 GB |
 | text encoder | `Qwen/Qwen-Image-2.1` の `text_encoder/`（BF16） | 17.5 GB |
 | VAE | `Qwen/Qwen-Image-2.1` の `vae/` | 1.35 GB |
 
@@ -19,14 +19,19 @@ GGUF の配布元 `abenzerps/Qwen-Image-2.1-Uncensored-Quantized` は、2026-11-
 `main` の中身も別モデル（Turbo 版）に差し替わった。このリポジトリが使う `qwen-image-2.1-UC-*.gguf` は、旧リビジョン
 `7959e658915f52274897fb573ffeda49de8dc16b` にだけ残っている（#5）。そこで次のようにしている。
 
-- `download.sh` は `--revision` でこのコミットに固定して取得し、`SHA256SUMS` と照合する（リビジョンは `autoconfig.GGUF_REVISION`）
+- `download.sh` は `--revision` でこのコミットに固定して取得し、`SHA256SUMS` と照合する（リビジョンは `autoconfig.MODELS` の `revision`）
 - `serve.sh`・`generate.py` は、GGUF を `repo/file.gguf` ではなくキャッシュ内のパス
   （`~/.cache/huggingface/hub/models--abenzerps--Qwen-Image-2.1-Uncensored-Quantized/snapshots/7959e65…/`）で渡す。
   `repo/file.gguf` の形では起動のたびに Hub の `main` を見にいき、404 で失敗するうえ、キャッシュの `refs/main` が書き換わって
   取得済みのファイルをオフラインで参照できなくなる（#6）。パスで渡せば Hub へは問い合わせない
 - `serve.sh`・`generate.py`・Web UI は、取得済みの量子化の中からだけ選ぶ。未取得の量子化を指定すると、取得方法を出して止まる
 
-配布元がこのコミットを消すと、新しく取得できなくなる。Turbo 版へ移るかどうかは別に検証する。
+配布元がこのコミットを消すと、新しく取得できなくなる。
+
+2026-11-08 から、既定のモデルを Turbo 版（`abenzerps/Qwen-Image-2.1-Turbo-Quantized` のリビジョン `24d33ddeffd21374e8b04a84f93eb73a645fc74e`）にした。
+8 ステップ・CFG 1.0 で仕上がり、UC 版の 50 ステップ・CFG 4.0 より 1 枚の時間がずっと短い（[比較](turbo-compare.md)）。
+Turbo 版も同じ理由でリビジョンに固定し、キャッシュ内のパスで渡す。Turbo 版の GGUF は BF16 が配布されていないので、量子化は Q8_0〜Q4_0 の 5 種類。
+UC 版は `QWEN_MODEL=uc`（Web UI では「モデル」）で選べる。この節より後の実測は、断りが無いかぎり UC 版の値。
 
 ## 量子化とオフロード方式の自動選択
 

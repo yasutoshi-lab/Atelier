@@ -184,12 +184,12 @@ class ServerManager:
         return Status("stopped", "停止中")
 
     def _resolved_config(self) -> str | None:
-        """``serve.sh`` がログの先頭に書く ``[serve] quant=... offload=...`` から、実際に選ばれた設定を読む。"""
+        """``serve.sh`` がログの先頭に書く ``[serve] model=... quant=... offload=...`` から、実際に選ばれた設定を読む。"""
         if self._log is None or not self._log.exists():
             return None
         with self._log.open("rb") as f:
             head = f.read(16 * 1024).decode(errors="replace")
-        m = re.search(r"\[serve\] (quant=\S+ offload=\S+)", head)
+        m = re.search(r"\[serve\] ((?:model=\S+ )?quant=\S+ offload=\S+)", head)
         return m.group(1) if m else None
 
     def log_tail(self, lines: int = 40) -> str:
@@ -221,13 +221,20 @@ class ServerManager:
 
     # ---- 起動・停止 ----
 
-    def start(self, quant: str = "auto", offload: str = "auto", extra_env: dict[str, str] | None = None) -> str:
+    def start(
+        self,
+        quant: str = "auto",
+        offload: str = "auto",
+        extra_env: dict[str, str] | None = None,
+        model: str | None = None,
+    ) -> str:
         """サーバーを起動する（ロードの完了は待たない）。
 
         Args:
             quant: 量子化（``auto`` で自動）。``QWEN_QUANT`` として渡す。
             offload: オフロード方式（``auto`` で自動）。``QWEN_OFFLOAD`` として渡す。
             extra_env: 追加で渡す環境変数。
+            model: モデル（``turbo`` / ``uc``）。``QWEN_MODEL`` として渡す。None なら UI の環境変数のまま。
 
         Returns:
             str: 結果の説明（利用者向け）。
@@ -251,6 +258,8 @@ class ServerManager:
                 env["QWEN_QUANT"] = quant
             if offload and offload != "auto":
                 env["QWEN_OFFLOAD"] = offload
+            if model:
+                env["QWEN_MODEL"] = model
             env.update(extra_env or {})
             self.log_dir.mkdir(parents=True, exist_ok=True)
             self._log = self.log_dir / f"serve-{datetime.now():%Y%m%d-%H%M%S}.log"
@@ -268,7 +277,7 @@ class ServerManager:
             self._pid = self._proc.pid
             self._started_at = time.time()
             self._exit_code = None
-            self._config = f"quant={quant} offload={offload}"
+            self._config = f"model={model or env.get('QWEN_MODEL', 'auto')} quant={quant} offload={offload}"
             self._save()
             return f"起動しました（PID {self._pid}、ログ: {self._log}）。ロードに 1 分ほどかかります"
 

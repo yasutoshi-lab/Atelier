@@ -22,6 +22,7 @@ Interactive (or one-shot) text-to-image / image-conditioned CLI for a running vL
 from __future__ import annotations
 
 import argparse
+import os
 import random
 import re
 import shlex
@@ -29,6 +30,7 @@ import sys
 import urllib.error
 from pathlib import Path
 
+import autoconfig
 from imagegen import (
     AUTO_SIZE,
     DEFAULT_SIZE,
@@ -76,8 +78,20 @@ def parse_args() -> argparse.Namespace:
         metavar="PATH",
         help=f"参考画像。複数回指定で最大 {MAX_REF_IMAGES} 枚。指定するとプロンプトと参考画像から生成する",
     )
-    p.add_argument("--steps", type=int, default=50, help="ステップ数")
-    p.add_argument("--cfg-scale", type=float, default=4.0, help="true_cfg_scale。1.0 で CFG なし（速い）")
+    p.add_argument(
+        "--model",
+        default=os.environ.get("QWEN_MODEL") or autoconfig.DEFAULT_MODEL,
+        choices=list(autoconfig.MODELS),
+        help="サーバーで動かしているモデル。--steps・--cfg-scale の既定値をこれに合わせる"
+        f"（turbo: 8・1.0、uc: 50・4.0。既定は QWEN_MODEL、無ければ {autoconfig.DEFAULT_MODEL}）",
+    )
+    p.add_argument("--steps", type=int, default=None, help="ステップ数（既定はモデルに合わせる）")
+    p.add_argument(
+        "--cfg-scale",
+        type=float,
+        default=None,
+        help="true_cfg_scale。1.0 で CFG なし（速い）。既定はモデルに合わせる",
+    )
     p.add_argument(
         "--cfg-range",
         default=None,
@@ -101,6 +115,9 @@ def parse_args() -> argparse.Namespace:
     p.add_argument("--url", default=DEFAULT_URL, help="サーバーの URL")
     p.add_argument("--timeout", type=int, default=1800, help="1 リクエストのタイムアウト秒数")
     args = p.parse_args()
+    model = autoconfig.MODELS[args.model]
+    args.steps = model.steps if args.steps is None else args.steps
+    args.cfg_scale = model.cfg_scale if args.cfg_scale is None else args.cfg_scale
     if args.size is None:
         args.size = AUTO_SIZE if args.image else DEFAULT_SIZE
     if args.size.lower() != AUTO_SIZE:
