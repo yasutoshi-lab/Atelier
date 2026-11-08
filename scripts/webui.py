@@ -536,7 +536,7 @@ def make_generate(session: Session):
             if st.state in ("loading", "busy"):
                 yield gallery, f"🟡 サーバーはまだ準備中です（{st.message}）。🟢 になってから押してください"
             elif st.state in ("stopped", "exited"):
-                yield gallery, "🔴 サーバーが起動していません。上の「vLLM サーバーの起動・停止」から起動してください"
+                yield gallery, "🔴 サーバーが起動していません。「サーバー」タブから起動してください"
             else:
                 yield gallery, problem_md(problem)
             return
@@ -630,34 +630,38 @@ def build_ui(session: Session, history_root: Path | None = None) -> gr.Blocks:
     Returns:
         gr.Blocks: 組み立てた画面。
     """
+    init = autoconfig.MODELS[session.model]
     with gr.Blocks(title="Qwen-Image-2.1") as demo:
-        gr.Markdown("# Qwen-Image-2.1")
         manager = session.manager
-        server_md = gr.Markdown()
-        with gr.Accordion("vLLM サーバーの起動・停止", open=True):
+        # 生成の条件（サイズ・ステップ数など）はサイドバーにまとめる。どのタブからでも開ける
+        with gr.Sidebar(label="生成のオプション", open=False, elem_id="options-sidebar"):
+            gr.Markdown("### 生成のオプション")
+            preset = gr.Dropdown(
+                [AUTO_PRESET, *SIZE_PRESETS, CUSTOM],
+                value=DEFAULT_PRESET,
+                label="サイズ",
+                info="参考画像に合わせると、最後の参考画像の縦横比で面積を約 1024×1024 にする",
+            )
             with gr.Row():
-                model = gr.Dropdown(
-                    MODEL_CHOICES,
-                    value=session.model,
-                    label="モデル",
-                    info="切り替えると、生成のステップ数・CFG もそのモデルの推奨値にする。起動中のサーバーには「再起動」で反映",
-                    elem_id="srv-model",
-                )
-                quant = gr.Dropdown(
-                    local_quant_choices(session.model),
-                    value=session.quant,
-                    label="量子化",
-                    info="取得済み（HF キャッシュにある）ものだけを表示。auto は Q5_K_M・full-layer（参考画像向けの既定）、収まらなければ端末の VRAM・RAM に合わせて選ぶ",
-                )
-                offload = gr.Dropdown(OFFLOAD_CHOICES, value=session.offload, label="オフロード方式")
-            with gr.Row():
-                srv_start = gr.Button("起動", variant="primary")
-                srv_stop = gr.Button("停止")
-                srv_restart = gr.Button("再起動（設定を変えて起動し直す）")
-            srv_msg = gr.Markdown()
-            srv_log = gr.Textbox(label="サーバーのログ（末尾）", lines=LOG_LINES, max_lines=LOG_LINES, autoscroll=True)
+                width = gr.Number(1024, label="幅", precision=0, step=32, minimum=32, min_width=80)
+                height = gr.Number(1024, label="高さ", precision=0, step=32, minimum=32, min_width=80)
+            steps = gr.Slider(1, 100, value=init.steps, step=1, label="ステップ数", elem_id="steps")
+            cfg = gr.Slider(
+                1.0,
+                10.0,
+                value=init.cfg_scale,
+                step=0.1,
+                label="CFG（true_cfg_scale）",
+                info="1.0 で CFG なし（ネガティブプロンプトは効かない）",
+                elem_id="cfg",
+            )
+            seed = gr.Textbox(label="シード", placeholder="ランダム", info="空ならランダム。指定時は 1 枚ごとに +1")
+            count = gr.Slider(1, MAX_COUNT, value=1, step=1, label="枚数")
+        gr.Markdown("# Qwen-Image-2.1")
+        server_md = gr.Markdown(elem_id="server-md")
         with gr.Tabs() as tabs:
             with gr.Tab("生成", id="generate"):
+                gr.Markdown("<small>サイズ・ステップ数・CFG・シード・枚数は、左のサイドバー（生成のオプション）で設定する</small>")
                 with gr.Row():
                     with gr.Column(scale=2):
                         prompt = gr.Textbox(label="プロンプト", lines=4, placeholder="A ceramic teapot on a wooden table")
@@ -693,35 +697,9 @@ def build_ui(session: Session, history_root: Path | None = None) -> gr.Blocks:
                             lines=2,
                             info="CFG はネガティブプロンプトがあるときだけ効く。避けたい要素が無ければ空白 1 文字でよい",
                         )
-                        preset = gr.Dropdown(
-                            [AUTO_PRESET, *SIZE_PRESETS, CUSTOM],
-                            value=DEFAULT_PRESET,
-                            label="サイズ",
-                            info="参考画像に合わせると、最後の参考画像の縦横比で面積を約 1024×1024 にする",
-                        )
-                        with gr.Row():
-                            width = gr.Number(1024, label="幅", precision=0, step=32, minimum=32)
-                            height = gr.Number(1024, label="高さ", precision=0, step=32, minimum=32)
-                        with gr.Row():
-                            init = autoconfig.MODELS[session.model]
-                            steps = gr.Slider(1, 100, value=init.steps, step=1, label="ステップ数", elem_id="steps")
-                            cfg = gr.Slider(
-                                1.0,
-                                10.0,
-                                value=init.cfg_scale,
-                                step=0.1,
-                                label="CFG（true_cfg_scale）",
-                                info="1.0 で CFG なし（ネガティブプロンプトは効かない）",
-                                elem_id="cfg",
-                            )
-                        with gr.Row():
-                            seed = gr.Textbox(
-                                label="シード", placeholder="ランダム", info="空ならランダム。指定時は 1 枚ごとに +1"
-                            )
-                            count = gr.Slider(1, MAX_COUNT, value=1, step=1, label="枚数")
                         with gr.Row():
                             run = gr.Button("生成", variant="primary", elem_id="run-btn")
-                            stop = gr.Button("中止")
+                            stop = gr.Button("中止", variant="stop", elem_id="stop-btn")
                         gr.Markdown(f"<small>{CANCEL_NOTE}</small>")
                     with gr.Column(scale=3):
                         gallery = gr.Gallery(label="生成画像", columns=2, height=640, object_fit="contain")
@@ -758,6 +736,28 @@ def build_ui(session: Session, history_root: Path | None = None) -> gr.Blocks:
                             hist_load = gr.Button(
                                 "この条件を生成フォームに読み込む", interactive=False, elem_id="hist-load"
                             )
+            with gr.Tab("サーバー", id="server"):
+                with gr.Row():
+                    model = gr.Dropdown(
+                        MODEL_CHOICES,
+                        value=session.model,
+                        label="モデル",
+                        info="切り替えると、生成のステップ数・CFG もそのモデルの推奨値にする。起動中のサーバーには「再起動」で反映",
+                        elem_id="srv-model",
+                    )
+                    quant = gr.Dropdown(
+                        local_quant_choices(session.model),
+                        value=session.quant,
+                        label="量子化",
+                        info="取得済み（HF キャッシュにある）ものだけを表示。auto は Q5_K_M・full-layer（参考画像向けの既定）、収まらなければ端末の VRAM・RAM に合わせて選ぶ",
+                    )
+                    offload = gr.Dropdown(OFFLOAD_CHOICES, value=session.offload, label="オフロード方式")
+                with gr.Row():
+                    srv_start = gr.Button("起動", variant="primary")
+                    srv_stop = gr.Button("停止")
+                    srv_restart = gr.Button("再起動（設定を変えて起動し直す）")
+                srv_msg = gr.Markdown()
+                srv_log = gr.Textbox(label="サーバーのログ（末尾）", lines=LOG_LINES, max_lines=LOG_LINES, autoscroll=True)
 
         def preset_size(name: str, files: list[str] | None) -> tuple:
             if name == AUTO_PRESET:
