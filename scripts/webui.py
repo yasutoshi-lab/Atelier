@@ -8,10 +8,13 @@ UI は vLLM-Omni サーバーとは別のプロセスとして単独で起動し
 参考画像（最大 4 枚）を入れると ``POST /v1/images/edits`` へ送り、参考画像とプロンプトから生成する。
 画像は ``outputs/<日時>_webui/`` に ``<連番>_seed<シード>.png`` で保存し、条件を ``history.jsonl`` に追記する。
 
-待ち受けは既定で ``127.0.0.1`` のみ。サーバーにも UI にも認証がないので、別マシンからは ``ssh -L`` で転送する::
+待ち受けは既定で ``0.0.0.0``（同じネットワークの別ホストから開ける）。起動時に LAN から開く URL を表示する。
+UI には既定で認証がないので、``--auth-file`` で Gradio のユーザー名・パスワードを付けられる。
+この端末の中だけで使うときは ``--host 127.0.0.1`` を付ける。vLLM サーバー（8091）は今までどおり ``127.0.0.1`` だけで待ち受ける::
 
-    .venv/bin/python scripts/webui.py            # http://127.0.0.1:7860
-    ssh -L 7860:127.0.0.1:7860 <サーバー>        # 別マシンから使うとき
+    .venv/bin/python scripts/webui.py                          # http://<この端末の IP>:7860
+    .venv/bin/python scripts/webui.py --auth-file ~/.config/qwen-webui-auth   # 中身は「ユーザー名:パスワード」の 1 行
+    .venv/bin/python scripts/webui.py --host 127.0.0.1         # この端末の中だけ
 
 Gradio web UI for a vLLM-Omni text-to-image / image-conditioned server, with start/stop management of the server.
 """
@@ -19,8 +22,12 @@ Gradio web UI for a vLLM-Omni text-to-image / image-conditioned server, with sta
 from __future__ import annotations
 
 import argparse
+import json
 import re
 import signal
+import socket
+import stat
+import subprocess
 import sys
 import threading
 import urllib.error
@@ -53,6 +60,8 @@ from server_manager import ServerManager
 QUANT_CHOICES = ["auto", *(q for q, _, _ in autoconfig.QUANTS)]
 OFFLOAD_CHOICES = ["auto", "none", "te-layer", "full-layer"]
 LOG_LINES = 14
+# LAN の URL に出さない仮想インターフェース（Docker・libvirt）
+VIRTUAL_IFACE_PREFIXES = ("docker", "br-", "veth", "virbr")
 STATE_ICONS = {
     "ready": "🟢",
     "loading": "🟡",
@@ -93,7 +102,11 @@ def parse_args() -> argparse.Namespace:
         SystemExit: 引数が不正な場合（argparse の既定動作）。
     """
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument("--host", default="127.0.0.1", help="UI の待ち受けアドレス。認証がないので変えるときは注意")
+    p.add_argument(
+        "--host",
+        default="0.0.0.0",
+        help="UI の待ち受けアドレス。既定は 0.0.0.0（同じネットワークから開ける）。この端末だけなら 127.0.0.1",
+    )
     p.add_argument("--port", type=int, default=7860, help="UI の待ち受けポート")
     p.add_argument("--url", default=DEFAULT_URL, help="画像生成サーバーの URL")
     p.add_argument("--timeout", type=int, default=1800, help="1 リクエストのタイムアウト秒数")
@@ -108,7 +121,20 @@ def parse_args() -> argparse.Namespace:
         action="store_true",
         help="UI を終了しても、UI から起動したサーバーを止めない（次に UI を起動したとき引き継ぐ）",
     )
+    p.add_argument(
+        "--auth-file",
+        type=Path,
+        default=None,
+        help="「ユーザー名:パスワード」を 1 行書いたファイル。指定すると UI にログインを求める",
+    )
     args = p.parse_args()
+    if args.auth_file is not None:
+        try:
+            args.auth = read_auth_file(args.auth_file)
+        except ValueError as e:
+            p.error(str(e))
+    else:
+        args.auth = None
     problem = quant_problem(args.quant) if args.quant != "auto" else None
     if problem:
         p.error(problem.replace("`", ""))
@@ -157,6 +183,97 @@ class Session:
         with self._lock:
             self.index += 1
             return self.index
+
+
+def read_auth_file(path: Path) -> tuple[str, str]:
+    """``--auth-file`` からユーザー名とパスワードを読む。
+
+    パスワードを引数や環境変数で渡すと ``ps``・``systemctl show`` から見えるので、ファイルで受け取る。
+    ほかのユーザーが読める権限なら警告を出す（止めはしない）。
+
+    Args:
+        path: 「ユーザー名:パスワード」を 1 行書いたファイル。空行と ``#`` で始まる行は飛ばす。
+
+    Returns:
+        tuple[str, str]: ユーザー名とパスワード。
+
+    Raises:
+        ValueError: ファイルが読めない、または書式が違う場合。
+    """
+    try:
+        text = path.expanduser().read_text(encoding="utf-8")
+        mode = path.expanduser().stat().st_mode
+    except OSError as e:
+        raise ValueError(f"--auth-file を読めません: {path}（{e.strerror}）") from e
+    lines = [ln.strip() for ln in text.splitlines() if ln.strip() and not ln.strip().startswith("#")]
+    if len(lines) != 1 or ":" not in lines[0]:
+        raise ValueError(f"--auth-file には「ユーザー名:パスワード」を 1 行だけ書いてください: {path}")
+    user, password = lines[0].split(":", 1)
+    if not user or not password:
+        raise ValueError(f"--auth-file のユーザー名かパスワードが空です: {path}")
+    if mode & (stat.S_IRWXG | stat.S_IRWXO):
+        print(f"警告: {path} をほかのユーザーも読めます。chmod 600 にしてください", file=sys.stderr, flush=True)
+    return user, password
+
+
+def lan_addresses() -> list[str]:
+    """この端末の LAN 側 IPv4 アドレスを返す（見つからなければ空）。
+
+    ``ip -j -4 addr show up`` から、リンクが上がっている（operstate が UP）インターフェースのアドレスを集める。
+    有線と無線の両方が同じ LAN にある場合も、どちらからでも開けるので両方返す。
+    ループバックと、Docker などの仮想ブリッジ（``docker``・``br-``・``veth``・``virbr``）は除く。
+    ``ip`` が使えないときは、既定経路に使うアドレスを UDP ソケットの ``connect``（パケットは送らない）で調べる。
+
+    Returns:
+        list[str]: アドレス。重複なし。
+    """
+    found: list[str] = []
+    try:
+        out = subprocess.run(
+            ["ip", "-j", "-4", "addr", "show", "up"], capture_output=True, text=True, timeout=5, check=True
+        ).stdout
+        for iface in json.loads(out):
+            name = iface.get("ifname", "")
+            if iface.get("operstate") != "UP" or name.startswith(VIRTUAL_IFACE_PREFIXES):
+                continue
+            found += [a["local"] for a in iface.get("addr_info", []) if a.get("family") == "inet"]
+    except (OSError, subprocess.SubprocessError, ValueError, KeyError):
+        pass
+    if not found:
+        try:
+            with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
+                s.connect(("192.0.2.1", 9))  # TEST-NET-1。経路を引くだけで送信はしない
+                found.append(s.getsockname()[0])
+        except OSError:
+            pass
+    return [a for a in dict.fromkeys(found) if not a.startswith("127.")]
+
+
+def access_notes(host: str, port: int, auth: bool) -> list[str]:
+    """起動時に表示する、UI を開く URL と注意を返す。
+
+    Args:
+        host: 待ち受けアドレス（``--host``）。
+        port: 待ち受けポート。
+        auth: ``--auth-file`` でログインを求めるか。
+
+    Returns:
+        list[str]: 表示する行。
+    """
+    if host in ("127.0.0.1", "localhost", "::1"):
+        return [f"UI: http://127.0.0.1:{port}（この端末の中だけ）"]
+    addrs = lan_addresses() if host in ("0.0.0.0", "") else [host]
+    lines = [f"UI（LAN から）: http://{a}:{port}" for a in addrs] or [
+        f"UI: {host}:{port} で待ち受けます（LAN 側のアドレスは見つかりませんでした）"
+    ]
+    if auth:
+        lines.append("ログインを求めます（--auth-file）")
+    else:
+        lines.append(
+            "警告: LAN に公開中で、認証はありません。同じネットワークの誰でも生成とサーバーの起動・停止ができます"
+            "（--auth-file でログインを付けるか、--host 127.0.0.1 でこの端末だけにする）"
+        )
+    return lines
 
 
 def server_panel(manager: ServerManager) -> tuple[str, str, dict, dict]:
@@ -546,6 +663,8 @@ def main() -> None:
         else:
             print("--start-server: サーバーを起動できる状態ではないので、起動しませんでした", file=sys.stderr)
     print(f"保存先: {session.out_dir}", flush=True)
+    for line in access_notes(args.host, args.port, args.auth is not None):
+        print(line, file=sys.stderr if line.startswith("警告") else sys.stdout, flush=True)
 
     # SIGTERM（systemctl stop・kill）でも後片付けを通す
     signal.signal(signal.SIGTERM, _raise_interrupt)
@@ -556,6 +675,7 @@ def main() -> None:
             server_name=args.host,
             server_port=args.port,
             share=False,
+            auth=args.auth,
             allowed_paths=[str(session.out_dir)],
         )
     except KeyboardInterrupt:
