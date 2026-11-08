@@ -6,6 +6,7 @@ UI は vLLM-Omni サーバーとは別のプロセスとして単独で起動し
 生成は ``cli.py`` と同じ OpenAI 互換 API でサーバーへ送り、UI 側ではモデルを読み込まない。
 複数枚は ``n=1`` で 1 枚ずつ送り、できた順にギャラリーへ足す。
 参考画像（最大 4 枚）を入れると ``POST /v1/images/edits`` へ送り、参考画像とプロンプトから生成する。
+参考画像は 1 枚ずつ追加し、画面に並んだ順（1 枚目＝プロンプトで指す「the first image」）でサーバーへ渡す。
 画像は ``outputs/<日時>_webui/`` に ``<連番>_seed<シード>.png`` で保存し、条件を ``history.jsonl`` に追記する。
 
 待ち受けは既定で ``0.0.0.0``（同じネットワークの別ホストから開ける）。起動時に LAN から開く URL を表示する。
@@ -89,6 +90,14 @@ STOPPED_MSG = "⏹️ 中止しました。サーバー側で生成中だった 
 CANCEL_NOTE = "中止してもサーバー側で生成中の 1 枚は止まらず、終わるまで次の生成は始まりません。"
 
 GalleryItem = tuple[str, str]
+# 参考画像の番号に添える、プロンプトでの呼び方（doc/how-it-works.md「プロンプトで参考画像を指す書き方」）
+ORDINALS = ["the first image", "the second image", "the third image", "the fourth image"]
+REF_NOTE = (
+    "<small>1 枚ずつ追加する。並んだ順にモデルへ渡し、プロンプトでは番号の横の呼び方（the first image など）で指す。"
+    "サイズを「参考画像に合わせる（auto）」にすると、出力の縦横比は最後の 1 枚で決まる。"
+    "VRAM 16 GB では、既定のサーバー（Q5_K_M・full-layer・QWEN_PREFIX_KV=fp8_v）で 2 枚まで、"
+    "3 枚使うときはサーバーを QWEN_PREFIX_KV=fp8 で起動する</small>"
+)
 Update = tuple[list[GalleryItem], str]
 
 
@@ -331,6 +340,83 @@ def problem_md(problem: str) -> str:
     return "🔴 " + re.sub(r"(https?://[^\s（]+)", r"`\1`", problem).replace("\n", "  \n")
 
 
+def ref_captions(files: list[str]) -> list[GalleryItem]:
+    """参考画像の一覧を、番号とプロンプトでの呼び方を添えたギャラリーの項目にする。
+
+    Args:
+        files: 参考画像のパス（渡す順）。
+
+    Returns:
+        list[GalleryItem]: （画像パス, キャプション）。最後の 1 枚には、出力の縦横比を決めることを添える。
+    """
+    items = []
+    for i, f in enumerate(files):
+        caption = f"{i + 1}: {ORDINALS[i] if i < len(ORDINALS) else f'image {i + 1}'}（{Path(f).name}）"
+        if i == len(files) - 1:
+            caption += " ※auto の縦横比はこの画像"
+        items.append((f, caption))
+    return items
+
+
+def add_ref(files: list[str], new: str | None) -> tuple[list[str], str | None]:
+    """参考画像を末尾に 1 枚足す。
+
+    Args:
+        files: 今の参考画像（渡す順）。
+        new: 追加する画像のパス。
+
+    Returns:
+        tuple: 新しい一覧と、利用者向けの注意（無ければ None）。上限を超える・画像として読めない場合は足さない。
+    """
+    files = list(files or [])
+    if not new:
+        return files, None
+    if len(files) >= MAX_REF_IMAGES:
+        return files, f"参考画像は {MAX_REF_IMAGES} 枚までです"
+    try:
+        load_ref_images([new])
+    except ValueError as e:
+        return files, str(e)
+    return [*files, new], None
+
+
+def move_ref(files: list[str], index: int | None, step: int) -> tuple[list[str], int | None]:
+    """選んだ参考画像を前後へ動かす。
+
+    Args:
+        files: 今の参考画像（渡す順）。
+        index: 動かす画像の位置（0 始まり）。None なら何もしない。
+        step: -1 で前へ、+1 で後へ。
+
+    Returns:
+        tuple: 新しい一覧と、動かしたあとの位置（選択を追従させる）。端なら動かさない。
+    """
+    files = list(files or [])
+    if index is None or not 0 <= index < len(files):
+        return files, None
+    to = index + step
+    if not 0 <= to < len(files):
+        return files, index
+    files[index], files[to] = files[to], files[index]
+    return files, to
+
+
+def remove_ref(files: list[str], index: int | None) -> list[str]:
+    """選んだ参考画像を外す。
+
+    Args:
+        files: 今の参考画像（渡す順）。
+        index: 外す画像の位置（0 始まり）。None や範囲外なら何もしない。
+
+    Returns:
+        list[str]: 新しい一覧。
+    """
+    files = list(files or [])
+    if index is not None and 0 <= index < len(files):
+        del files[index]
+    return files
+
+
 def make_generate(session: Session):
     """``Session`` を閉じ込めた生成関数（Gradio の generator）を作る。
 
@@ -356,7 +442,7 @@ def make_generate(session: Session):
 
         Args:
             prompt: 生成プロンプト。
-            ref_files: 参考画像のパス（最大 ``MAX_REF_IMAGES`` 枚）。空なら text-to-image。
+            ref_files: 参考画像のパス（最大 ``MAX_REF_IMAGES`` 枚、画面に並んだ順）。空なら text-to-image。
             negative_prompt: ネガティブプロンプト（空なら送らない）。
             width: 幅。
             height: 高さ。
@@ -427,7 +513,8 @@ def make_generate(session: Session):
         total = 0.0
         ref_records = None
         if refs:
-            notes.append(f"参考画像 {len(refs)} 枚から生成します（/v1/images/edits）")
+            order = "、".join(f"{i + 1}: {r.path.name}" for i, r in enumerate(refs))
+            notes.append(f"参考画像 {len(refs)} 枚から生成します（/v1/images/edits。渡す順 {order}）")
 
         def status(head: str) -> str:
             return "  \n".join([head, *lines, *(f"ℹ️ {n}" for n in notes)])
@@ -529,19 +616,33 @@ def build_ui(session: Session) -> gr.Blocks:
         with gr.Row():
             with gr.Column(scale=2):
                 prompt = gr.Textbox(label="プロンプト", lines=4, placeholder="A ceramic teapot on a wooden table")
-                refs = gr.File(
-                    label=f"参考画像（任意、最大 {MAX_REF_IMAGES} 枚）",
-                    file_count="multiple",
+                refs = gr.State([])  # 参考画像のパス（渡す順）
+                ref_index = gr.State(None)  # ギャラリーで選んでいる位置
+                ref_add = gr.File(
+                    label=f"参考画像を追加（任意、1 枚ずつ。最大 {MAX_REF_IMAGES} 枚）",
+                    file_count="single",
                     file_types=["image"],
                     type="filepath",
+                    height=110,
+                    elem_id="ref-add",
                 )
-                gr.Markdown(
-                    "<small>入れると、参考画像とプロンプトから生成する。外すと text-to-image に戻る。"
-                    "VRAM 16 GB では、サーバーをオフロード方式 full-layer で起動しておく（te-layer だと VRAM が足りない）</small>"
-                )
-                refs_preview = gr.Gallery(
-                    label="参考画像", columns=4, height=140, object_fit="contain", visible=False, interactive=False
-                )
+                gr.Markdown(REF_NOTE)
+                with gr.Group(visible=False) as ref_box:
+                    refs_preview = gr.Gallery(
+                        label="参考画像（この順でモデルに渡す。クリックで選ぶ）",
+                        columns=MAX_REF_IMAGES,
+                        height=200,
+                        object_fit="contain",
+                        interactive=False,
+                        allow_preview=False,
+                        elem_id="ref-gallery",
+                    )
+                    with gr.Row():
+                        ref_up = gr.Button("◀ 前へ", size="sm", elem_id="ref-up")
+                        ref_down = gr.Button("後へ ▶", size="sm", elem_id="ref-down")
+                        ref_del = gr.Button("選んだ画像を外す", size="sm", elem_id="ref-del")
+                        ref_clear = gr.Button("すべて外す", size="sm", elem_id="ref-clear")
+                ref_msg = gr.Markdown(elem_id="ref-msg")
                 negative = gr.Textbox(
                     label="ネガティブプロンプト（任意）",
                     lines=2,
@@ -567,12 +668,12 @@ def build_ui(session: Session) -> gr.Blocks:
                     )
                     count = gr.Slider(1, MAX_COUNT, value=1, step=1, label="枚数")
                 with gr.Row():
-                    run = gr.Button("生成", variant="primary")
+                    run = gr.Button("生成", variant="primary", elem_id="run-btn")
                     stop = gr.Button("中止")
                 gr.Markdown(f"<small>{CANCEL_NOTE}</small>")
             with gr.Column(scale=3):
                 gallery = gr.Gallery(label="生成画像", columns=2, height=640, object_fit="contain")
-                status = gr.Markdown()
+                status = gr.Markdown(elem_id="status-md")
 
         def preset_size(name: str, files: list[str] | None) -> tuple:
             if name == AUTO_PRESET:
@@ -581,17 +682,39 @@ def build_ui(session: Session) -> gr.Blocks:
 
         preset.change(preset_size, inputs=[preset, refs], outputs=[width, height])
 
-        def refs_changed(files: list[str] | None, name: str) -> tuple:
-            """参考画像を入れたらサイズを auto に、外したら既定に戻す（カスタムのときは触らない）。"""
+        def refs_changed(files: list[str] | None, name: str, index: int | None) -> tuple:
+            """一覧の表示を更新し、参考画像を入れたらサイズを auto に、外したら既定に戻す（カスタムのときは触らない）。"""
             files = list(files or [])
-            preview = gr.update(value=files, visible=bool(files))
+            preview = gr.update(value=ref_captions(files), selected_index=index)
+            box = gr.update(visible=bool(files))
+            adder = gr.update(interactive=len(files) < MAX_REF_IMAGES)
             if files and name != CUSTOM:
-                return preview, AUTO_PRESET, *ref_size(files)
+                return preview, box, adder, AUTO_PRESET, *ref_size(files)
             if not files and name == AUTO_PRESET:
-                return preview, DEFAULT_PRESET, *SIZE_PRESETS[DEFAULT_PRESET]
-            return preview, gr.skip(), gr.skip(), gr.skip()
+                return preview, box, adder, DEFAULT_PRESET, *SIZE_PRESETS[DEFAULT_PRESET]
+            return preview, box, adder, gr.skip(), gr.skip(), gr.skip()
 
-        refs.change(refs_changed, inputs=[refs, preset], outputs=[refs_preview, preset, width, height])
+        refs.change(
+            refs_changed,
+            inputs=[refs, preset, ref_index],
+            outputs=[refs_preview, ref_box, ref_add, preset, width, height],
+        )
+
+        def on_add(files: list[str], new: str | None) -> tuple:
+            files, problem = add_ref(files, new)
+            return files, None, f"⚠️ {problem}" if problem else ""
+
+        # 追加したら入力欄を空にし、次の 1 枚を受け付ける
+        ref_add.upload(on_add, inputs=[refs, ref_add], outputs=[refs, ref_add, ref_msg])
+
+        def on_select(evt: gr.SelectData) -> int:
+            return evt.index
+
+        refs_preview.select(on_select, outputs=ref_index)
+        ref_up.click(lambda f, i: move_ref(f, i, -1), inputs=[refs, ref_index], outputs=[refs, ref_index])
+        ref_down.click(lambda f, i: move_ref(f, i, +1), inputs=[refs, ref_index], outputs=[refs, ref_index])
+        ref_del.click(lambda f, i: (remove_ref(f, i), None, ""), inputs=[refs, ref_index], outputs=[refs, ref_index, ref_msg])
+        ref_clear.click(lambda: ([], None, ""), outputs=[refs, ref_index, ref_msg])
 
         def match_preset(w: float | None, h: float | None) -> str:
             return next((k for k, v in SIZE_PRESETS.items() if v == (w, h)), CUSTOM)
