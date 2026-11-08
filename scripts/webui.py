@@ -104,7 +104,7 @@ HISTORY_PAGE = 24
 # 参考画像の番号に添える、プロンプトでの呼び方（doc/how-it-works.md「プロンプトで参考画像を指す書き方」）
 ORDINALS = ["the first image", "the second image", "the third image", "the fourth image"]
 REF_NOTE = (
-    "<small>1 枚ずつ追加する。並んだ順にモデルへ渡し、プロンプトでは番号の横の呼び方（the first image など）で指す。"
+    "<small>1 枚ずつ追加する。iPhone の HEIC も使える（JPEG に変換して送る）。並んだ順にモデルへ渡し、プロンプトでは番号の横の呼び方（the first image など）で指す。"
     "サイズを「参考画像に合わせる（auto）」にすると、出力の縦横比は最後の 1 枚で決まる。"
     "VRAM 16 GB の既定のサーバー（Q5_K_M・full-layer・QWEN_PREFIX_KV=fp8_v）では、CFG 1.0 なら 3 枚まで収まった。"
     "CFG 4.0 では 2 枚まで（3 枚使うときはサーバーを QWEN_PREFIX_KV=fp8 で起動する）</small>"
@@ -397,19 +397,31 @@ def add_ref(files: list[str], new: str | None) -> tuple[list[str], str | None]:
         files: 今の参考画像（渡す順）。
         new: 追加する画像のパス。
 
+    HEIC や EXIF に回転の指定がある写真は、ここで JPEG（透過があれば PNG）に変換したファイルを足す。
+    ブラウザは HEIC を表示できないので、一覧のプレビューにも変換後の画像を使うため。
+    変換後のファイルは、アップロードされたファイルと同じディレクトリ（Gradio のアップロード先）に、拡張子を変えて書く。
+
     Returns:
-        tuple: 新しい一覧と、利用者向けの注意（無ければ None）。上限を超える・画像として読めない場合は足さない。
+        tuple: 新しい一覧と、利用者向けの表示（無ければ None）。上限を超える・画像として読めない場合は足さず、⚠️ で返す。
     """
     files = list(files or [])
     if not new:
         return files, None
     if len(files) >= MAX_REF_IMAGES:
-        return files, f"参考画像は {MAX_REF_IMAGES} 枚までです"
+        return files, f"⚠️ 参考画像は {MAX_REF_IMAGES} 枚までです"
     try:
-        load_ref_images([new])
+        ref = load_ref_images([new])[0]
     except ValueError as e:
-        return files, str(e)
-    return [*files, new], None
+        return files, f"⚠️ {e}"
+    if not ref.converted:
+        return [*files, new], None
+    src = Path(new)
+    dest = src.with_name(f"{src.stem}_converted{ref.ext}")
+    try:
+        dest.write_bytes(ref.data)
+    except OSError as e:
+        return files, f"⚠️ 変換した画像を保存できません: {e}"
+    return [*files, str(dest)], f"ℹ️ {src.name} を {ref.converted} に変換して追加しました"
 
 
 def move_ref(files: list[str], index: int | None, step: int) -> tuple[list[str], int | None]:
@@ -670,7 +682,7 @@ def build_ui(session: Session, history_root: Path | None = None) -> gr.Blocks:
                         ref_add = gr.File(
                             label=f"参考画像を追加（任意、1 枚ずつ。最大 {MAX_REF_IMAGES} 枚）",
                             file_count="single",
-                            file_types=["image"],
+                            file_types=["image", ".heic", ".heif"],
                             type="filepath",
                             height=110,
                             elem_id="ref-add",
@@ -785,8 +797,8 @@ def build_ui(session: Session, history_root: Path | None = None) -> gr.Blocks:
         )
 
         def on_add(files: list[str], new: str | None) -> tuple:
-            files, problem = add_ref(files, new)
-            return files, None, f"⚠️ {problem}" if problem else ""
+            files, msg = add_ref(files, new)
+            return files, None, msg or ""
 
         # 追加したら入力欄を空にし、次の 1 枚を受け付ける
         ref_add.upload(on_add, inputs=[refs, ref_add], outputs=[refs, ref_add, ref_msg])
