@@ -640,6 +640,10 @@ EDIT_METHODS = [
 ]
 # 「編集」タブの元画像と編集結果の高さ（2 つを同じ大きさで並べる）
 EDIT_AREA_HEIGHT = 640
+LICENSE_NOTE = (
+    "<small>モデル（Qwen-Image-2.1）は Qwen Research License で、非商用（研究・評価目的）に限る。"
+    "生成画像・編集画像・説明文・訳文も商用目的では作れない・使えない（LICENSE-MODEL.md）。このリポジトリのコードは Apache License 2.0</small>"
+)
 EDIT_NOTE = (
     "<small>生成した画像を指示で編集する（サーバーの再起動は要らない）。元画像は「生成」「履歴」タブの「この画像を編集」で送るか、ここにアップロードする。"
     "場所を指定するときは、画像の上に赤いブラシで編集したい場所を丸く囲み、「赤い印で囲んだ場所だけ編集」を選ぶ（印を描き込んだ画像を送る）。"
@@ -943,7 +947,7 @@ def build_ui(session: Session, history_root: Path | None = None) -> gr.Blocks:
         gr.Blocks: 組み立てた画面。
     """
     init = autoconfig.MODELS[session.model]
-    with gr.Blocks(title="Qwen-Image-2.1") as demo:
+    with gr.Blocks(title="Atelier-with-Qwen") as demo:
         manager = session.manager
         # 生成の条件（サイズ・ステップ数など）はサイドバーにまとめる。どのタブからでも開ける
         with gr.Sidebar(label="生成のオプション", open=False, elem_id="options-sidebar"):
@@ -969,7 +973,8 @@ def build_ui(session: Session, history_root: Path | None = None) -> gr.Blocks:
             )
             seed = gr.Textbox(label="シード", placeholder="ランダム", info="空ならランダム。指定時は 1 枚ごとに +1")
             count = gr.Slider(1, MAX_COUNT, value=1, step=1, label="枚数")
-        gr.Markdown("# Qwen-Image-2.1")
+        gr.Markdown("# Atelier-with-Qwen")
+        gr.Markdown(LICENSE_NOTE, elem_id="license-note")
         server_md = gr.Markdown(elem_id="server-md")
         with gr.Tabs() as tabs:
             with gr.Tab("生成", id="generate"):

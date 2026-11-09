@@ -7,7 +7,7 @@ body:
 - type: markdown
   attributes:
     value: >
-      #### 過去の [RFC](https://github.com/yasutoshi-lab/Qwen-Image-2.1-Verification/issues?q=label%3ARFC+sort%3Aupdated-desc) も参考にしてください。
+      #### 過去の [RFC](https://github.com/yasutoshi-lab/Atelier-with-Qwen/issues?q=label%3ARFC+sort%3Aupdated-desc) も参考にしてください。
 - type: textarea
   attributes:
     label: Motivation.
@@ -48,5 +48,5 @@ body:
   attributes:
     label: Before submitting a new issue...
     options:
-      - label: 関連する issue を検索し、[README](https://github.com/yasutoshi-lab/Qwen-Image-2.1-Verification/blob/main/README.md) と `doc/`（特に [導入とトラブル対処](https://github.com/yasutoshi-lab/Qwen-Image-2.1-Verification/blob/main/doc/setup.md#うまく動かないとき)）を確認しました。
+      - label: 関連する issue を検索し、[README](https://github.com/yasutoshi-lab/Atelier-with-Qwen/blob/main/README.md) と `doc/`（特に [導入とトラブル対処](https://github.com/yasutoshi-lab/Atelier-with-Qwen/blob/main/doc/setup.md#うまく動かないとき)）を確認しました。
         required: true
