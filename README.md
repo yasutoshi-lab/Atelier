@@ -1,4 +1,11 @@
-# Qwen-Image-2.1 GGUF on vLLM-Omni
+# Atelier-with-Qwen
+
+A dedicated image-processing repository for image generation, image editing, captioning, and prompt translation using Qwen-Image.
+
+> [!IMPORTANT]
+> **ライセンスは 2 つある。** このリポジトリのコードは [Apache License 2.0](LICENSE)。モデル（Qwen-Image-2.1・Turbo・GGUF 版）は
+> [Qwen Research License](https://huggingface.co/Qwen/Qwen-Image-2.1-Turbo/blob/main/LICENSE) で、**非商用（研究・評価目的）に限る**。
+> モデルで作った生成物（生成画像・編集画像・画像の説明文・プロンプトの訳文）も、商用目的では作れない・使えない。詳しくは [LICENSE-MODEL.md](LICENSE-MODEL.md)。
 
 画像生成モデル Qwen-Image-2.1 の GGUF 版を、NVIDIA GPU 1 枚で vLLM-Omni 0.32.0 に載せて動かすための環境一式。
 OpenAI 互換 API・対話 CLI・Web UI・バッチ生成のスクリプトを含む。同じサーバーで画像の説明文（image-to-text）、生成した画像の編集、プロンプトの翻訳（日本語↔英語）もできる（サーバーの再起動は要らない）。
@@ -32,7 +39,7 @@ GGUF の配布元は 2026-11-04 に Turbo 版へ改名・差し替えされた�
 ## クイックスタート
 
 ```bash
-git clone <このリポジトリ> Qwen-Image-2.1-Verification && cd Qwen-Image-2.1-Verification
+git clone <このリポジトリ> Atelier-with-Qwen && cd Atelier-with-Qwen
 scripts/setup.sh                    # ドライバに合う vLLM・PyTorch を .venv に入れる
 python3 scripts/autoconfig.py       # 検出結果と、選ばれる量子化・オフロード方式を確認する（任意）
 scripts/download.sh                 # 選ばれた GGUF とベースモデルを取得する（約 22〜32 GB）
@@ -91,6 +98,11 @@ GPU やドライバが見つからない端末、収まる組み合わせが無�
 
 ## ライセンス
 
-このリポジトリのコードは [Apache License 2.0](LICENSE)。モデルの重みは含まない。`download.sh` が各配布元から取得するので、
-利用者は配布元の条件に従う。ベースモデル `Qwen/Qwen-Image-2.1` と GGUF 版はどちらも、モデルカード上 Qwen Research License
-（2026-11-02 確認）。商用で使えるかは条文を読み、必要なら専門家に相談する。
+| 対象 | ライセンス | 商用利用 |
+|---|---|---|
+| このリポジトリのコード・文書 | [Apache License 2.0](LICENSE) | できる（Apache-2.0 の条件に従う） |
+| モデル（`Qwen/Qwen-Image-2.1`・`Qwen/Qwen-Image-2.1-Turbo`・GGUF 版）と、モデルで作った生成物 | [Qwen Research License](https://huggingface.co/Qwen/Qwen-Image-2.1-Turbo/blob/main/LICENSE) | できない（研究・評価目的に限る） |
+
+モデルの重みは含まない。`download.sh` が各配布元から取得するので、利用者は配布元の条件に従う。
+生成物も商用目的では作れない・使えない、というのはこのリポジトリの読み方（生成物を作るにはモデルを使うため）。
+要点と注意は [LICENSE-MODEL.md](LICENSE-MODEL.md) にまとめた。商用で使えるかは条文を読み、必要なら専門家に相談する。
