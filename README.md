@@ -14,7 +14,7 @@ DiT の GGUF は、既定で Turbo 版（`abenzerps/Qwen-Image-2.1-Turbo-Quantiz
 少ないステップ向けに調整された版で、8 ステップ・CFG 1.0 で仕上がる（text-to-image・1024×1024・Q8_0 で 1 枚 13 秒）。
 CLI・Web UI のステップ数と CFG の既定値もこれに合わせてある。
 以前の既定だった UC 版（`abenzerps/Qwen-Image-2.1-Uncensored-Quantized` のリビジョン `7959e65`。50 ステップ・CFG 4.0 向け）は、
-`QWEN_MODEL=uc` か Web UI の「モデル」で選べる。2 つの違いは [UC 版と Turbo 版の比較](doc/turbo-compare.md) を参照。
+`QWEN_MODEL=uc ./setup.sh`（または `QWEN_MODEL=uc scripts/serve.sh`）で選べる。2 つの違いは [UC 版と Turbo 版の比較](doc/turbo-compare.md) を参照。
 
 既定では、量子化 Q5_K_M と、DiT と text encoder を 1 層ずつ CPU から GPU へ送るオフロード（full-layer）で起動する。
 参考画像からの生成を VRAM 16 GB で動かすための選択で、UC 版・参考画像あり・CFG 4.0・1184×896・50 ステップで 1 枚 135 秒、
@@ -40,11 +40,14 @@ GGUF の配布元は 2026-11-04 に Turbo 版へ改名・差し替えされた�
 
 ```bash
 git clone <このリポジトリ> Atelier-with-Qwen && cd Atelier-with-Qwen
-scripts/setup.sh                    # ドライバに合う vLLM・PyTorch を .venv に入れる
-python3 scripts/autoconfig.py       # 検出結果と、選ばれる量子化・オフロード方式を確認する（任意）
-scripts/download.sh                 # 選ばれた GGUF とベースモデルを取得する（約 22〜32 GB）
-scripts/serve.sh 8091               # サーバーを起動する（ロードに約 50 秒）
+./setup.sh      # .venv の構築 → 端末に合うモデルの選択 → 取得（約 22〜32 GB。容量を出して確認する）→ サーバーの起動
 ```
+
+`./setup.sh` は 1 回で、ドライバに合う vLLM・PyTorch の `.venv` への導入、端末の VRAM・RAM に合う量子化・オフロード方式の選択、
+そのモデルの取得、サーバーの起動（ロードに約 50 秒）まで進める。サーバーはこの端末で動き続け、Ctrl-C で止まる。
+2 回目以降は、`.venv` の作り直しもダウンロードもせずにサーバーを起動する。
+裏で起動したいときは `--background`、取得の確認を省くときは `--yes`、途中まで（取得まで）なら `--no-serve`。
+選ばれる組み合わせだけを見るときは `./setup.sh --detect`（[詳しく](doc/setup.md#setupsh-で導入から起動までまとめて行う)）。
 
 別のターミナルで画像を作る。
 
@@ -67,14 +70,15 @@ scripts/serve.sh 8091               # サーバーを起動する（ロードに
 .venv/bin/python scripts/describe.py photo.png -p "この画像を詳しく説明してください。"
 ```
 
-ブラウザから使うときは Web UI を立ち上げ、起動時に出る `http://<この端末の IP>:7860` を開く。同じ LAN の別の PC からも開ける。
+ブラウザから使うときは、サーバーとは別に Web UI を立ち上げ、起動時に出る `http://<この端末の IP>:7860` を開く。同じ LAN の別の PC からも開ける。
 日本語のプロンプトは「英語に翻訳」ボタン（CLI は `scripts/translate.py`）で英語にすると、指示に従いやすくなる（[使い方](doc/usage.md#プロンプトを翻訳する日本語英語)）。
 生成した画像は、Web UI の「編集」タブで指示どおりに直せる。編集する場所は、画像の上に赤いブラシで囲んで指定できる（[使い方](doc/usage.md#生成した画像を編集する編集タブ)）。
-サーバーの起動・停止も画面からできる。UI には既定で認証がないので、ほかの人もいるネットワークでは `--auth-file` でログインを付ける
+Web UI はサーバーを起動・停止しない（画面上部にサーバーの状態とモデル・量子化を出すだけ）。サーバーは `./setup.sh` か `scripts/serve.sh` で起動する。
+UI には既定で認証がないので、ほかの人もいるネットワークでは `--auth-file` でログインを付ける
 （この端末だけで使うなら `--host 127.0.0.1`。[詳しく](doc/usage.md#別のマシン同じ-lanから使う)）。
 
 ```bash
-.venv/bin/python scripts/webui.py --start-server   # UI と同時にサーバーも起動する。UI を止めるとサーバーも止まる
+.venv/bin/python scripts/webui.py
 ```
 
 デスクトップ環境（GNOME など）で使うときは、メモリ上限を付けてログインセッションの外で起動する。
@@ -82,8 +86,9 @@ scripts/serve.sh 8091               # サーバーを起動する（ロードに
 sudo の権限が要る。
 
 ```bash
-scripts/run_job.sh qwen-webui .venv/bin/python scripts/webui.py --start-server   # 上限は MemoryHigh 44G・MemoryMax 48G
-sudo systemctl stop qwen-webui                                                    # UI と、UI が起動したサーバーを止める
+scripts/run_job.sh qwen-serve ./setup.sh --yes    # サーバー（上限は MemoryHigh 44G・MemoryMax 48G）。--background は付けない
+scripts/run_job.sh qwen-webui .venv/bin/python scripts/webui.py
+sudo systemctl stop qwen-serve qwen-webui        # 止める
 ```
 
 GPU やドライバが見つからない端末、収まる組み合わせが無い端末では、原因を表示して止まる。

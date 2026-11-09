@@ -1,8 +1,7 @@
 """Qwen-Image-2.1 の簡易 Web UI（Gradio）。
 
-UI は vLLM-Omni サーバーとは別のプロセスとして単独で起動し、サーバーの起動・停止も画面から行える
-（``--start-server`` を付けると、UI の起動と同時にサーバーも起動する）。
-端末で ``scripts/serve.sh`` を起動したサーバーにも、そのままつながる。
+UI は vLLM-Omni サーバーとは別のプロセスとして単独で起動し、動いているサーバーにつながる。サーバーの起動・停止は
+``./setup.sh`` か ``scripts/serve.sh`` で行い、UI からは行わない（画面上部にサーバーの状態と構成だけを出す）。
 生成は ``cli.py`` と同じ OpenAI 互換 API でサーバーへ送り、UI 側ではモデルを読み込まない。
 複数枚は ``n=1`` で 1 枚ずつ送り、できた順にギャラリーへ足す。
 参考画像（最大 4 枚）を入れると ``POST /v1/images/edits`` へ送り、参考画像とプロンプトから生成する。
@@ -33,7 +32,6 @@ from __future__ import annotations
 
 import argparse
 import json
-import os
 import re
 import signal
 import socket
@@ -72,25 +70,10 @@ from imagegen import (
 )
 import imageedit
 import outputs_browser as ob
-from server_manager import ServerManager
+import server_info
 
-QUANT_CHOICES = ["auto", *autoconfig.QUANT_NAMES]
-# モデルの選択肢（表示名, 値）
-MODEL_CHOICES = [(f"{m.label}（推奨 {m.steps} ステップ・CFG {m.cfg_scale}）", m.key) for m in autoconfig.MODELS.values()]
-OFFLOAD_CHOICES = ["auto", "none", "te-layer", "full-layer"]
-LOG_LINES = 14
 # LAN の URL に出さない仮想インターフェース（Docker・libvirt）
 VIRTUAL_IFACE_PREFIXES = ("docker", "br-", "veth", "virbr")
-STATE_ICONS = {
-    "ready": "🟢",
-    "loading": "🟡",
-    "busy": "🟡",
-    "external": "🔵",
-    "stopped": "⚪",
-    "exited": "🔴",
-    "unmanaged": "🔵",
-}
-
 SIZE_PRESETS = {
     "1024x1024（1:1）": (1024, 1024),
     "1152x896（4:3 横）": (1152, 896),
@@ -149,23 +132,6 @@ def parse_args() -> argparse.Namespace:
     p.add_argument("--url", default=DEFAULT_URL, help="画像生成サーバーの URL")
     p.add_argument("--timeout", type=int, default=1800, help="1 リクエストのタイムアウト秒数")
     p.add_argument("-o", "--output-dir", type=Path, default=None, help="保存先。既定は outputs/<日時>_webui/")
-    p.add_argument("--start-server", action="store_true", help="UI の起動と同時に vLLM サーバーも起動する")
-    p.add_argument(
-        "--model",
-        default=os.environ.get("QWEN_MODEL") or autoconfig.DEFAULT_MODEL,
-        choices=list(autoconfig.MODELS),
-        help="UI から起動するサーバーのモデルの初期値。ステップ数・CFG の初期値もこれに合わせる"
-        f"（既定は QWEN_MODEL、無ければ {autoconfig.DEFAULT_MODEL}）",
-    )
-    p.add_argument("--quant", default="auto", choices=QUANT_CHOICES, help="UI から起動するサーバーの量子化の初期値")
-    p.add_argument(
-        "--offload", default="auto", choices=OFFLOAD_CHOICES, help="UI から起動するサーバーのオフロード方式の初期値"
-    )
-    p.add_argument(
-        "--keep-server",
-        action="store_true",
-        help="UI を終了しても、UI から起動したサーバーを止めない（次に UI を起動したとき引き継ぐ）",
-    )
     p.add_argument(
         "--no-history",
         action="store_true",
@@ -185,9 +151,6 @@ def parse_args() -> argparse.Namespace:
             p.error(str(e))
     else:
         args.auth = None
-    problem = quant_problem(args.quant, args.model)
-    if problem:
-        p.error(problem.replace("`", ""))
     return args
 
 
@@ -202,26 +165,14 @@ class Session:
         url: str,
         timeout: int,
         out_dir: Path | None,
-        manager: ServerManager,
-        quant: str = "auto",
-        offload: str = "auto",
-        model: str = autoconfig.DEFAULT_MODEL,
     ) -> None:
         """
         Args:
             url: 画像生成サーバーの URL。
             timeout: 1 リクエストのタイムアウト秒数。
             out_dir: 保存先。None なら ``outputs/<日時>_webui/``。
-            manager: vLLM サーバーの起動管理。
-            quant: 画面の量子化の初期値。
-            offload: 画面のオフロード方式の初期値。
-            model: 画面のモデルの初期値。
         """
         self.url = url
-        self.manager = manager
-        self.quant = quant
-        self.offload = offload
-        self.model = model
         self.timeout = timeout
         self.out_dir = out_dir or new_output_dir("webui")
         self.index = history_count(self.out_dir)
@@ -323,59 +274,11 @@ def access_notes(host: str, port: int, auth: bool) -> list[str]:
         lines.append("ログインを求めます（--auth-file）")
     else:
         lines.append(
-            "警告: LAN に公開中で、認証はありません。同じネットワークの誰でも生成とサーバーの起動・停止、"
+            "警告: LAN に公開中で、認証はありません。同じネットワークの誰でも生成・編集と、"
             "「履歴」タブでの outputs/ の画像の閲覧ができます"
             "（--auth-file でログインを付けるか、--host 127.0.0.1 でこの端末だけにする）"
         )
     return lines
-
-
-def server_panel(manager: ServerManager) -> tuple[str, str, dict, dict]:
-    """「vLLM サーバー」欄の表示を作る。
-
-    Args:
-        manager: vLLM サーバーの起動管理。
-
-    Returns:
-        tuple: 状態の Markdown、ログの末尾、起動ボタン・停止ボタンの更新。
-    """
-    st = manager.status()
-    head = f"{STATE_ICONS.get(st.state, '')} **vLLM サーバー**: {st.message}　`{manager.url}`"
-    log = manager.log_tail(LOG_LINES)
-    if manager.log_path:
-        head += f"  \n<small>ログ: `{manager.log_path}`</small>"
-    can_start = st.state in ("stopped", "exited")
-    can_stop = st.managed and st.state != "busy"
-    return head, log, gr.update(interactive=can_start), gr.update(interactive=can_stop)
-
-
-def local_quant_choices(model: str | None = None) -> list[str]:
-    """量子化の選択肢（``auto`` と、そのモデルの取得済みの量子化）を返す。"""
-    return ["auto", *autoconfig.local_quants(model)]
-
-
-def quant_problem(quant: str, model: str | None = None) -> str | None:
-    """そのモデル・量子化でサーバーを起動できなければ理由を返す。
-
-    Args:
-        quant: 量子化（``auto`` で自動）。
-        model: ``autoconfig.MODELS`` の名前（None で既定）。
-
-    Returns:
-        str | None: 起動できるなら None。そうでなければ利用者向けの理由。
-    """
-    if quant in autoconfig.UNSUPPORTED:
-        return f"{quant} はこの環境では使えません: {autoconfig.UNSUPPORTED[quant]}"
-    m = autoconfig.get_model(model)
-    have = autoconfig.local_quants(m.key)
-    if not have:
-        return (
-            f"{m.label}の GGUF がキャッシュに 1 つもありません（`{autoconfig.gguf_snapshot(m.key)}`）。"
-            f"`QWEN_MODEL={m.key} scripts/download.sh` で取得してください"
-        )
-    if quant not in ("auto", *have):
-        return f"{m.label}の {quant} の GGUF は取得していません。`{autoconfig.download_hint(quant, m.key)}`"
-    return None
 
 
 def problem_md(problem: str) -> str:
@@ -560,15 +463,12 @@ def make_generate(session: Session):
         if cfg_scale > 1.0 and not negative:
             notes.append("ネガティブプロンプトが空なので CFG は無効です（効かせたいときは空白 1 文字を入れる）")
 
-        problem = server_problem(session.url)
-        if problem:
-            st = session.manager.status()
-            if st.state in ("loading", "busy"):
-                yield gallery, f"🟡 サーバーはまだ準備中です（{st.message}）。🟢 になってから押してください"
-            elif st.state in ("stopped", "exited"):
-                yield gallery, "🔴 サーバーが起動していません。「サーバー」タブから起動してください"
-            else:
-                yield gallery, problem_md(problem)
+        st = server_info.get_state(session.url)
+        if st.state == "loading":
+            yield gallery, "🟡 サーバーはまだ読み込み中です。🟢 になってから押してください"
+            return
+        if st.state == "stopped":
+            yield gallery, f"🔴 サーバーにつながりません。{server_info.START_HINT}"
             return
 
         lines: list[str] = []
@@ -946,9 +846,9 @@ def build_ui(session: Session, history_root: Path | None = None) -> gr.Blocks:
     Returns:
         gr.Blocks: 組み立てた画面。
     """
-    init = autoconfig.MODELS[session.model]
+    # ステップ数・CFG の初期値は、動いているサーバーのモデル（分からなければ QWEN_MODEL、無ければ既定）に合わせる
+    init = autoconfig.get_model(server_info.model_key(session.url))
     with gr.Blocks(title="Atelier-with-Qwen") as demo:
-        manager = session.manager
         # 生成の条件（サイズ・ステップ数など）はサイドバーにまとめる。どのタブからでも開ける
         with gr.Sidebar(label="生成のオプション", open=False, elem_id="options-sidebar"):
             gr.Markdown("### 生成のオプション")
@@ -1155,28 +1055,6 @@ def build_ui(session: Session, history_root: Path | None = None) -> gr.Blocks:
                                 "この条件を生成フォームに読み込む", interactive=False, elem_id="hist-load"
                             )
                             hist_to_edit = gr.Button("この画像を編集する", interactive=False, elem_id="hist-to-edit")
-            with gr.Tab("サーバー", id="server"):
-                with gr.Row():
-                    model = gr.Dropdown(
-                        MODEL_CHOICES,
-                        value=session.model,
-                        label="モデル",
-                        info="切り替えると、生成のステップ数・CFG もそのモデルの推奨値にする。起動中のサーバーには「再起動」で反映",
-                        elem_id="srv-model",
-                    )
-                    quant = gr.Dropdown(
-                        local_quant_choices(session.model),
-                        value=session.quant,
-                        label="量子化",
-                        info="取得済み（HF キャッシュにある）ものだけを表示。auto は Q5_K_M・full-layer（参考画像向けの既定）、収まらなければ端末の VRAM・RAM に合わせて選ぶ",
-                    )
-                    offload = gr.Dropdown(OFFLOAD_CHOICES, value=session.offload, label="オフロード方式")
-                with gr.Row():
-                    srv_start = gr.Button("起動", variant="primary")
-                    srv_stop = gr.Button("停止")
-                    srv_restart = gr.Button("再起動（設定を変えて起動し直す）")
-                srv_msg = gr.Markdown()
-                srv_log = gr.Textbox(label="サーバーのログ（末尾）", lines=LOG_LINES, max_lines=LOG_LINES, autoscroll=True)
 
         def preset_size(name: str, files: list[str] | None) -> tuple:
             if name == AUTO_PRESET:
@@ -1313,45 +1191,20 @@ def build_ui(session: Session, history_root: Path | None = None) -> gr.Blocks:
                 outputs=[box, prev, msg],
             )
 
-        panel = [server_md, srv_log, srv_start, srv_stop]
+        # サーバーの状態は数秒ごとに見直す。読み込み中から受付中に変わったら、ステップ数・CFG をそのモデルの推奨値にする
+        model_seen = gr.State(server_info.model_key(session.url))
 
-        def do_start(m: str, q: str, o: str) -> str:
-            problem = quant_problem(q, m)
-            return problem or manager.start(q, o, model=m)
+        def refresh(seen: str | None) -> tuple:
+            key = server_info.model_key(session.url)
+            if key and key != seen:
+                spec = autoconfig.MODELS[key]
+                return server_info.status_markdown(session.url), key, spec.steps, spec.cfg_scale
+            return server_info.status_markdown(session.url), seen, gr.skip(), gr.skip()
 
-        def do_stop() -> str:
-            return manager.stop()
-
-        def do_restart(m: str, q: str, o: str) -> str:
-            problem = quant_problem(q, m)
-            if problem:
-                return problem  # 起動できない設定なら、動いているサーバーは止めない
-            stopped = manager.stop()
-            return f"{stopped}。{manager.start(q, o, model=m)}"
-
-        def on_model(m: str, q: str) -> tuple[dict, int, float]:
-            # 量子化はそのモデルで取得済みのものに絞り、無い量子化を選んでいたら auto に戻す
-            choices = local_quant_choices(m)
-            spec = autoconfig.MODELS[m]
-            return gr.update(choices=choices, value=q if q in choices else "auto"), spec.steps, spec.cfg_scale
-
-        model.input(on_model, inputs=[model, quant], outputs=[quant, steps, cfg])
-
-        # 起動・停止は生成と別の枠で動かす（生成中でも止められるように）
-        srv_start.click(do_start, inputs=[model, quant, offload], outputs=srv_msg, concurrency_id="server").then(
-            lambda: server_panel(manager), outputs=panel
-        )
-        srv_stop.click(do_stop, outputs=srv_msg, concurrency_id="server").then(
-            lambda: server_panel(manager), outputs=panel
-        )
-        srv_restart.click(do_restart, inputs=[model, quant, offload], outputs=srv_msg, concurrency_id="server").then(
-            lambda: server_panel(manager), outputs=panel
-        )
-        timer = gr.Timer(2.0)
-        timer.tick(lambda: server_panel(manager), outputs=panel, show_progress="hidden", concurrency_limit=None)
-        demo.load(lambda: server_panel(manager), outputs=panel)
-        # 画面を開き直したときに、UI の起動後に取得した量子化も選べるようにする
-        demo.load(lambda m: gr.update(choices=local_quant_choices(m)), inputs=model, outputs=quant)
+        timer = gr.Timer(5.0)
+        timer.tick(refresh, inputs=model_seen, outputs=[server_md, model_seen, steps, cfg], show_progress="hidden",
+                   concurrency_limit=None)
+        demo.load(lambda: server_info.status_markdown(session.url), outputs=server_md)
 
         if history_root is not None:
             hist_paths = gr.State([])  # 今のページの画像のパス（ギャラリーの並び）
@@ -1455,17 +1308,10 @@ def _raise_interrupt(signum: int, frame: object) -> None:
 
 
 def main() -> None:
-    """引数を解釈して UI を起動する。終了時は、UI から起動したサーバーも止める（``--keep-server`` を除く）。"""
+    """引数を解釈して UI を起動する。サーバーの起動・停止はしない。"""
     args = parse_args()
-    manager = ServerManager(args.url)
-    session = Session(args.url, args.timeout, args.output_dir, manager, args.quant, args.offload, args.model)
-    st = manager.status()
-    print(f"vLLM サーバー: {st.message}", flush=True)
-    if args.start_server:
-        if st.state in ("stopped", "exited"):
-            print(manager.start(args.quant, args.offload, model=args.model), flush=True)
-        else:
-            print("--start-server: サーバーを起動できる状態ではないので、起動しませんでした", file=sys.stderr)
+    session = Session(args.url, args.timeout, args.output_dir)
+    print(server_info.status_markdown(args.url).replace("**", "").replace("`", ""), flush=True)
     print(f"保存先: {session.out_dir}", flush=True)
     for line in access_notes(args.host, args.port, args.auth is not None):
         print(line, file=sys.stderr if line.startswith("警告") else sys.stdout, flush=True)
@@ -1485,13 +1331,6 @@ def main() -> None:
         )
     except KeyboardInterrupt:
         pass
-    finally:
-        if args.keep_server:
-            if manager.status().managed:
-                print("vLLM サーバーは動かしたままにします（次に UI を起動すると引き継ぎます）", flush=True)
-        elif manager.status().managed:
-            print("vLLM サーバーを停止します…", flush=True)
-            print(manager.stop(), flush=True)
 
 
 if __name__ == "__main__":

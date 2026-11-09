@@ -19,6 +19,7 @@ import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "bench"))  # server_manager
 
 from imagegen import describe_error, load_ref_images, request_image, resolve_size  # noqa: E402
 from server_manager import ServerManager  # noqa: E402

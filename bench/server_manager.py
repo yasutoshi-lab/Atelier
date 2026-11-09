@@ -1,11 +1,13 @@
-"""Web UI から vLLM-Omni サーバー（``scripts/serve.sh``）を起動・停止する。
+"""ベンチマーク（``bench/``）から vLLM-Omni サーバー（``scripts/serve.sh``）を起動・停止する。
+
+以前は Web UI の「サーバー」タブが使っていたが、Web UI はサーバーを管理しなくなった（#32）ので、bench/ に移した。
 
 サーバーは独立したプロセスグループ（セッション）で起動し、ログを ``logs/serve-<日時>.log`` に書く。
-起動したプロセスの PID とポートを ``logs/serve-managed.json`` に残すので、Web UI を落として立ち上げ直しても、
-自分が起動したサーバーを引き継いで止められる。ほかの方法で起動したサーバー（端末で ``serve.sh`` を叩いたもの）は
+起動したプロセスの PID とポートを ``logs/serve-managed.json`` に残すので、
+呼び出し側を立ち上げ直しても、自分が起動したサーバーを引き継いで止められる。ほかの方法で起動したサーバー（端末で ``serve.sh`` を叩いたもの）は
 「外部」として扱い、止めない。
 
-Start/stop the vLLM-Omni server as a managed child process for the web UI.
+Start/stop the vLLM-Omni server as a managed child process for the benchmarks.
 """
 
 from __future__ import annotations
