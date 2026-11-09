@@ -9,6 +9,9 @@ UI は vLLM-Omni サーバーとは別のプロセスとして単独で起動し
 参考画像は 1 枚ずつ追加し、画面に並んだ順（1 枚目＝プロンプトで指す「the first image」）でサーバーへ渡す。
 「画像の説明」タブでは、画像（最大 4 枚）の説明文をサーバーの text encoder（Qwen3-VL）に作らせる（``POST /v1/images/describe``）。
 同じサーバーのまま、モデルを読み込み直さずに使える。できた説明文は生成のプロンプトに入れられる。
+「編集」タブでは、生成した画像（「生成」「履歴」タブから送るか、アップロード）を指示で編集する。編集する場所は、
+全体か、赤いブラシで囲んだ範囲で指定し、``POST /v1/images/edits`` へ送る（送る画像とプロンプトは ``imageedit.py`` で作る）。
+生成・説明・編集はどれも同じサーバーのまま使え、サーバーの再起動は要らない。
 「履歴」タブでは ``outputs/`` の下の過去の生成画像を一覧し、条件（``history.jsonl``）を見たり、生成フォームへ読み込んだりできる
 （読み取り専用。``--no-history`` で無効にできる）。
 画像は ``outputs/<日時>_webui/`` に ``<連番>_seed<シード>.png`` で保存し、条件を ``history.jsonl`` に追記する。
@@ -41,6 +44,7 @@ from collections.abc import Iterator
 from pathlib import Path
 
 import gradio as gr
+from PIL import Image
 
 import autoconfig
 
@@ -63,6 +67,7 @@ from imagegen import (
     save_ref_images,
     server_problem,
 )
+import imageedit
 import outputs_browser as ob
 from server_manager import ServerManager
 
@@ -626,6 +631,203 @@ def make_generate(session: Session):
     return generate
 
 
+EDIT_METHODS = [
+    ("全体を編集", "whole"),
+    ("赤い印で囲んだ場所だけ編集", "mark"),
+]
+# 「編集」タブの元画像と編集結果の高さ（2 つを同じ大きさで並べる）
+EDIT_AREA_HEIGHT = 640
+EDIT_NOTE = (
+    "<small>生成した画像を指示で編集する（サーバーの再起動は要らない）。元画像は「生成」「履歴」タブの「この画像を編集」で送るか、ここにアップロードする。"
+    "場所を指定するときは、画像の上に赤いブラシで編集したい場所を丸く囲み、「赤い印で囲んだ場所だけ編集」を選ぶ（印を描き込んだ画像を送る）。"
+    "指示は英語で書く。印のときは、編集する物を円で指して書く（例: Change the color of the circled mug to green.）。"
+    "「the mug」だけだと、ほかの目立つ物が変わることがある。送るときは指示の後ろに「円を消し、ほかは変えない」を足す。"
+    "ステップ数・CFG・シード・枚数は、左のサイドバー（生成のオプション）の値を使う。"
+    "シードによっては画像全体がざらついて失敗することがあるので、そのときはシードを変えるか、枚数を 2 枚以上にする</small>"
+)
+
+
+def editor_parts(value: dict | None) -> tuple:
+    """``gr.ImageEditor`` の値から、元画像・描いたレイヤー・合成結果を取り出す。
+
+    Args:
+        value: エディタの値（``background``・``layers``・``composite``）。
+
+    Returns:
+        tuple: (元画像, レイヤーの一覧, 合成結果)。元画像が無ければ (None, [], None)。
+    """
+    if not value or value.get("background") is None:
+        return None, [], None
+    return value["background"], list(value.get("layers") or []), value.get("composite")
+
+
+def make_edit(session: Session):
+    """``Session`` を閉じ込めた編集関数（Gradio の generator）を作る。
+
+    Args:
+        session: 保存先と連番。
+
+    Returns:
+        Callable: Gradio のイベントに渡す関数。
+    """
+
+    def edit(
+        editor: dict | None,
+        source_path: str | None,
+        method: str,
+        instruction: str,
+        steps: float | None,
+        cfg_scale: float | None,
+        seed: str | None,
+        count: float,
+    ) -> Iterator[Update]:
+        """1 枚ずつ編集し、できるたびにギャラリーと状態表示を更新する。
+
+        Args:
+            editor: エディタの値（元画像と描いた印）。
+            source_path: 元画像のパス（「生成」「履歴」タブから送ったとき。アップロードなら None）。
+            method: ``whole`` / ``mark``。
+            instruction: 編集の指示。
+            steps: ステップ数。
+            cfg_scale: true_cfg_scale。
+            seed: 最初のシード（文字列）。空ならランダム、指定時は 1 枚ごとに +1。
+            count: 枚数。
+
+        Yields:
+            Update: ギャラリーの項目と、状態表示の Markdown。
+        """
+        gallery: list[GalleryItem] = []
+        problems = []
+        source, layers, composite = editor_parts(editor)
+        # 「この画像を編集」で送った画像なら、元のファイルの画素を使う（エディタの画像はブラウザを経由して ±1 ほどずれる）。
+        # 送ったあとに別の画像をアップロードしていれば、送った画像は元画像ではないので記録しない
+        source_file = imageedit.resolve_source(source, source_path, session.out_dir) if source is not None else None
+        if source_file is not None:
+            with Image.open(source_file) as f:
+                source = f.convert("RGB")
+        source_path = str(source_file) if source_file else None
+        inputs = None
+        if source is None:
+            problems.append("元画像を入れてください（「生成」「履歴」タブの「この画像を編集」か、アップロード）")
+        else:
+            try:
+                inputs = imageedit.prepare_edit(source, layers, composite, method, instruction or "")
+            except ValueError as e:
+                problems.append(str(e))
+        if not steps or steps < 1:
+            problems.append("ステップ数は 1 以上にしてください")
+        if cfg_scale is None or cfg_scale < 1.0:
+            problems.append("CFG は 1.0 以上にしてください")
+        seed = (seed or "").strip()
+        base_seed = None
+        if seed:
+            try:
+                base_seed = int(seed)
+            except ValueError:
+                problems.append(f"シードは整数で指定してください（いま {seed!r}）")
+            else:
+                if not 0 <= base_seed <= SEED_MAX - (int(count) - 1):
+                    problems.append(f"シードは 0〜{SEED_MAX - (int(count) - 1)} にしてください（枚数ぶん +1 するため）")
+        if problems:
+            yield gallery, "⚠️ " + "  \n⚠️ ".join(problems)
+            return
+        problem = server_problem(session.url)
+        if problem:
+            yield gallery, problem_md(problem)
+            return
+
+        steps, count, cfg_scale = int(steps), int(count), float(cfg_scale)
+        refs = imageedit.to_refs(inputs)
+        label = dict((v, k) for k, v in EDIT_METHODS)[method]
+        lines: list[str] = []
+        total = 0.0
+        ref_records = None
+        notes = [f"{label}・出力 {inputs.size}・送るプロンプト: `{inputs.prompt}`"]
+        hint = imageedit.mark_hint(method, instruction or "")
+        if hint:
+            notes.append(hint)
+        if method == "whole" and imageedit.strokes_alpha(layers, source.size).getbbox() is not None:
+            notes.append("赤い印を描いていますが「全体を編集」なので印は使っていません（場所を指定するときは「赤い印で囲んだ場所だけ編集」を選ぶ）")
+
+        def status(head: str) -> str:
+            shown = lines[-STATUS_LINES:]
+            if len(lines) > len(shown):
+                shown = [f"…（前の {len(lines) - len(shown)} 枚の結果は省略）", *shown]
+            return "  \n".join([head, *shown, *(f"ℹ️ {n}" for n in notes)])
+
+        for i in range(count):
+            seed_i = pick_seed(base_seed, i)
+            yield gallery, status(f"⏳ {i + 1}/{count} 枚目を編集中（seed={seed_i}）… {CANCEL_NOTE}")
+            try:
+                png, sec = request_image(
+                    session.url,
+                    inputs.prompt,
+                    size=inputs.size,
+                    seed=seed_i,
+                    steps=steps,
+                    cfg_scale=cfg_scale,
+                    negative_prompt=None,
+                    timeout=session.timeout,
+                    images=refs,
+                )
+            except (urllib.error.URLError, OSError, ValueError, KeyError, IndexError) as e:
+                lines.append(f"❌ {i + 1}/{count} 枚目: {describe_error(e)}")
+                yield gallery, status(f"🔴 エラーで止めました（{len(gallery)} 枚保存）")
+                return
+            record = {
+                "prompt": inputs.prompt,
+                "seed": seed_i,
+                "size": inputs.size,
+                "steps": steps,
+                "cfg_scale": cfg_scale,
+                "cfg_range": None,
+                "negative_prompt": None,
+                "seconds": round(sec, 2),
+                "edit": {"method": method, "instruction": instruction.strip(), "source": source_path},
+            }
+            try:
+                if ref_records is None:
+                    ref_records = save_ref_images(session.out_dir, refs)
+                record["images"] = ref_records
+                path = save_image(session.out_dir, session.next_index(), png, record)
+            except OSError as e:
+                lines.append(f"❌ {i + 1}/{count} 枚目の保存に失敗: {e}")
+                yield gallery, status(f"🔴 エラーで止めました（{len(gallery)} 枚保存）")
+                return
+            total += sec
+            gallery.append((str(path), f"seed={seed_i}"))
+            lines.append(f"✅ {i + 1}/{count} 枚目 seed={seed_i} {sec:.1f}s → `{path.name}`")
+            yield gallery, status(f"⏳ {i + 1}/{count} 枚完了")
+
+        yield gallery, status(f"🟢 {count} 枚完了（計 {total:.1f}s）保存先: `{session.out_dir}`")
+
+    return edit
+
+
+def gallery_pick(items: list | None, index: int | None) -> str | None:
+    """ギャラリーの値と選んだ位置から、画像のパスを返す。
+
+    何も選んでいなければ、最後（いちばん新しい）の画像を返す。画像が 1 枚だけのとき、ギャラリーは最初から
+    拡大表示になり、クリックしないと選択のイベントが起きないため。
+
+    Args:
+        items: ギャラリーの値。
+        index: 選んだ位置。None なら最後の画像。
+
+    Returns:
+        str | None: 画像のパス。ギャラリーが空なら None。
+    """
+    if not items:
+        return None
+    if index is None or not 0 <= index < len(items):
+        index = len(items) - 1
+    item = items[index]
+    path = item[0] if isinstance(item, (list, tuple)) else item
+    if isinstance(path, dict):  # Gradio のバージョンによっては {"image": {"path": ...}} の形で来る
+        path = (path.get("image") or path).get("path")
+    return str(path) if path else None
+
+
 def make_describe(session: Session):
     """画像の説明文を作る関数（Gradio のイベント）を作る。
 
@@ -776,8 +978,57 @@ def build_ui(session: Session, history_root: Path | None = None) -> gr.Blocks:
                             stop = gr.Button("中止", variant="stop", elem_id="stop-btn")
                         gr.Markdown(f"<small>{CANCEL_NOTE}</small>")
                     with gr.Column(scale=3):
-                        gallery = gr.Gallery(label="生成画像", columns=2, height=640, object_fit="contain")
+                        gallery = gr.Gallery(label="生成画像", columns=2, height=640, object_fit="contain", elem_id="gen-gallery")
                         status = gr.Markdown(elem_id="status-md")
+                        gen_to_edit = gr.Button("選んだ画像を編集する（選ばなければ最新の 1 枚）", elem_id="gen-to-edit")
+            with gr.Tab("編集", id="edit"):
+                gr.Markdown(EDIT_NOTE)
+                edit_source = gr.State(None)  # 元画像のパス（送ってきたとき）
+                # 指示と設定を上に置き、その下に元画像と編集結果を同じ大きさで横に並べる
+                with gr.Row(equal_height=True):
+                    with gr.Column(scale=1, min_width=240):
+                        edit_method = gr.Radio(EDIT_METHODS, value="whole", label="編集する場所", elem_id="edit-method")
+                    with gr.Column(scale=3):
+                        edit_prompt = gr.Textbox(
+                            label="編集の指示（英語）",
+                            lines=3,
+                            placeholder="Change the color of the circled mug to green.",
+                            elem_id="edit-prompt",
+                        )
+                edit_preview = gr.Markdown(elem_id="edit-preview")
+                with gr.Row():
+                    edit_run = gr.Button("編集", variant="primary", elem_id="edit-run")
+                    edit_stop = gr.Button("中止", variant="stop", elem_id="edit-stop")
+                with gr.Row(equal_height=True):
+                    with gr.Column(scale=1, min_width=320):
+                        edit_canvas = gr.ImageEditor(
+                            label="元画像（赤いブラシで編集したい場所を描く）",
+                            type="pil",
+                            image_mode="RGBA",
+                            format="png",  # 既定の webp は非可逆で、編集に送る元画像が劣化する
+                            sources=["upload", "clipboard"],
+                            brush=gr.Brush(colors=[imageedit.MARK_COLOR], default_color=imageedit.MARK_COLOR, color_mode="fixed", default_size=12),
+                            eraser=gr.Eraser(default_size=24),
+                            transforms=(),
+                            layers=False,
+                            height=EDIT_AREA_HEIGHT,
+                            elem_id="edit-canvas",
+                        )
+                    with gr.Column(scale=1, min_width=320):
+                        edit_gallery = gr.Gallery(
+                            label="編集結果",
+                            columns=2,
+                            height=EDIT_AREA_HEIGHT,
+                            object_fit="contain",
+                            interactive=False,  # 結果の表示専用（アップロードの欄にしない）
+                            elem_id="edit-gallery",
+                        )
+                with gr.Row():
+                    with gr.Column(scale=1, min_width=320):
+                        pass
+                    with gr.Column(scale=1, min_width=320):
+                        edit_status = gr.Markdown(elem_id="edit-status")
+                        edit_again = gr.Button("選んだ結果（選ばなければ最新）を元画像にして続けて編集する", elem_id="edit-again")
             with gr.Tab("画像の説明", id="describe"):
                 gr.Markdown(DESCRIBE_NOTE)
                 with gr.Row():
@@ -850,6 +1101,7 @@ def build_ui(session: Session, history_root: Path | None = None) -> gr.Blocks:
                             hist_load = gr.Button(
                                 "この条件を生成フォームに読み込む", interactive=False, elem_id="hist-load"
                             )
+                            hist_to_edit = gr.Button("この画像を編集する", interactive=False, elem_id="hist-to-edit")
             with gr.Tab("サーバー", id="server"):
                 with gr.Row():
                     model = gr.Dropdown(
@@ -949,6 +1201,50 @@ def build_ui(session: Session, history_root: Path | None = None) -> gr.Blocks:
             outputs=[prompt, tabs],
         )
 
+        gen_pick = gr.State(None)  # 「生成」タブのギャラリーで選んだ位置
+        edit_pick = gr.State(None)  # 「編集」タブのギャラリーで選んだ位置
+        gallery.select(on_select, outputs=gen_pick)
+        edit_gallery.select(on_select, outputs=edit_pick)
+        # 生成し直したら選択を外す（前の回の位置のまま、別の画像を送らないように）
+        run.click(lambda: None, outputs=gen_pick)
+        edit_run.click(lambda: None, outputs=edit_pick)
+
+        def send_to_edit(path: str | None) -> tuple:
+            """画像を「編集」タブの元画像にし、タブを切り替える。"""
+            if not path:
+                return gr.skip(), gr.skip(), gr.skip(), "⚠️ 送る画像がありません（先に生成するか、画像を選んでください）"
+            return path, path, gr.Tabs(selected="edit"), ""
+
+        gen_to_edit.click(
+            lambda items, i: send_to_edit(gallery_pick(items, i)),
+            inputs=[gallery, gen_pick],
+            outputs=[edit_canvas, edit_source, tabs, status],
+        )
+        edit_again.click(
+            lambda items, i: send_to_edit(gallery_pick(items, i)),
+            inputs=[edit_gallery, edit_pick],
+            outputs=[edit_canvas, edit_source, tabs, edit_status],
+        )
+
+        def preview_prompt(method: str, instruction: str) -> str:
+            if not (instruction or "").strip():
+                return ""
+            text = f"<small>送るプロンプト: `{imageedit.build_prompt(method, instruction)}`</small>"
+            hint = imageedit.mark_hint(method, instruction)
+            return f"{text}  \n<small>⚠️ {hint}</small>" if hint else text
+
+        for comp in (edit_method, edit_prompt):
+            comp.change(preview_prompt, inputs=[edit_method, edit_prompt], outputs=edit_preview)
+
+        edit_event = edit_run.click(
+            make_edit(session),
+            inputs=[edit_canvas, edit_source, edit_method, edit_prompt, steps, cfg, seed, count],
+            outputs=[edit_gallery, edit_status],
+            concurrency_id="generate",
+            concurrency_limit=1,
+        )
+        edit_stop.click(lambda: STOPPED_MSG, outputs=edit_status, cancels=[edit_event])
+
         panel = [server_md, srv_log, srv_start, srv_stop]
 
         def do_start(m: str, q: str, o: str) -> str:
@@ -1045,7 +1341,8 @@ def build_ui(session: Session, history_root: Path | None = None) -> gr.Blocks:
 
             hist_gallery.select(
                 on_hist_select, inputs=[hist_dir, hist_paths], outputs=[hist_info, hist_refs, hist_load, hist_pick]
-            )
+            ).then(lambda p: gr.update(interactive=bool(p)), inputs=hist_pick, outputs=hist_to_edit)
+            hist_to_edit.click(send_to_edit, inputs=hist_pick, outputs=[edit_canvas, edit_source, tabs, hist_info])
 
             def load_to_form(rel: str | None, picked: str | None) -> tuple:
                 """選んだ画像の条件を生成フォームへ入れ、「生成」タブに切り替える（シードはそのまま入れる）。"""

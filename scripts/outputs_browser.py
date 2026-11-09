@@ -207,6 +207,15 @@ def describe(entry: ImageEntry) -> str:
         ("所要時間", f"{r['seconds']} 秒" if r.get("seconds") is not None else None),
         ("作成", r.get("created")),
     ]
+    edit = r.get("edit") if isinstance(r.get("edit"), dict) else None
+    if edit:
+        # 「編集」タブで作った画像。プロンプトは定型文を足したものなので、利用者の指示を別に出す
+        methods = {"whole": "全体", "mark": "赤い印"}
+        rows[1:1] = [
+            ("編集", methods.get(edit.get("method"), edit.get("method"))),
+            ("編集の指示", edit.get("instruction")),
+            ("元画像", Path(edit["source"]).name if edit.get("source") else None),
+        ]
     for k, v in rows:
         if v is not None:
             lines.append(f"{k}: {code(v)}")

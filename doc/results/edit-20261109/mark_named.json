@@ -1,0 +1,290 @@
+[
+ {
+  "scene": "white3",
+  "target": "mid",
+  "seed": 1,
+  "before": {
+   "left": 0.0,
+   "mid": 0.0,
+   "right": 0.0
+  },
+  "after": {
+   "left": 0.0,
+   "mid": 71.0,
+   "right": 0.0
+  },
+  "ring%": 0.0,
+  "ok": true,
+  "sec": 12.9
+ },
+ {
+  "scene": "white3",
+  "target": "mid",
+  "seed": 2,
+  "before": {
+   "left": 0.0,
+   "mid": 0.0,
+   "right": 0.0
+  },
+  "after": {
+   "left": 0.0,
+   "mid": 69.3,
+   "right": 0.0
+  },
+  "ring%": 0.0,
+  "ok": true,
+  "sec": 13.0
+ },
+ {
+  "scene": "white3",
+  "target": "mid",
+  "seed": 3,
+  "before": {
+   "left": 0.0,
+   "mid": 0.0,
+   "right": 0.0
+  },
+  "after": {
+   "left": 0.0,
+   "mid": 68.9,
+   "right": 0.0
+  },
+  "ring%": 0.0,
+  "ok": true,
+  "sec": 32.5
+ },
+ {
+  "scene": "white3",
+  "target": "mid",
+  "seed": 4,
+  "before": {
+   "left": 0.0,
+   "mid": 0.0,
+   "right": 0.0
+  },
+  "after": {
+   "left": 0.0,
+   "mid": 68.8,
+   "right": 0.0
+  },
+  "ring%": 0.0,
+  "ok": true,
+  "sec": 29.1
+ },
+ {
+  "scene": "white3",
+  "target": "left",
+  "seed": 1,
+  "before": {
+   "left": 0.0,
+   "mid": 0.0,
+   "right": 0.0
+  },
+  "after": {
+   "left": 71.1,
+   "mid": 0.0,
+   "right": 0.0
+  },
+  "ring%": 0.0,
+  "ok": true,
+  "sec": 27.0
+ },
+ {
+  "scene": "white3",
+  "target": "left",
+  "seed": 2,
+  "before": {
+   "left": 0.0,
+   "mid": 0.0,
+   "right": 0.0
+  },
+  "after": {
+   "left": 70.7,
+   "mid": 0.0,
+   "right": 0.0
+  },
+  "ring%": 0.0,
+  "ok": true,
+  "sec": 28.0
+ },
+ {
+  "scene": "white3",
+  "target": "left",
+  "seed": 3,
+  "before": {
+   "left": 0.0,
+   "mid": 0.0,
+   "right": 0.0
+  },
+  "after": {
+   "left": 71.2,
+   "mid": 0.0,
+   "right": 0.0
+  },
+  "ring%": 0.0,
+  "ok": true,
+  "sec": 27.3
+ },
+ {
+  "scene": "white3",
+  "target": "left",
+  "seed": 4,
+  "before": {
+   "left": 0.0,
+   "mid": 0.0,
+   "right": 0.0
+  },
+  "after": {
+   "left": 71.3,
+   "mid": 0.0,
+   "right": 0.0
+  },
+  "ring%": 0.0,
+  "ok": true,
+  "sec": 27.9
+ },
+ {
+  "scene": "distract",
+  "target": "left",
+  "seed": 1,
+  "before": {
+   "left": 0.0,
+   "mid": 0.0,
+   "right": 0.0
+  },
+  "after": {
+   "left": 39.1,
+   "mid": 0.0,
+   "right": 0.0
+  },
+  "ring%": 0.167,
+  "ok": true,
+  "sec": 28.3
+ },
+ {
+  "scene": "distract",
+  "target": "left",
+  "seed": 2,
+  "before": {
+   "left": 0.0,
+   "mid": 0.0,
+   "right": 0.0
+  },
+  "after": {
+   "left": 33.4,
+   "mid": 0.0,
+   "right": 0.0
+  },
+  "ring%": 0.343,
+  "ok": true,
+  "sec": 27.9
+ },
+ {
+  "scene": "distract",
+  "target": "left",
+  "seed": 3,
+  "before": {
+   "left": 0.0,
+   "mid": 0.0,
+   "right": 0.0
+  },
+  "after": {
+   "left": 29.2,
+   "mid": 0.0,
+   "right": 0.0
+  },
+  "ring%": 0.074,
+  "ok": true,
+  "sec": 28.5
+ },
+ {
+  "scene": "distract",
+  "target": "left",
+  "seed": 4,
+  "before": {
+   "left": 0.0,
+   "mid": 0.0,
+   "right": 0.0
+  },
+  "after": {
+   "left": 34.8,
+   "mid": 0.0,
+   "right": 0.0
+  },
+  "ring%": 0.128,
+  "ok": true,
+  "sec": 28.7
+ },
+ {
+  "scene": "distract",
+  "target": "right",
+  "seed": 1,
+  "before": {
+   "left": 0.0,
+   "mid": 0.0,
+   "right": 0.0
+  },
+  "after": {
+   "left": 0.0,
+   "mid": 0.0,
+   "right": 49.2
+  },
+  "ring%": 0.315,
+  "ok": true,
+  "sec": 28.3
+ },
+ {
+  "scene": "distract",
+  "target": "right",
+  "seed": 2,
+  "before": {
+   "left": 0.0,
+   "mid": 0.0,
+   "right": 0.0
+  },
+  "after": {
+   "left": 0.0,
+   "mid": 0.0,
+   "right": 33.0
+  },
+  "ring%": 0.075,
+  "ok": true,
+  "sec": 26.6
+ },
+ {
+  "scene": "distract",
+  "target": "right",
+  "seed": 3,
+  "before": {
+   "left": 0.0,
+   "mid": 0.0,
+   "right": 0.0
+  },
+  "after": {
+   "left": 0.0,
+   "mid": 0.0,
+   "right": 37.0
+  },
+  "ring%": 0.071,
+  "ok": true,
+  "sec": 30.3
+ },
+ {
+  "scene": "distract",
+  "target": "right",
+  "seed": 4,
+  "before": {
+   "left": 0.0,
+   "mid": 0.0,
+   "right": 0.0
+  },
+  "after": {
+   "left": 0.0,
+   "mid": 0.0,
+   "right": 39.0
+  },
+  "ring%": 0.071,
+  "ok": true,
+  "sec": 29.7
+ }
+]
