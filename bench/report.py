@@ -86,7 +86,7 @@ def render(items: list[tuple[Path, dict, dict]]) -> str:
         " — [仕組み](how-it-works.md#参考画像から生成する場合12) に考察",
         "- [UC 版と Turbo 版の比較（Q8_0・te-layer、RTX 4090 Laptop、2026-11-05）](../bench/archive/turbo-compare-20261105/)"
         " — [UC 版と Turbo 版の比較](turbo-compare.md) に考察",
-        "- [RTX 3060・Q8_0・full-layer の text-to-image（sub-pc、2026-11-09）](../bench/archive/bench-rtx3060-20261109/)"
+        "- [RTX 3060・Q8_0・full-layer の text-to-image（2026-11-09）](../bench/archive/bench-rtx3060-20261109/)"
         " — 1 枚 26.2 秒（8 枚）",
         "",
     ]

@@ -72,14 +72,20 @@ def meminfo() -> dict[str, int]:
 
 
 def cgroup_dir() -> Path | None:
-    """このプロセスが systemd のユニット（.service）の中にいれば、その cgroup のディレクトリを返す。"""
+    """計測用の systemd のユニットの中にいれば、その cgroup のディレクトリを返す。
+
+    ``scripts/run_job.sh`` のシステム側のユニット（.service）か、``bench/run.sh`` がユーザーの systemd で作る
+    スコープ（``qwen-bench-*.scope``）のとき。ログインセッションの cgroup はほかのプロセスも含むので使わない。
+    """
     try:
         line = Path("/proc/self/cgroup").read_text().strip().splitlines()[0]
     except OSError:
         return None
     path = line.split("::", 1)[-1]
     d = Path("/sys/fs/cgroup") / path.lstrip("/")
-    if path.endswith(".service") and "user@" not in path and (d / "memory.stat").exists():
+    name = path.rsplit("/", 1)[-1]
+    ours = name.startswith("qwen-bench") or (name.endswith(".service") and "user@" not in path)
+    if ours and (d / "memory.stat").exists():
         return d
     return None
 

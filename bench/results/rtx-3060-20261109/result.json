@@ -1,6 +1,6 @@
 {
  "schema": 1,
- "name": "sub-pc",
+ "name": "rtx-3060",
  "date": "20261109",
  "model": "turbo",
  "repo": "abenzerps/Qwen-Image-2.1-Turbo-Quantized",

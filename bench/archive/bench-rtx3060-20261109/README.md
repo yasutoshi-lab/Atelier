@@ -1,4 +1,4 @@
-# RTX 3060・Q8_0・full-layer（sub-pc、2026-11-09）
+# RTX 3060・Q8_0・full-layer（2026-11-09）
 
 `bench/` を作る前に、`bench/turbo_compare/gen.py` で測った記録。条件（Turbo 版・8 ステップ・CFG 1.0・1024×1024・8 枚）は
 `bench/run.sh` の text-to-image と同じだが、初回レイテンシや RAM の測り方は違う。

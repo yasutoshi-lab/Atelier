@@ -1,4 +1,4 @@
-# sub-pc（2026-11-09）の所見
+# rtx-3060（2026-11-09）の所見
 
 数値は [summary.md](summary.md)、生データは [result.json](result.json)。端末は RTX 3060 12 GB・Core i5-11400F・RAM 46.9 GiB。
 

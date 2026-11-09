@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 import sys
 from pathlib import Path
 
@@ -18,6 +19,14 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 import autoconfig  # noqa: E402
 
 GIB = 1024**3
+DROP = {"nvidia", "geforce", "gpu"}
+
+
+def hw_name() -> str:
+    """GPU の型番から端末の呼び名を作る（例: rtx-3060、rtx-a6000、rtx-4090-laptop）。ホスト名は使わない。"""
+    gpu = autoconfig.detect_or_exit().gpu_name
+    words = [w for w in re.split(r"[^0-9a-z]+", gpu.lower()) if w and w not in DROP]
+    return "-".join(words) or "gpu"
 
 
 def plan(model: str | None, quants: list[str] | None, offloads: list[str] | None) -> dict:
@@ -46,7 +55,11 @@ def main() -> None:
     p.add_argument("--quants", default=None, help="量子化を絞る（カンマ区切り）")
     p.add_argument("--offloads", default=None, help="オフロード方式を絞る（カンマ区切り）")
     p.add_argument("--json", action="store_true", help="JSON で出力する")
+    p.add_argument("--hw-name", action="store_true", help="GPU の型番から作った端末の呼び名だけを出す")
     a = p.parse_args()
+    if a.hw_name:
+        print(hw_name())
+        return
     split = lambda s: [x.strip() for x in s.split(",") if x.strip()] if s else None  # noqa: E731
     res = plan(a.model, split(a.quants), split(a.offloads))
     if a.json:
