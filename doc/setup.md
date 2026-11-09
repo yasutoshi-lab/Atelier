@@ -89,6 +89,7 @@ sudo systemctl stop qwen-serve                        # 止める
 │   ├── cli.py          # 対話 CLI・非対話の連続生成
 │   ├── describe.py     # 画像の説明文を作る CLI（/v1/images/describe）
 │   ├── webui.py        # Web UI（Gradio）。サーバーの起動・停止もできる
+│   ├── imageedit.py    # webui.py の「編集」タブ用。送る画像（印・マスク）とプロンプトを作る
 │   ├── server_manager.py # webui.py から serve.sh を起動・停止する処理
 │   ├── outputs_browser.py # webui.py の「履歴」タブ用。outputs/ の画像と history.jsonl を読む
 │   ├── imagegen.py     # cli.py と webui.py が共有する API 呼び出し・保存処理
