@@ -27,21 +27,24 @@ PSNR・SSIM は、端末ごとに最も精度の高い組み合わせ（「基�
 | i5-11400f_ddr4-3200-48GiB_rtx3060-12GiB_CU130 | Q4_K_M | full-layer | 26.18 秒 | 2.38 秒 | 2.29 | 109.1 秒 | 6,313 MiB | 31,166 MiB | 25.75 dB | 0.9146 | 0/8 |
 | i5-11400f_ddr4-3200-48GiB_rtx3060-12GiB_CU130 | Q4_0 | te-layer | 26.2 秒 | 2.39 秒 | 2.29 | 110.2 秒 | 10,091 MiB | 21,303 MiB | 22.92 dB | 0.8899 | 0/8 |
 | i5-11400f_ddr4-3200-48GiB_rtx3060-12GiB_CU130 | Q4_0 | full-layer | 26.19 秒 | 2.38 秒 | 2.29 | 110.2 秒 | 6,313 MiB | 25,356 MiB | 22.92 dB | 0.8899 | 0/8 |
-| ryzen-threadripper-pro-7975wx_ddr5-5200-512GiB_rtx-pro-6000-blackwell-max-q-96GiB_CU129 | Q8_0 | none | 2.88 秒 | 0.267 秒 | 20.83 | 30.4 秒 | 28,149 MiB | 2,176 MiB | 基準 | 基準 | 0/8 |
-| ryzen-threadripper-pro-7975wx_ddr5-5200-512GiB_rtx-pro-6000-blackwell-max-q-96GiB_CU129 | Q8_0 | te-layer | 3.12 秒 | 0.267 秒 | 19.23 | 33.2 秒 | 14,845 MiB | 21,932 MiB | 同一 | 1.0 | 0/8 |
-| ryzen-threadripper-pro-7975wx_ddr5-5200-512GiB_rtx-pro-6000-blackwell-max-q-96GiB_CU129 | Q8_0 | full-layer | 3.16 秒 | 0.256 秒 | 18.98 | 39.2 秒 | 7,851 MiB | 29,747 MiB | 同一 | 1.0 | 0/8 |
-| ryzen-threadripper-pro-7975wx_ddr5-5200-512GiB_rtx-pro-6000-blackwell-max-q-96GiB_CU129 | Q6_K | none | 3.02 秒 | 0.281 秒 | 19.89 | 26.1 秒 | 26,731 MiB | 2,150 MiB | 32.53 dB | 0.967 | 0/8 |
-| ryzen-threadripper-pro-7975wx_ddr5-5200-512GiB_rtx-pro-6000-blackwell-max-q-96GiB_CU129 | Q6_K | te-layer | 3.24 秒 | 0.281 秒 | 18.5 | 32.3 秒 | 13,181 MiB | 23,300 MiB | 32.53 dB | 0.967 | 0/8 |
-| ryzen-threadripper-pro-7975wx_ddr5-5200-512GiB_rtx-pro-6000-blackwell-max-q-96GiB_CU129 | Q6_K | full-layer | 3.26 秒 | 0.265 秒 | 18.43 | 39.3 秒 | 7,801 MiB | 29,762 MiB | 32.53 dB | 0.967 | 0/8 |
-| ryzen-threadripper-pro-7975wx_ddr5-5200-512GiB_rtx-pro-6000-blackwell-max-q-96GiB_CU129 | Q5_K_M | none | 3.02 秒 | 0.282 秒 | 19.85 | 26.1 秒 | 25,805 MiB | 2,157 MiB | 27.53 dB | 0.9353 | 0/8 |
-| ryzen-threadripper-pro-7975wx_ddr5-5200-512GiB_rtx-pro-6000-blackwell-max-q-96GiB_CU129 | Q5_K_M | te-layer | 3.25 秒 | 0.281 秒 | 18.48 | 32.3 秒 | 12,349 MiB | 21,962 MiB | 27.53 dB | 0.9353 | 0/8 |
-| ryzen-threadripper-pro-7975wx_ddr5-5200-512GiB_rtx-pro-6000-blackwell-max-q-96GiB_CU129 | Q5_K_M | full-layer | 3.26 秒 | 0.266 秒 | 18.41 | 38.3 秒 | 7,773 MiB | 30,614 MiB | 27.53 dB | 0.9353 | 0/8 |
-| ryzen-threadripper-pro-7975wx_ddr5-5200-512GiB_rtx-pro-6000-blackwell-max-q-96GiB_CU129 | Q4_K_M | none | 3.01 秒 | 0.28 秒 | 19.95 | 25.1 秒 | 24,873 MiB | 2,165 MiB | 24.64 dB | 0.9035 | 0/8 |
-| ryzen-threadripper-pro-7975wx_ddr5-5200-512GiB_rtx-pro-6000-blackwell-max-q-96GiB_CU129 | Q4_K_M | te-layer | 3.23 秒 | 0.279 秒 | 18.56 | 31.3 秒 | 11,387 MiB | 21,538 MiB | 24.64 dB | 0.9035 | 0/8 |
-| ryzen-threadripper-pro-7975wx_ddr5-5200-512GiB_rtx-pro-6000-blackwell-max-q-96GiB_CU129 | Q4_K_M | full-layer | 3.23 秒 | 0.263 秒 | 18.56 | 35.3 秒 | 7,739 MiB | 31,170 MiB | 24.64 dB | 0.9035 | 0/8 |
-| ryzen-threadripper-pro-7975wx_ddr5-5200-512GiB_rtx-pro-6000-blackwell-max-q-96GiB_CU129 | Q4_0 | none | 2.94 秒 | 0.272 秒 | 20.43 | 25.0 秒 | 24,873 MiB | 2,157 MiB | 23.08 dB | 0.8811 | 0/8 |
-| ryzen-threadripper-pro-7975wx_ddr5-5200-512GiB_rtx-pro-6000-blackwell-max-q-96GiB_CU129 | Q4_0 | te-layer | 3.17 秒 | 0.272 秒 | 18.96 | 31.3 秒 | 11,387 MiB | 21,525 MiB | 23.08 dB | 0.8811 | 0/8 |
-| ryzen-threadripper-pro-7975wx_ddr5-5200-512GiB_rtx-pro-6000-blackwell-max-q-96GiB_CU129 | Q4_0 | full-layer | 3.17 秒 | 0.256 秒 | 18.94 | 35.3 秒 | 7,739 MiB | 25,671 MiB | 23.08 dB | 0.8811 | 0/8 |
+| ryzen-threadripper-pro-7975wx_ddr5-5200-512GiB_rtx-pro-6000-blackwell-max-q-96GiB_CU129 | BF16（公式） | none | 2.7 秒 | 0.247 秒 | 22.25 | 23.8 秒 | 33,995 MiB | 2,173 MiB | 基準 | 基準 | 0/8 |
+| ryzen-threadripper-pro-7975wx_ddr5-5200-512GiB_rtx-pro-6000-blackwell-max-q-96GiB_CU129 | BF16（公式） | te-layer | 2.97 秒 | 0.25 秒 | 20.2 | 32.1 秒 | 20,815 MiB | 21,541 MiB | 同一 | 1.0 | 0/8 |
+| ryzen-threadripper-pro-7975wx_ddr5-5200-512GiB_rtx-pro-6000-blackwell-max-q-96GiB_CU129 | BF16（公式） | full-layer | 3.03 秒 | 0.227 秒 | 19.8 | 41.1 秒 | 8,371 MiB | 37,947 MiB | 同一 | 1.0 | 0/8 |
+| ryzen-threadripper-pro-7975wx_ddr5-5200-512GiB_rtx-pro-6000-blackwell-max-q-96GiB_CU129 | Q8_0 | none | 2.88 秒 | 0.267 秒 | 20.83 | 30.4 秒 | 28,149 MiB | 2,176 MiB | 35.36 dB | 0.9761 | 0/8 |
+| ryzen-threadripper-pro-7975wx_ddr5-5200-512GiB_rtx-pro-6000-blackwell-max-q-96GiB_CU129 | Q8_0 | te-layer | 3.12 秒 | 0.267 秒 | 19.23 | 33.2 秒 | 14,845 MiB | 21,932 MiB | 35.36 dB | 0.9761 | 0/8 |
+| ryzen-threadripper-pro-7975wx_ddr5-5200-512GiB_rtx-pro-6000-blackwell-max-q-96GiB_CU129 | Q8_0 | full-layer | 3.16 秒 | 0.256 秒 | 18.98 | 39.2 秒 | 7,851 MiB | 29,747 MiB | 35.36 dB | 0.9761 | 0/8 |
+| ryzen-threadripper-pro-7975wx_ddr5-5200-512GiB_rtx-pro-6000-blackwell-max-q-96GiB_CU129 | Q6_K | none | 3.02 秒 | 0.281 秒 | 19.89 | 26.1 秒 | 26,731 MiB | 2,150 MiB | 32.73 dB | 0.9674 | 0/8 |
+| ryzen-threadripper-pro-7975wx_ddr5-5200-512GiB_rtx-pro-6000-blackwell-max-q-96GiB_CU129 | Q6_K | te-layer | 3.24 秒 | 0.281 秒 | 18.5 | 32.3 秒 | 13,181 MiB | 23,300 MiB | 32.73 dB | 0.9674 | 0/8 |
+| ryzen-threadripper-pro-7975wx_ddr5-5200-512GiB_rtx-pro-6000-blackwell-max-q-96GiB_CU129 | Q6_K | full-layer | 3.26 秒 | 0.265 秒 | 18.43 | 39.3 秒 | 7,801 MiB | 29,762 MiB | 32.73 dB | 0.9674 | 0/8 |
+| ryzen-threadripper-pro-7975wx_ddr5-5200-512GiB_rtx-pro-6000-blackwell-max-q-96GiB_CU129 | Q5_K_M | none | 3.02 秒 | 0.282 秒 | 19.85 | 26.1 秒 | 25,805 MiB | 2,157 MiB | 27.93 dB | 0.9354 | 0/8 |
+| ryzen-threadripper-pro-7975wx_ddr5-5200-512GiB_rtx-pro-6000-blackwell-max-q-96GiB_CU129 | Q5_K_M | te-layer | 3.25 秒 | 0.281 秒 | 18.48 | 32.3 秒 | 12,349 MiB | 21,962 MiB | 27.93 dB | 0.9354 | 0/8 |
+| ryzen-threadripper-pro-7975wx_ddr5-5200-512GiB_rtx-pro-6000-blackwell-max-q-96GiB_CU129 | Q5_K_M | full-layer | 3.26 秒 | 0.266 秒 | 18.41 | 38.3 秒 | 7,773 MiB | 30,614 MiB | 27.93 dB | 0.9354 | 0/8 |
+| ryzen-threadripper-pro-7975wx_ddr5-5200-512GiB_rtx-pro-6000-blackwell-max-q-96GiB_CU129 | Q4_K_M | none | 3.01 秒 | 0.28 秒 | 19.95 | 25.1 秒 | 24,873 MiB | 2,165 MiB | 24.71 dB | 0.9068 | 0/8 |
+| ryzen-threadripper-pro-7975wx_ddr5-5200-512GiB_rtx-pro-6000-blackwell-max-q-96GiB_CU129 | Q4_K_M | te-layer | 3.23 秒 | 0.279 秒 | 18.56 | 31.3 秒 | 11,387 MiB | 21,538 MiB | 24.71 dB | 0.9068 | 0/8 |
+| ryzen-threadripper-pro-7975wx_ddr5-5200-512GiB_rtx-pro-6000-blackwell-max-q-96GiB_CU129 | Q4_K_M | full-layer | 3.23 秒 | 0.263 秒 | 18.56 | 35.3 秒 | 7,739 MiB | 31,170 MiB | 24.71 dB | 0.9068 | 0/8 |
+| ryzen-threadripper-pro-7975wx_ddr5-5200-512GiB_rtx-pro-6000-blackwell-max-q-96GiB_CU129 | Q4_0 | none | 2.94 秒 | 0.272 秒 | 20.43 | 25.0 秒 | 24,873 MiB | 2,157 MiB | 23.13 dB | 0.8801 | 0/8 |
+| ryzen-threadripper-pro-7975wx_ddr5-5200-512GiB_rtx-pro-6000-blackwell-max-q-96GiB_CU129 | Q4_0 | te-layer | 3.17 秒 | 0.272 秒 | 18.96 | 31.3 秒 | 11,387 MiB | 21,525 MiB | 23.13 dB | 0.8801 | 0/8 |
+| ryzen-threadripper-pro-7975wx_ddr5-5200-512GiB_rtx-pro-6000-blackwell-max-q-96GiB_CU129 | Q4_0 | full-layer | 3.17 秒 | 0.256 秒 | 18.94 | 35.3 秒 | 7,739 MiB | 25,671 MiB | 23.13 dB | 0.8801 | 0/8 |
 
 ## 参考画像 1 枚（8 ステップ・CFG 1）
 
@@ -57,21 +60,24 @@ PSNR・SSIM は、端末ごとに最も精度の高い組み合わせ（「基�
 | i5-11400f_ddr4-3200-48GiB_rtx3060-12GiB_CU130 | Q4_K_M | full-layer | 32.59 秒 | 3.03 秒 | 1.84 | — | 8,165 MiB | 31,345 MiB | 33.61 dB | 0.9887 | 0/4 |
 | i5-11400f_ddr4-3200-48GiB_rtx3060-12GiB_CU130 | Q4_0 | te-layer | 32.61 秒 | 3.04 秒 | 1.84 | — | 11,877 MiB | 21,565 MiB | 30.26 dB | 0.9816 | 0/4 |
 | i5-11400f_ddr4-3200-48GiB_rtx3060-12GiB_CU130 | Q4_0 | full-layer | 32.62 秒 | 3.03 秒 | 1.84 | — | 8,165 MiB | 25,635 MiB | 30.26 dB | 0.9816 | 0/4 |
-| ryzen-threadripper-pro-7975wx_ddr5-5200-512GiB_rtx-pro-6000-blackwell-max-q-96GiB_CU129 | Q8_0 | none | 3.72 秒 | 0.341 秒 | 16.12 | — | 30,735 MiB | 2,510 MiB | 基準 | 基準 | 0/4 |
-| ryzen-threadripper-pro-7975wx_ddr5-5200-512GiB_rtx-pro-6000-blackwell-max-q-96GiB_CU129 | Q8_0 | te-layer | 3.92 秒 | 0.345 秒 | 15.3 | — | 17,475 MiB | 22,172 MiB | 51.49 dB | 0.9982 | 0/4 |
-| ryzen-threadripper-pro-7975wx_ddr5-5200-512GiB_rtx-pro-6000-blackwell-max-q-96GiB_CU129 | Q8_0 | full-layer | 3.96 秒 | 0.332 秒 | 15.14 | — | 10,483 MiB | 30,084 MiB | 51.49 dB | 0.9982 | 0/4 |
-| ryzen-threadripper-pro-7975wx_ddr5-5200-512GiB_rtx-pro-6000-blackwell-max-q-96GiB_CU129 | Q6_K | none | 3.91 秒 | 0.36 秒 | 15.36 | — | 28,669 MiB | 2,455 MiB | 44.93 dB | 0.9945 | 0/4 |
-| ryzen-threadripper-pro-7975wx_ddr5-5200-512GiB_rtx-pro-6000-blackwell-max-q-96GiB_CU129 | Q6_K | te-layer | 4.05 秒 | 0.359 秒 | 14.8 | — | 15,811 MiB | 23,539 MiB | 45.65 dB | 0.995 | 0/4 |
-| ryzen-threadripper-pro-7975wx_ddr5-5200-512GiB_rtx-pro-6000-blackwell-max-q-96GiB_CU129 | Q6_K | full-layer | 4.07 秒 | 0.342 秒 | 14.75 | — | 10,433 MiB | 30,100 MiB | 45.65 dB | 0.995 | 0/4 |
-| ryzen-threadripper-pro-7975wx_ddr5-5200-512GiB_rtx-pro-6000-blackwell-max-q-96GiB_CU129 | Q5_K_M | none | 3.91 秒 | 0.36 秒 | 15.35 | — | 27,873 MiB | 2,453 MiB | 41.98 dB | 0.993 | 0/4 |
-| ryzen-threadripper-pro-7975wx_ddr5-5200-512GiB_rtx-pro-6000-blackwell-max-q-96GiB_CU129 | Q5_K_M | te-layer | 4.05 秒 | 0.359 秒 | 14.82 | — | 14,979 MiB | 22,203 MiB | 41.65 dB | 0.9929 | 0/4 |
-| ryzen-threadripper-pro-7975wx_ddr5-5200-512GiB_rtx-pro-6000-blackwell-max-q-96GiB_CU129 | Q5_K_M | full-layer | 4.06 秒 | 0.342 秒 | 14.76 | — | 10,405 MiB | 30,862 MiB | 41.65 dB | 0.9929 | 0/4 |
-| ryzen-threadripper-pro-7975wx_ddr5-5200-512GiB_rtx-pro-6000-blackwell-max-q-96GiB_CU129 | Q4_K_M | none | 3.89 秒 | 0.358 秒 | 15.42 | — | 26,941 MiB | 2,519 MiB | 36.98 dB | 0.9617 | 0/4 |
-| ryzen-threadripper-pro-7975wx_ddr5-5200-512GiB_rtx-pro-6000-blackwell-max-q-96GiB_CU129 | Q4_K_M | te-layer | 4.04 秒 | 0.358 秒 | 14.83 | — | 13,951 MiB | 21,869 MiB | 37.03 dB | 0.9613 | 0/4 |
-| ryzen-threadripper-pro-7975wx_ddr5-5200-512GiB_rtx-pro-6000-blackwell-max-q-96GiB_CU129 | Q4_K_M | full-layer | 4.04 秒 | 0.34 秒 | 14.84 | — | 10,371 MiB | 31,439 MiB | 37.03 dB | 0.9613 | 0/4 |
-| ryzen-threadripper-pro-7975wx_ddr5-5200-512GiB_rtx-pro-6000-blackwell-max-q-96GiB_CU129 | Q4_0 | none | 3.83 秒 | 0.35 秒 | 15.69 | — | 26,941 MiB | 2,481 MiB | 37.01 dB | 0.9849 | 0/4 |
-| ryzen-threadripper-pro-7975wx_ddr5-5200-512GiB_rtx-pro-6000-blackwell-max-q-96GiB_CU129 | Q4_0 | te-layer | 3.97 秒 | 0.349 秒 | 15.12 | — | 13,951 MiB | 21,886 MiB | 36.55 dB | 0.9844 | 0/4 |
-| ryzen-threadripper-pro-7975wx_ddr5-5200-512GiB_rtx-pro-6000-blackwell-max-q-96GiB_CU129 | Q4_0 | full-layer | 3.98 秒 | 0.333 秒 | 15.08 | — | 10,371 MiB | 26,017 MiB | 36.55 dB | 0.9844 | 0/4 |
+| ryzen-threadripper-pro-7975wx_ddr5-5200-512GiB_rtx-pro-6000-blackwell-max-q-96GiB_CU129 | BF16（公式） | none | 3.56 秒 | 0.323 秒 | 16.87 | — | 35,737 MiB | 2,492 MiB | 基準 | 基準 | 0/4 |
+| ryzen-threadripper-pro-7975wx_ddr5-5200-512GiB_rtx-pro-6000-blackwell-max-q-96GiB_CU129 | BF16（公式） | te-layer | 3.77 秒 | 0.328 秒 | 15.93 | — | 22,927 MiB | 21,841 MiB | 53.08 dB | 0.9983 | 0/4 |
+| ryzen-threadripper-pro-7975wx_ddr5-5200-512GiB_rtx-pro-6000-blackwell-max-q-96GiB_CU129 | BF16（公式） | full-layer | 3.83 秒 | 0.3 秒 | 15.68 | — | 10,113 MiB | 38,239 MiB | 53.08 dB | 0.9983 | 0/4 |
+| ryzen-threadripper-pro-7975wx_ddr5-5200-512GiB_rtx-pro-6000-blackwell-max-q-96GiB_CU129 | Q8_0 | none | 3.72 秒 | 0.341 秒 | 16.12 | — | 30,735 MiB | 2,510 MiB | 50.16 dB | 0.9971 | 0/4 |
+| ryzen-threadripper-pro-7975wx_ddr5-5200-512GiB_rtx-pro-6000-blackwell-max-q-96GiB_CU129 | Q8_0 | te-layer | 3.92 秒 | 0.345 秒 | 15.3 | — | 17,475 MiB | 22,172 MiB | 48.66 dB | 0.9967 | 0/4 |
+| ryzen-threadripper-pro-7975wx_ddr5-5200-512GiB_rtx-pro-6000-blackwell-max-q-96GiB_CU129 | Q8_0 | full-layer | 3.96 秒 | 0.332 秒 | 15.14 | — | 10,483 MiB | 30,084 MiB | 48.66 dB | 0.9967 | 0/4 |
+| ryzen-threadripper-pro-7975wx_ddr5-5200-512GiB_rtx-pro-6000-blackwell-max-q-96GiB_CU129 | Q6_K | none | 3.91 秒 | 0.36 秒 | 15.36 | — | 28,669 MiB | 2,455 MiB | 45.5 dB | 0.9946 | 0/4 |
+| ryzen-threadripper-pro-7975wx_ddr5-5200-512GiB_rtx-pro-6000-blackwell-max-q-96GiB_CU129 | Q6_K | te-layer | 4.05 秒 | 0.359 秒 | 14.8 | — | 15,811 MiB | 23,539 MiB | 45.96 dB | 0.995 | 0/4 |
+| ryzen-threadripper-pro-7975wx_ddr5-5200-512GiB_rtx-pro-6000-blackwell-max-q-96GiB_CU129 | Q6_K | full-layer | 4.07 秒 | 0.342 秒 | 14.75 | — | 10,433 MiB | 30,100 MiB | 45.96 dB | 0.995 | 0/4 |
+| ryzen-threadripper-pro-7975wx_ddr5-5200-512GiB_rtx-pro-6000-blackwell-max-q-96GiB_CU129 | Q5_K_M | none | 3.91 秒 | 0.36 秒 | 15.35 | — | 27,873 MiB | 2,453 MiB | 42.53 dB | 0.9933 | 0/4 |
+| ryzen-threadripper-pro-7975wx_ddr5-5200-512GiB_rtx-pro-6000-blackwell-max-q-96GiB_CU129 | Q5_K_M | te-layer | 4.05 秒 | 0.359 秒 | 14.82 | — | 14,979 MiB | 22,203 MiB | 42.05 dB | 0.9932 | 0/4 |
+| ryzen-threadripper-pro-7975wx_ddr5-5200-512GiB_rtx-pro-6000-blackwell-max-q-96GiB_CU129 | Q5_K_M | full-layer | 4.06 秒 | 0.342 秒 | 14.76 | — | 10,405 MiB | 30,862 MiB | 42.05 dB | 0.9932 | 0/4 |
+| ryzen-threadripper-pro-7975wx_ddr5-5200-512GiB_rtx-pro-6000-blackwell-max-q-96GiB_CU129 | Q4_K_M | none | 3.89 秒 | 0.358 秒 | 15.42 | — | 26,941 MiB | 2,519 MiB | 37.1 dB | 0.9613 | 0/4 |
+| ryzen-threadripper-pro-7975wx_ddr5-5200-512GiB_rtx-pro-6000-blackwell-max-q-96GiB_CU129 | Q4_K_M | te-layer | 4.04 秒 | 0.358 秒 | 14.83 | — | 13,951 MiB | 21,869 MiB | 37.14 dB | 0.9609 | 0/4 |
+| ryzen-threadripper-pro-7975wx_ddr5-5200-512GiB_rtx-pro-6000-blackwell-max-q-96GiB_CU129 | Q4_K_M | full-layer | 4.04 秒 | 0.34 秒 | 14.84 | — | 10,371 MiB | 31,439 MiB | 37.14 dB | 0.9609 | 0/4 |
+| ryzen-threadripper-pro-7975wx_ddr5-5200-512GiB_rtx-pro-6000-blackwell-max-q-96GiB_CU129 | Q4_0 | none | 3.83 秒 | 0.35 秒 | 15.69 | — | 26,941 MiB | 2,481 MiB | 36.93 dB | 0.9847 | 0/4 |
+| ryzen-threadripper-pro-7975wx_ddr5-5200-512GiB_rtx-pro-6000-blackwell-max-q-96GiB_CU129 | Q4_0 | te-layer | 3.97 秒 | 0.349 秒 | 15.12 | — | 13,951 MiB | 21,886 MiB | 36.48 dB | 0.9843 | 0/4 |
+| ryzen-threadripper-pro-7975wx_ddr5-5200-512GiB_rtx-pro-6000-blackwell-max-q-96GiB_CU129 | Q4_0 | full-layer | 3.98 秒 | 0.333 秒 | 15.08 | — | 10,371 MiB | 26,017 MiB | 36.48 dB | 0.9843 | 0/4 |
 
 ## 過去の記録
 

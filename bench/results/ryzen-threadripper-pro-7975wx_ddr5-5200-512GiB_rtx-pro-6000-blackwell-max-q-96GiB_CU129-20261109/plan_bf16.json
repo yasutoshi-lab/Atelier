@@ -1,0 +1,33 @@
+{
+ "model": "turbo",
+ "repo": "Qwen/Qwen-Image-2.1-Turbo",
+ "revision": "fc13ba1986fcb905854dc8de2f52eee395f49b5b",
+ "runs": [
+  {
+   "quant": "BF16",
+   "offload": "none",
+   "source": "official",
+   "est_vram_gib": 34.1,
+   "est_ram_gib": 10.5,
+   "downloaded": true
+  },
+  {
+   "quant": "BF16",
+   "offload": "te-layer",
+   "source": "official",
+   "est_vram_gib": 20.4,
+   "est_ram_gib": 24.2,
+   "downloaded": true
+  },
+  {
+   "quant": "BF16",
+   "offload": "full-layer",
+   "source": "official",
+   "est_vram_gib": 8.2,
+   "est_ram_gib": 40.3,
+   "downloaded": true
+  }
+ ],
+ "skipped": [],
+ "blocked": null
+}
