@@ -76,7 +76,7 @@ def cgroup_dir() -> Path | None:
     """計測用の systemd のユニットの中にいれば、その cgroup のディレクトリを返す。
 
     ``scripts/run_job.sh`` のシステム側のユニット（.service）か、``bench/run.sh`` がユーザーの systemd で作る
-    スコープ（``qwen-bench-*.scope``）のとき。ログインセッションの cgroup はほかのプロセスも含むので使わない。
+    一時的なサービス（``qwen-bench-*.service``）のとき。ログインセッションの cgroup はほかのプロセスも含むので使わない。
     """
     try:
         line = Path("/proc/self/cgroup").read_text().strip().splitlines()[0]

@@ -26,7 +26,7 @@ bench/run.sh                     # 端末の呼び名はハードウェアから
 1. **環境の収集**（`collect_env.sh` → `env.json`）
 2. **組み合わせの決定**（`plan.py` → `plan.json`）。`scripts/autoconfig.py` の見積もりで、VRAM と RAM に収まる量子化×オフロード方式をすべて選ぶ
 3. **GGUF の取得**。足りない量子化を `scripts/download.sh` で取得し、SHA256 を照合する（`--no-download` で飛ばす）。途中で止まったら 5 回までやり直し、2 回目からは xet を使わず HTTP で取る
-4. **計測**（`measure.py`）。メモリ上限を付けて動かし、終わるまで待つ。sudo が使えれば `scripts/run_job.sh` でシステム側のユニット `qwen-bench-<端末名>` として、使えなければユーザーの systemd のスコープ `qwen-bench-<端末名>.scope` として動かす（`--job` で選べる。`--no-job` はこのシェルで直接、上限なし）
+4. **計測**（`measure.py`）。メモリ上限を付けて動かし、終わるまで待つ。sudo が使えれば `scripts/run_job.sh` でシステム側のユニット `qwen-bench-<端末名>` として、使えなければユーザーの systemd の一時的なサービス `qwen-bench-<端末名>.service` として動かす（`--job` で選べる。`--no-job` はこのシェルで直接、上限なし）
 5. **集計**（`score.py` → `result.json`・`summary.md`・`sheet_<条件>.jpg`）
 6. **一覧の更新**（`report.py` → `doc/benchmarks.md`）
 
@@ -39,7 +39,7 @@ bench/run.sh                     # 端末の呼び名はハードウェアから
 ```bash
 bench/run.sh --quants Q8_0 --offloads full-layer --conditions t2i               # 1 組・1 条件だけ測る
 bench/run.sh --date 20261109                                                      # 中断した計測を続ける
-sudo systemctl stop qwen-bench-<端末名>                                           # 計測を止める（--job user なら systemctl --user stop qwen-bench-<端末名>.scope）
+sudo systemctl stop qwen-bench-<端末名>                                           # 計測を止める（--job user なら systemctl --user stop qwen-bench-<端末名>.service）
 .venv/bin/python bench/report.py                                                  # doc/benchmarks.md だけ作り直す
 ```
 

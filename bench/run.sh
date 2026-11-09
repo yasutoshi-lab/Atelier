@@ -11,7 +11,7 @@
 #   --date YYYYMMDD      結果のディレクトリの日付（既定は今日）。同じ日付で流し直すと、測定済みの組み合わせは飛ばす
 #   --no-download        足りない GGUF を取得しない（未取得の組み合わせは飛ばして記録する）
 #   --job MODE           計測の動かし方。system は scripts/run_job.sh（sudo systemd-run）、user はユーザーの systemd の
-#                        スコープ（sudo 不要）、none はこのシェルで直接（メモリ上限なし）。既定は sudo が使えれば system、
+#                        一時的なサービス（sudo 不要）、none はこのシェルで直接（メモリ上限なし）。既定は sudo が使えれば system、
 #                        使えなければ user
 #   --no-job             --job none と同じ
 #   --port PORT          計測用サーバーのポート（既定 8091）
@@ -97,11 +97,17 @@ if [[ $JOB == none ]]; then
   echo "== 計測（このシェルで直接。メモリ上限なし）"
   "${MEASURE[@]}" 2>&1 | tee -a "$RAW/measure.log"
 elif [[ $JOB == user ]]; then
-  # sudo が使えない端末向け。ユーザーの systemd のスコープに入れて、同じメモリ上限を付ける（前景で動く）
-  systemctl --user reset-failed "$UNIT.scope" 2>/dev/null || true
-  echo "== 計測（ユーザーのスコープ $UNIT.scope、MemoryHigh=$MEM_HIGH MemoryMax=$MEM_MAX MemorySwapMax=$MEM_SWAP_MAX）"
-  systemd-run --user --scope --quiet --unit="$UNIT" -p MemoryHigh="$MEM_HIGH" -p MemoryMax="$MEM_MAX" \
-    -p MemorySwapMax="$MEM_SWAP_MAX" env HF_HUB_OFFLINE=1 "${MEASURE[@]}" 2>&1 | tee -a "$RAW/measure.log" || true
+  # sudo が使えない端末向け。ユーザーの systemd の一時的なサービスとして、同じメモリ上限を付けて動かし、終わるまで待つ。
+  # スコープ（--scope）は、端末によってはいまのプロセスを移せずに失敗する（Permission denied）ので使わない。
+  # サービスはこのシェルの環境変数を引き継がないので、計測に関わるものだけを渡す
+  systemctl --user reset-failed "$UNIT.service" 2>/dev/null || true
+  ENVS=(--setenv=HF_HUB_OFFLINE=1)
+  while IFS= read -r v; do ENVS+=(--setenv="$v"); done < <(env | grep -E '^(PATH|HOME|LANG|CUDA_[A-Z_]+|HF_[A-Z_]+|QWEN_[A-Z_]+)=')
+  echo "== 計測（ユーザーのサービス $UNIT.service、MemoryHigh=$MEM_HIGH MemoryMax=$MEM_MAX MemorySwapMax=$MEM_SWAP_MAX）"
+  trap 'echo; echo "止めるには systemctl --user stop $UNIT.service。再開は同じ --date で bench/run.sh"; exit 130' INT
+  systemd-run --user --wait --pipe --quiet --unit="$UNIT" -p WorkingDirectory="$PWD" -p MemoryHigh="$MEM_HIGH" \
+    -p MemoryMax="$MEM_MAX" -p MemorySwapMax="$MEM_SWAP_MAX" "${ENVS[@]}" "${MEASURE[@]}" 2>&1 | tee -a "$RAW/measure.log" || true
+  trap - INT
   grep -q '^MEASURE_DONE' "$RAW/measure.log" || die "計測が最後まで終わりませんでした（ログ: $RAW/measure.log）。同じ --date で流し直すと、続きから測ります"
 else
   systemctl is-active -q "$UNIT" && die "ユニット $UNIT がすでに動いています（止めるには sudo systemctl stop $UNIT）"
