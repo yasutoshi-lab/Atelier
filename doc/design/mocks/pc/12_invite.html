@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>招待 — Atelier</title>
+</head>
+<body>
+<link rel="stylesheet" href="../fonts/fonts.css">
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#0E0F11;color:#ECEEF1;font-family:'Montserrat','BIZ UDPGothic','Hiragino Sans',system-ui,sans-serif;font-size:13px;line-height:1.6;-webkit-font-smoothing:antialiased;font-feature-settings:'palt'}
+a{color:#C3C8CF}a:hover{color:#ECEEF1}
+.mono{font-family:'JetBrains Mono',ui-monospace,Menlo,monospace}
+.muted{color:#8B929B}
+.cap{font-size:11px;font-weight:500;letter-spacing:.08em;color:#8B929B}
+.btn{display:flex;align-items:center;justify-content:center;gap:10px;width:100%;height:44px;border-radius:10px;font:inherit;font-size:14px;font-weight:500;cursor:pointer;text-decoration:none;border:0}
+.btn:focus-visible,a:focus-visible{outline:2px solid #9DB2FF;outline-offset:2px}
+.step{display:flex;gap:12px;align-items:flex-start;font-size:12px;color:#C3C8CF;line-height:1.7}
+.step b{flex:none;width:22px;height:22px;border-radius:50%;border:1px solid rgba(255,255,255,.13);display:inline-flex;align-items:center;justify-content:center;font-size:11px;font-weight:500;color:#8B929B}
+</style>
+<div style="min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:48px 20px;gap:28px;background:#0E0F11;background-image:radial-gradient(60% 50% at 50% 0%,rgba(157,178,255,.07),transparent 70%)">
+  <main style="width:100%;max-width:440px;display:flex;flex-direction:column;gap:28px">
+    <div>
+      <p class="cap" style="margin:0">招待</p>
+      <h1 style="margin:6px 0 0;font-size:22px;font-weight:600;letter-spacing:-.01em">Atelier に招待されています</h1>
+      <p class="muted" style="margin:6px 0 0">画像の生成・編集・説明ができる、このサーバーの利用者になります</p>
+    </div>
+    
+      <div style="display:flex;flex-wrap:wrap;align-items:center;gap:10px 16px;padding:14px 16px;border:1px solid rgba(255,255,255,.08);border-radius:12px;background:#141619">
+        <span style="width:40px;height:40px;border-radius:50%;background:#262A2F;display:inline-flex;align-items:center;justify-content:center;font-weight:600" aria-hidden="true">Y</span>
+        <div><div class="muted" style="font-size:11px">招待した人</div><div>利用者 Y <span class="muted">· 管理者</span></div></div>
+        <div style="margin-left:auto;text-align:right"><div class="muted" style="font-size:11px">このリンク</div><div class="mono" style="font-size:12px;color:#C3C8CF">11/16 まで · 残り 2 回</div></div>
+      </div>
+      <div style="display:flex;flex-direction:column;gap:12px">
+        <a class="btn" href="#" style="background:#ECEEF1;color:#0E0F11;font-weight:600"><span style="width:20px;height:20px;border-radius:50%;border:1.5px solid #0E0F11;display:inline-flex;align-items:center;justify-content:center;font-size:8px;font-weight:700" aria-hidden="true">GH</span>GitHub で続ける</a>
+        <p class="muted" style="margin:0;font-size:11px;text-align:center">GitHub のアカウントが要ります。持っていなければ <a href="https://github.com/signup" style="color:#C3C8CF">github.com で作れます</a></p>
+      </div>
+      <div style="display:flex;flex-direction:column;gap:12px;padding-top:20px;border-top:1px solid rgba(255,255,255,.08)">
+        <p class="cap" style="margin:0">このあとの流れ</p>
+        <div class="step"><b>1</b><span>github.com で、このアプリに「ユーザー名と公開メールアドレスを読む」ことを許可します。リポジトリやコードには触れません。</span></div>
+        <div class="step"><b>2</b><span>戻ってきたら、表示名を決めて、利用の条件（非商用・生成物の責任）に同意します。</span></div>
+        <div class="step"><b>3</b><span>登録が終わると、そのまま生成の画面が開きます。</span></div>
+      </div>
+          </main>
+  <p class="muted" style="margin:0;font-size:11px;text-align:center;line-height:1.8">アクセスは <span class="mono">https://atelier.example.lan</span> から<br>モデルと生成物は Qwen Research License に従い、非商用に限ります。</p>
+</div>
+</body>
+</html>

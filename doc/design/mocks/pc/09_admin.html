@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>管理 — Atelier</title>
+<link rel="stylesheet" href="../fonts/fonts.css">
+<style>
+:root{--bg:#0E0F11;--rail:#0A0B0D;--s1:#141619;--s2:#1B1E22;--s3:#262A2F;--line:rgba(255,255,255,.07);--line2:rgba(255,255,255,.13);--ink:#ECEEF1;--ink2:#C3C8CF;--muted:#8B929B;--accent:#9DB2FF;--ok:#5FD39A;--warn:#E0B15C;--err:#F07A6E}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:'Montserrat','BIZ UDPGothic','Hiragino Sans',system-ui,sans-serif;font-size:13px;line-height:1.6;-webkit-font-smoothing:antialiased;font-feature-settings:'palt'}
+a{color:var(--ink)}
+.mono{font-family:'JetBrains Mono',ui-monospace,Menlo,monospace;letter-spacing:-.01em}
+.muted{color:var(--muted)}
+.cap{font-size:11px;font-weight:500;letter-spacing:.08em;color:var(--muted)}
+.rl{display:flex;flex-direction:column;align-items:center;gap:4px;width:52px;padding:8px 0;border-radius:10px;color:var(--muted);text-decoration:none;font-size:10px}
+.rl:hover{color:var(--ink);background:var(--s1)}
+.rl.on{color:var(--ink);background:var(--s2)}
+.tab{height:52px;padding:0 2px;border:0;border-bottom:1.5px solid transparent;background:none;font:inherit;font-size:13px;color:var(--muted);cursor:pointer;margin-bottom:-1px}
+.tab[aria-selected="true"]{color:var(--ink);border-bottom-color:var(--ink)}
+.field{height:34px;padding:0 10px;border:1px solid var(--line);border-radius:8px;background:var(--s1);color:var(--ink);font:inherit;width:100%}
+.tbtn{display:inline-flex;align-items:center;gap:6px;height:30px;padding:0 10px;border:1px solid var(--line2);border-radius:7px;background:transparent;color:var(--ink2);font:inherit;font-size:12px;cursor:pointer;white-space:nowrap}
+.tbtn:hover{background:var(--s2);color:var(--ink)}
+.chip{display:inline-flex;align-items:center;gap:4px;height:28px;padding:0 4px 0 10px;border:1px solid var(--line);border-radius:14px;font-size:12px;color:var(--ink2)}
+.chip button{width:22px;height:22px;border:0;border-radius:50%;background:none;color:var(--muted);cursor:pointer;display:inline-flex;align-items:center;justify-content:center}
+.st{display:inline-flex;align-items:center;gap:7px;font-size:12px;color:var(--ink2)}
+.st i{width:6px;height:6px;border-radius:50%;display:inline-block}
+.av{width:26px;height:26px;border-radius:50%;background:var(--s3);display:inline-flex;align-items:center;justify-content:center;font-size:11px;font-weight:600;flex:none}
+table{border-collapse:collapse;width:100%;min-width:780px}
+th{font-size:11px;font-weight:500;letter-spacing:.06em;text-align:left;color:var(--muted);padding:10px 16px;border-bottom:1px solid var(--line);white-space:nowrap}
+td{padding:12px 16px;border-bottom:1px solid var(--line);white-space:nowrap;color:var(--ink2)}
+.panel{border:1px solid var(--line);border-radius:12px;padding:18px;display:flex;flex-direction:column;gap:14px}
+.rl:focus-visible,.tab:focus-visible,.tbtn:focus-visible,.field:focus,.chip button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.field::placeholder{color:#6E757E}
+</style>
+</head>
+<body>
+<div style="display:flex;min-height:100vh;background:var(--bg)">
+  <nav aria-label="メイン" style="flex:none;width:68px;background:var(--rail);border-right:1px solid var(--line);display:flex;flex-direction:column;align-items:center;padding:14px 0;gap:6px">
+    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#ECEEF1" stroke-width="1.3" role="img" aria-label="Atelier" style="margin-bottom:14px"><rect x="3.5" y="3.5" width="17" height="17" rx="4.5"/><path d="M8 16l4-8 4 8M9.5 13h5"/></svg>
+    <a class="rl" href="../pc/01_generate.html"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M12 3.5l1.9 5.1 5.1 1.9-5.1 1.9L12 17.5l-1.9-5.1L5 10.5l5.1-1.9z"/></svg>生成</a>
+    <a class="rl" href="../pc/02_edit.html"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z"/></svg>編集</a>
+    <a class="rl" href="../pc/03_describe.html"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M5 7h14M5 12h14M5 17h9"/></svg>説明</a>
+    <a class="rl" href="../pc/04_jobs.html"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M12 8v4l3 2"/></svg>ジョブ</a>
+    <a class="rl" href="../pc/05_library.html"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="4" y="4" width="7" height="7" rx="1.5"/><rect x="13" y="4" width="7" height="7" rx="1.5"/><rect x="4" y="13" width="7" height="7" rx="1.5"/><rect x="13" y="13" width="7" height="7" rx="1.5"/></svg>ライブラリ</a>
+    <a class="rl on" href="../pc/09_admin.html" aria-current="page" style="margin-top:12px;border-top:1px solid var(--line);border-radius:0 0 10px 10px;padding-top:12px"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M12 3l7 3v5c0 4.5-3 8-7 10-4-2-7-5.5-7-10V6z"/></svg>管理</a>
+    <a href="../pc/08_account.html" aria-label="アカウント" style="margin-top:auto;width:32px;height:32px;border-radius:50%;border:1px solid var(--line2);background:var(--s2);color:var(--ink);font-size:12px;font-weight:600;text-decoration:none;display:flex;align-items:center;justify-content:center">Y</a>
+  </nav>
+  <div style="flex:1;min-width:0;display:flex;flex-direction:column">
+    <header style="display:flex;flex-wrap:wrap;align-items:center;gap:0 28px;padding:0 24px;border-bottom:1px solid var(--line)">
+      <h1 style="margin:0;font-size:14px;font-weight:600;padding:14px 0">管理</h1>
+      <div role="tablist" aria-label="管理の項目" style="display:flex;flex-wrap:wrap;gap:22px">
+        <button class="tab" role="tab" aria-selected="true">利用者</button>
+        <button class="tab" role="tab" aria-selected="false">待ち行列</button>
+        <button class="tab" role="tab" aria-selected="false">使用量と上限</button>
+        <button class="tab" role="tab" aria-selected="false">サーバー</button>
+        <button class="tab" role="tab" aria-selected="false">GitHub 連携</button>
+      </div>
+      <span style="margin-left:auto;display:inline-flex;align-items:center;gap:8px;color:var(--ink2)"><span style="width:6px;height:6px;border-radius:50%;background:var(--ok)" aria-hidden="true"></span>受付中</span>
+    </header>
+    <div style="flex:1;display:flex;flex-wrap:wrap;gap:24px;padding:24px;align-items:flex-start">
+      <section aria-labelledby="u-h" style="flex:999 1 600px;min-width:0;display:flex;flex-direction:column;gap:12px">
+        <div style="display:flex;flex-wrap:wrap;align-items:center;gap:12px">
+          <h2 id="u-h" class="cap" style="margin:0">利用者 <span class="mono">4</span></h2>
+          <input class="field" type="search" aria-label="利用者を探す" placeholder="名前・GitHub のユーザー名" style="margin-left:auto;max-width:260px">
+        </div>
+        <div style="overflow-x:auto;border:1px solid var(--line);border-radius:12px">
+          <table>
+            <thead><tr><th scope="col">利用者</th><th scope="col">GitHub</th><th scope="col">役割</th><th scope="col">状態</th><th scope="col">最後のログイン</th><th scope="col">今日</th><th scope="col"><span style="position:absolute;left:-9999px">操作</span></th></tr></thead>
+            <tbody>
+              <tr><td><div style="display:flex;gap:10px;align-items:center;color:var(--ink)"><span class="av" aria-hidden="true">Y</span>利用者 Y</div></td><td class="mono">octocat</td><td>管理者</td><td><span class="st"><i style="background:var(--ok)"></i>有効</span></td><td>いま</td><td class="mono">12</td><td style="text-align:right"><button class="tbtn" style="border-color:transparent" aria-label="利用者 Yの操作">…</button></td></tr>
+              <tr style="background:rgba(255,255,255,.025)"><td><div style="display:flex;gap:10px;align-items:center;color:var(--ink)"><span class="av" aria-hidden="true">A</span>利用者 A</div></td><td class="mono">user-a</td><td>利用者</td><td><span class="st"><i style="background:var(--ok)"></i>有効</span></td><td>今日 13:40</td><td class="mono">8</td><td style="text-align:right"><button class="tbtn" style="border-color:transparent" aria-label="利用者 A の操作">…</button></td></tr>
+              <tr><td><div style="display:flex;gap:10px;align-items:center;color:var(--ink)"><span class="av" aria-hidden="true">B</span>利用者 B</div></td><td class="muted">パスワード</td><td>利用者</td><td><span class="st"><i style="background:var(--ok)"></i>有効</span></td><td>11/07 10:05</td><td class="mono">0</td><td style="text-align:right"><button class="tbtn" style="border-color:transparent" aria-label="利用者 B の操作">…</button></td></tr>
+              <tr><td><div style="display:flex;gap:10px;align-items:center;color:var(--muted)"><span class="av" aria-hidden="true">C</span>利用者 C</div></td><td class="mono">user-c</td><td>利用者</td><td><span class="st"><i style="background:var(--muted)"></i>無効</span></td><td>10/21 16:30</td><td class="mono muted">—</td><td style="text-align:right"><button class="tbtn" style="border-color:transparent" aria-label="利用者 C の操作">…</button></td></tr>
+            </tbody>
+          </table>
+        </div>
+        <div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:12px 14px;border:1px solid var(--line);border-radius:10px;background:var(--s1)">
+          <span class="muted" style="font-size:12px">利用者 A</span>
+          <button class="tbtn">役割を変える</button><button class="tbtn">パスワードを再設定</button><button class="tbtn" style="color:var(--err);border-color:rgba(240,122,110,.3)">無効にする</button>
+          <span class="muted" style="font-size:11px;width:100%">無効にすると、ライブラリを残したままログインを止め、セッションを切ります。</span>
+        </div>
+      </section>
+      <aside style="flex:1 1 320px;max-width:400px;display:flex;flex-direction:column;gap:16px">
+        <section class="panel" aria-labelledby="al-h">
+          <h2 id="al-h" class="cap" style="margin:0">ログインできる人</h2>
+          <div>
+            <p style="margin:0 0 8px;font-size:12px;color:var(--ink2)">許可一覧（GitHub のユーザー名）</p>
+            <div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px">
+              <span class="chip mono">octocat<button aria-label="octocat を外す"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></span>
+              <span class="chip mono">user-a<button aria-label="user-a を外す"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></span>
+              <span class="chip mono">user-c<button aria-label="user-c を外す"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></span>
+            </div>
+            <div style="display:flex;gap:6px"><input class="field mono" aria-label="追加する GitHub のユーザー名" placeholder="ユーザー名"><button class="tbtn" style="height:34px;background:#ECEEF1;color:#0E0F11;border-color:#ECEEF1;font-weight:600">追加</button></div>
+          </div>
+          <div style="border-top:1px solid var(--line);padding-top:14px">
+            <div style="display:flex;align-items:center;margin-bottom:8px"><span style="font-size:12px;color:var(--ink2)">招待リンク</span><button class="tbtn" style="margin-left:auto">発行</button></div>
+            <div style="display:flex;align-items:center;gap:8px;font-size:12px"><span class="mono" style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;color:var(--ink2)">/invite/7f3k…q2</span><span class="muted" style="font-size:11px">11/16 まで · 残り 2</span><button class="tbtn" style="border-color:transparent;color:var(--err)">失効</button></div>
+          </div>
+          <div style="border-top:1px solid var(--line);padding-top:14px">
+            <label for="org" style="display:block;font-size:12px;color:var(--ink2);margin-bottom:8px">Organization／Team（任意）</label>
+            <input id="org" class="field mono" placeholder="my-org または my-org/team">
+            <p class="muted" style="margin:6px 0 0;font-size:11px"><span class="mono">read:org</span> と、Organization 側での OAuth App の許可が要ります。</p>
+          </div>
+        </section>
+        <section class="panel" aria-labelledby="sv-h">
+          <h2 id="sv-h" class="cap" style="margin:0">サーバー</h2>
+          <div style="display:flex;align-items:center;gap:8px"><span style="width:6px;height:6px;border-radius:50%;background:var(--ok)" aria-hidden="true"></span>受付中<span class="muted mono" style="font-size:11px">Qwen-Image-2.1-Turbo · GGUF</span></div>
+          <div><p class="muted" style="margin:0 0 6px;font-size:11px">この URL でアクセスする</p><p class="mono" style="margin:0;font-size:12px;padding:8px 10px;border-radius:8px;background:var(--s1);color:var(--ink2)">https://atelier.example.lan</p></div>
+          <a href="#" style="font-size:12px;color:var(--ink2);text-decoration:none">logs/server.json と直近のログ →</a>
+        </section>
+      </aside>
+    </div>
+    <footer class="muted" style="padding:10px 24px;border-top:1px solid var(--line);font-size:11px">モデルと生成物は Qwen Research License に従い、非商用に限ります。</footer>
+  </div>
+</div>
+</body>
+</html>

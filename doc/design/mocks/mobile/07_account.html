@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>モバイル アカウント — Atelier</title>
+</head>
+<body>
+<link rel="stylesheet" href="../fonts/fonts.css">
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#0E0F11;color:#ECEEF1;font-family:'Montserrat','BIZ UDPGothic','Hiragino Sans',system-ui,sans-serif;font-size:13px;line-height:1.6;-webkit-font-smoothing:antialiased;font-feature-settings:'palt'}
+.mono{font-family:'JetBrains Mono',ui-monospace,Menlo,monospace}
+.muted{color:#8B929B}
+.cap{font-size:10px;font-weight:500;letter-spacing:.08em;color:#8B929B}
+.grp{border:1px solid rgba(255,255,255,.1);border-radius:12px;background:#141619;overflow:hidden}
+.row{display:flex;align-items:center;gap:12px;width:100%;min-height:50px;padding:0 14px;border:0;background:transparent;color:#ECEEF1;font:inherit;font-size:13px;text-align:left;text-decoration:none}
+.row + .row{border-top:1px solid rgba(255,255,255,.07)}
+.row .v{margin-left:auto;font-size:12px;color:#8B929B;display:inline-flex;align-items:center;gap:8px}
+.dot{width:6px;height:6px;border-radius:50%;display:inline-block}
+.obtn{display:inline-flex;align-items:center;justify-content:center;height:44px;padding:0 14px;border:1px solid rgba(255,255,255,.13);border-radius:10px;background:transparent;color:#C3C8CF;font:inherit;font-size:13px}
+.tb{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;min-height:50px;color:#8B929B;text-decoration:none;font-size:10px}
+.tb.on{color:#ECEEF1}
+.row:focus-visible,.obtn:focus-visible,.tb:focus-visible{outline:2px solid #9DB2FF;outline-offset:2px}
+</style>
+<div style="width:390px;height:844px;display:flex;flex-direction:column;overflow:hidden;background:#0E0F11">
+  <div role="status" style="display:flex;align-items:center;gap:8px;padding:8px 16px;background:#1B1E22;border-bottom:1px solid rgba(255,255,255,.07);font-size:11px;color:#C3C8CF"><span class="dot" style="background:#E0B15C" aria-hidden="true"></span>ログインはあと 5 分で切れます<button class="obtn" style="margin-left:auto;height:30px;padding:0 10px;background:#ECEEF1;color:#0E0F11;border-color:#ECEEF1;font-size:12px;font-weight:600">続ける</button></div>
+  <header style="display:flex;align-items:center;gap:10px;padding:12px 16px 10px;border-bottom:1px solid rgba(255,255,255,.07)">
+    <h1 style="margin:0;font-size:15px;font-weight:600">アカウント</h1>
+  </header>
+  <main style="flex:1;overflow:auto;padding:16px;display:flex;flex-direction:column;gap:18px">
+    <section aria-label="プロフィール" style="display:flex;align-items:center;gap:14px">
+      <span style="width:52px;height:52px;border-radius:50%;background:#262A2F;display:inline-flex;align-items:center;justify-content:center;font-weight:600;font-size:18px;flex:none" aria-hidden="true">Y</span>
+      <div style="min-width:0;line-height:1.45"><div style="font-size:15px;font-weight:600">利用者 Y</div><div class="muted mono" style="font-size:11px">octocat · 管理者</div></div>
+      <a class="obtn" href="#" style="margin-left:auto;height:36px;text-decoration:none;font-size:12px">表示名を変える</a>
+    </section>
+    <section aria-labelledby="lg" style="display:flex;flex-direction:column;gap:8px">
+      <h2 id="lg" class="cap" style="margin:0 0 0 2px">ログイン方法</h2>
+      <div class="grp">
+        <a class="row" href="#"><span>GitHub</span><span class="v"><span class="dot" style="background:#5FD39A" aria-hidden="true"></span>連携済み <span class="mono">octocat</span><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#8B929B" stroke-width="2" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></span></a>
+        <a class="row" href="#"><span>パスワード</span><span class="v">設定なし<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#8B929B" stroke-width="2" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></span></a>
+      </div>
+      <p class="muted" style="margin:0 2px;font-size:11px">連携を外せるのは、パスワードを設定しているときだけです。</p>
+    </section>
+    <section aria-labelledby="ss" style="display:flex;flex-direction:column;gap:8px">
+      <h2 id="ss" class="cap" style="margin:0 0 0 2px">セッション</h2>
+      <div class="grp">
+        <div class="row" style="min-height:56px"><div style="line-height:1.4"><div>Safari · iOS <span class="muted" style="font-size:11px;margin-left:6px">この端末</span></div><div class="muted mono" style="font-size:10px">192.168.1.57 · いま · 30 日</div></div></div>
+        <div class="row" style="min-height:56px"><div style="line-height:1.4"><div>Chrome · macOS</div><div class="muted mono" style="font-size:10px">192.168.1.24 · 今日 14:21 · 12 時間</div></div><button class="obtn" style="margin-left:auto;height:34px;padding:0 10px;font-size:12px">切る</button></div>
+        <div class="row" style="min-height:56px"><div style="line-height:1.4"><div>Firefox · Windows</div><div class="muted mono" style="font-size:10px">192.168.1.80 · 11/04 18:40 · 12 時間</div></div><button class="obtn" style="margin-left:auto;height:34px;padding:0 10px;font-size:12px">切る</button></div>
+        <button class="row" style="justify-content:center;color:#C3C8CF;font-size:12px;min-height:46px">この端末以外をすべて切る</button>
+      </div>
+    </section>
+    <section aria-labelledby="us" style="display:flex;flex-direction:column;gap:8px">
+      <h2 id="us" class="cap" style="margin:0 0 0 2px">使用量</h2>
+      <div class="grp" style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr))">
+        <div style="padding:12px 14px"><div class="cap">今日</div><div class="mono" style="font-size:22px;font-weight:500;letter-spacing:-.02em">12<span class="muted" style="font-size:11px;margin-left:5px">/ [上限] 枚</span></div></div>
+        <div style="padding:12px 14px;border-left:1px solid rgba(255,255,255,.07)"><div class="cap">今週</div><div class="mono" style="font-size:22px;font-weight:500;letter-spacing:-.02em">58<span class="muted" style="font-size:11px;margin-left:5px">/ [上限] 枚</span></div></div>
+      </div>
+    </section>
+    <section aria-label="そのほか" style="display:flex;flex-direction:column;gap:8px">
+      <div class="grp">
+        <a class="row" href="#"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#8B929B" stroke-width="1.5" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 3v2.5M12 18.5V21M3 12h2.5M18.5 12H21M5.6 5.6l1.8 1.8M16.6 16.6l1.8 1.8M5.6 18.4l1.8-1.8M16.6 7.4l1.8-1.8"/></svg>設定<span class="v">テーマ · 既定値 · 通知<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#8B929B" stroke-width="2" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></span></a>
+        <a class="row" href="#"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#8B929B" stroke-width="1.5" aria-hidden="true"><path d="M12 3l7 3v6c0 4.5-3 7.5-7 9-4-1.5-7-4.5-7-9V6z"/></svg>管理<span class="v">管理者だけ<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#8B929B" stroke-width="2" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></span></a>
+      </div>
+      <button class="obtn">ログアウト</button>
+      <p class="muted" style="margin:0 2px;font-size:11px;line-height:1.7">GitHub からはログアウトしません。<br>モデルと生成物は Qwen Research License に従い、非商用に限ります。</p>
+    </section>
+  </main>
+  <nav aria-label="メイン" style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));border-top:1px solid rgba(255,255,255,.07);padding:2px 4px 18px;background:#0A0B0D">
+    <a class="tb" href="#"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M12 3.5l1.9 5.1 5.1 1.9-5.1 1.9L12 17.5l-1.9-5.1L5 10.5l5.1-1.9z"/></svg>生成</a>
+    <a class="tb" href="#"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M12 8v4l3 2"/></svg>ジョブ</a>
+    <a class="tb" href="#"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="4" y="4" width="7" height="7" rx="1.5"/><rect x="13" y="4" width="7" height="7" rx="1.5"/><rect x="4" y="13" width="7" height="7" rx="1.5"/><rect x="13" y="13" width="7" height="7" rx="1.5"/></svg>ライブラリ</a>
+    <a class="tb on" href="07_account.html" aria-current="page"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><circle cx="12" cy="9" r="4"/><path d="M4 20c1.5-4 4.5-6 8-6s6.5 2 8 6"/></svg>アカウント</a>
+  </nav>
+</div>
+</body>
+</html>

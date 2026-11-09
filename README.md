@@ -101,6 +101,7 @@ GPU やドライバが見つからない端末、収まる組み合わせが無�
 - [端末ごとの生成速度](doc/benchmarks.md) — 端末ごとに、収まる量子化×オフロード方式をすべて測った生成時間・メモリ・画質（測り方は [bench/README.md](bench/README.md)）
 - [新しい端末でベンチマークを測る](doc/benchmark-guide.md) — セットアップから計測・結果の PR までの手順と、sudo が無い・GPU が複数・回線が遅いなど端末ごとの注意
 - [導入とトラブル対処](doc/setup.md) — `setup.sh` が選ぶビルド、エラーごとの対処、ディレクトリ構成
+- [Web UI の機能要件と画面設計](doc/design/ui-requirements.md) — #34 で作り直す Web UI の要件（GitHub ログイン・待ち行列・ライブラリ）と、PC・モバイルの画面モック（[doc/design/mocks/](doc/design/mocks/README.md)）
 
 ## ライセンス
 

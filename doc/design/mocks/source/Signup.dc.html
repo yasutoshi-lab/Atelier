@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<title>初回登録 — Atelier</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;500;600&amp;family=BIZ+UDPGothic:wght@400;700&amp;family=JetBrains+Mono:wght@400&amp;display=swap">
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#0E0F11;color:#ECEEF1;font-family:'Montserrat','BIZ UDPGothic','Hiragino Sans',system-ui,sans-serif;font-size:13px;line-height:1.6;-webkit-font-smoothing:antialiased;font-feature-settings:'palt'}
+a{color:#ECEEF1}
+.mono{font-family:'JetBrains Mono',ui-monospace,Menlo,monospace}
+.muted{color:#8B929B}
+.cap{font-size:11px;font-weight:500;letter-spacing:.08em;color:#8B929B}
+.lbl{display:block;font-size:12px;font-weight:500;color:#C3C8CF;margin-bottom:6px}
+.field{width:100%;height:42px;padding:0 12px;border:1px solid rgba(255,255,255,.1);border-radius:10px;background:#141619;color:#ECEEF1;font:inherit;font-size:14px}
+.radio{display:flex;align-items:center;gap:10px;min-height:42px;padding:0 12px;border:1px solid rgba(255,255,255,.08);border-radius:10px;font-size:13px;color:#C3C8CF}
+.check{display:flex;gap:12px;align-items:flex-start;font-size:13px;line-height:1.7;color:#C3C8CF;padding:12px 0}
+.check input,.radio input{width:16px;height:16px;margin:3px 0 0;accent-color:#9DB2FF;flex:none}
+.radio input{margin:0}
+.field:focus,.go:focus-visible{outline:2px solid #9DB2FF;outline-offset:2px}
+</style>
+</helmet>
+<div style="min-height:100vh;display:flex;align-items:center;justify-content:center;padding:48px 20px;background:#0E0F11;background-image:radial-gradient(60% 50% at 50% 0%,rgba(157,178,255,.07),transparent 70%)">
+  <main style="width:100%;max-width:440px;display:flex;flex-direction:column;gap:28px">
+    <div>
+      <p class="cap" style="margin:0">初回登録</p>
+      <h1 style="margin:6px 0 0;font-size:22px;font-weight:600;letter-spacing:-.01em">Atelier へようこそ</h1>
+    </div>
+    <div style="display:flex;align-items:center;gap:14px;padding:14px 16px;border:1px solid rgba(255,255,255,.08);border-radius:12px;background:#141619">
+      <span style="width:40px;height:40px;border-radius:50%;background:#262A2F;display:inline-flex;align-items:center;justify-content:center;font-weight:600" aria-hidden="true">Y</span>
+      <div><div class="muted" style="font-size:11px">GitHub アカウント</div><div class="mono" style="font-size:13px">octocat</div></div>
+      <span style="margin-left:auto;display:inline-flex;align-items:center;gap:6px;font-size:11px;color:#C3C8CF"><span style="width:6px;height:6px;border-radius:50%;background:#5FD39A" aria-hidden="true"></span>許可一覧に登録済み</span>
+    </div>
+    <form onsubmit="return false" style="display:flex;flex-direction:column;gap:22px">
+      <div><label class="lbl" for="dn">表示名</label><input id="dn" class="field" value="利用者 Y"><p class="muted" style="margin:6px 0 0;font-size:11px">GitHub の名前から。あとで変えられます。</p></div>
+      <fieldset style="border:0;margin:0;padding:0;display:flex;flex-direction:column;gap:6px">
+        <legend class="lbl">メールアドレス（GitHub で確認済みのもの）</legend>
+        <label class="radio"><input type="radio" name="em" checked>[メールアドレス 1]</label>
+        <label class="radio"><input type="radio" name="em">[メールアドレス 2]</label>
+      </fieldset>
+      <fieldset style="border:0;margin:0;padding:0;border-top:1px solid rgba(255,255,255,.08)">
+        <legend class="cap" style="padding:14px 0 0">利用の条件</legend>
+        <label class="check"><input type="checkbox"><span>モデルと生成物は <a href="#">Qwen Research License</a> に従い、<strong style="color:#ECEEF1;font-weight:500">非商用</strong>に限ることに同意します。</span></label>
+        <label class="check" style="border-top:1px solid rgba(255,255,255,.06)"><input type="checkbox"><span>生成物の内容と使い方の責任は、自分が負うことに同意します。このサーバーには内容を制限する仕組みがありません。</span></label>
+      </fieldset>
+      <button class="go" type="submit" style="height:44px;border:0;border-radius:10px;background:#ECEEF1;color:#0E0F11;font:inherit;font-size:14px;font-weight:600;cursor:pointer">登録してはじめる</button>
+      <p class="muted" style="margin:-10px 0 0;font-size:11px;text-align:center">2 つに同意すると登録できます</p>
+    </form>
+  </main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":980}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

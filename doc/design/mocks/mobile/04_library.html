@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>モバイル ライブラリ — Atelier</title>
+<link rel="stylesheet" href="../fonts/fonts.css">
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#0E0F11;color:#ECEEF1;font-family:'Montserrat','BIZ UDPGothic','Hiragino Sans',system-ui,sans-serif;font-size:13px;line-height:1.6;-webkit-font-smoothing:antialiased;font-feature-settings:'palt'}
+.mono{font-family:'JetBrains Mono',ui-monospace,Menlo,monospace}
+.muted{color:#8B929B}
+.cap{font-size:10px;font-weight:500;letter-spacing:.08em;color:#8B929B}
+.chip{display:inline-flex;align-items:center;height:34px;padding:0 12px;border:1px solid rgba(255,255,255,.1);border-radius:17px;background:transparent;color:#C3C8CF;font:inherit;font-size:12px;white-space:nowrap}
+.chip[aria-pressed="true"]{background:#ECEEF1;border-color:#ECEEF1;color:#0E0F11;font-weight:500}
+.tile{display:block;padding:0;border:0;background:none}
+.img{border-radius:6px;background-image:radial-gradient(120% 80% at 30% 15%,rgba(157,178,255,.09),transparent 60%)}
+.tb{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;min-height:50px;color:#8B929B;text-decoration:none;font-size:10px}
+.tb.on{color:#ECEEF1}
+.chip:focus-visible,.tile:focus-visible,.tb:focus-visible,input:focus{outline:2px solid #9DB2FF;outline-offset:2px}
+input::placeholder{color:#6E757E}
+</style>
+</head>
+<body>
+<div style="width:390px;height:844px;display:flex;flex-direction:column;overflow:hidden;background:#0E0F11">
+  <header style="display:flex;align-items:baseline;gap:8px;padding:12px 16px 10px">
+    <h1 style="margin:0;font-size:15px;font-weight:600">ライブラリ</h1><span class="muted mono" style="font-size:11px">128</span>
+  </header>
+  <div style="padding:0 16px 12px;display:flex;flex-direction:column;gap:10px;border-bottom:1px solid rgba(255,255,255,.07)">
+    <div style="position:relative"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#8B929B" stroke-width="2" style="position:absolute;left:12px;top:13px" aria-hidden="true"><circle cx="11" cy="11" r="6"/><path d="M20 20l-4.5-4.5"/></svg><input type="search" aria-label="プロンプトで探す" placeholder="プロンプトで探す" style="width:100%;height:42px;border:1px solid rgba(255,255,255,.08);border-radius:10px;padding:0 12px 0 36px;font:inherit;font-size:14px;background:#141619;color:#ECEEF1"></div>
+    <div style="display:flex;gap:6px;overflow-x:auto">
+      <button class="chip" aria-pressed="true">すべて</button><button class="chip" aria-pressed="false">生成</button><button class="chip" aria-pressed="false">編集</button><button class="chip" aria-pressed="false">お気に入り</button><button class="chip" aria-pressed="false">期間</button>
+    </div>
+  </div>
+  <main style="flex:1;overflow:auto;padding:14px 16px">
+    <p class="cap" style="margin:0 0 10px">今日</p>
+    <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px">
+      
+        <button class="tile" aria-label="画像 1"><div class="img" style="aspect-ratio:1;background-color:#3A2E31"></div></button>
+      
+        <button class="tile" aria-label="画像 2"><div class="img" style="aspect-ratio:1;background-color:#262C35"></div></button>
+      
+        <button class="tile" aria-label="画像 3"><div class="img" style="aspect-ratio:1;background-color:#2B2A33"></div></button>
+      
+        <button class="tile" aria-label="画像 4"><div class="img" style="aspect-ratio:1;background-color:#34302E"></div></button>
+      
+        <button class="tile" aria-label="画像 5"><div class="img" style="aspect-ratio:1;background-color:#2B2D2A"></div></button>
+      
+        <button class="tile" aria-label="画像 6"><div class="img" style="aspect-ratio:1;background-color:#22292B"></div></button>
+      
+        <button class="tile" aria-label="画像 7"><div class="img" style="aspect-ratio:1;background-color:#283039"></div></button>
+      
+        <button class="tile" aria-label="画像 8"><div class="img" style="aspect-ratio:1;background-color:#33302C"></div></button>
+      
+        <button class="tile" aria-label="画像 9"><div class="img" style="aspect-ratio:1;background-color:#2A2B2F"></div></button>
+      
+        <button class="tile" aria-label="画像 10"><div class="img" style="aspect-ratio:1;background-color:#252B27"></div></button>
+      
+        <button class="tile" aria-label="画像 11"><div class="img" style="aspect-ratio:1;background-color:#30292F"></div></button>
+      
+        <button class="tile" aria-label="画像 12"><div class="img" style="aspect-ratio:1;background-color:#262A33"></div></button>
+      
+        <button class="tile" aria-label="画像 13"><div class="img" style="aspect-ratio:1;background-color:#2D2A26"></div></button>
+      
+        <button class="tile" aria-label="画像 14"><div class="img" style="aspect-ratio:1;background-color:#23282F"></div></button>
+      
+        <button class="tile" aria-label="画像 15"><div class="img" style="aspect-ratio:1;background-color:#2F2D33"></div></button>
+      
+    </div>
+  </main>
+  <nav aria-label="メイン" style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));border-top:1px solid rgba(255,255,255,.07);padding:2px 4px 18px;background:#0A0B0D">
+    <a class="tb" href="../mobile/01_generate.html"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M12 3.5l1.9 5.1 5.1 1.9-5.1 1.9L12 17.5l-1.9-5.1L5 10.5l5.1-1.9z"/></svg>生成</a>
+    <a class="tb" href="../mobile/03_jobs.html"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M12 8v4l3 2"/></svg>ジョブ</a>
+    <a class="tb on" href="../mobile/04_library.html" aria-current="page"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="4" y="4" width="7" height="7" rx="1.5"/><rect x="13" y="4" width="7" height="7" rx="1.5"/><rect x="4" y="13" width="7" height="7" rx="1.5"/><rect x="13" y="13" width="7" height="7" rx="1.5"/></svg>ライブラリ</a>
+    <a class="tb" href="#"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><circle cx="12" cy="9" r="4"/><path d="M4 20c1.5-4 4.5-6 8-6s6.5 2 8 6"/></svg>アカウント</a>
+  </nav>
+</div>
+</body>
+</html>
