@@ -1,0 +1,36 @@
+/* タブ（mocks の管理画面の見出しの横）。下線で選択中を示す */
+.list {
+  display: flex;
+  align-items: stretch;
+  gap: 22px;
+  min-width: 0;
+  overflow-x: auto;
+}
+
+.tab {
+  height: 52px;
+  margin-bottom: -1px;
+  padding: 0 2px;
+  border: 0;
+  border-bottom: 1.5px solid transparent;
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  font-size: 13px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.tab:hover {
+  color: var(--ink2);
+}
+
+.tab[aria-selected="true"] {
+  border-bottom-color: var(--ink);
+  color: var(--ink);
+}
+
+.tab:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: calc(-1 * var(--focus-offset));
+}

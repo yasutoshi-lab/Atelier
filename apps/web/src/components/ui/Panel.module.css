@@ -1,0 +1,33 @@
+/* パネル（mocks の管理画面の .panel、初回登録の GitHub の枠、モバイルの .grp） */
+.panel {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+  padding: 18px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-panel);
+}
+
+/* 面のあるパネル */
+.surface {
+  border-color: rgba(255, 255, 255, 0.1);
+  background: var(--s1);
+}
+
+/* 中の行が端まで届く（モバイルのアカウントの行のまとまり） */
+.flush {
+  gap: 0;
+  padding: 0;
+  overflow: hidden;
+}
+
+.flush > * + * {
+  border-top: 1px solid var(--line);
+}
+
+.title {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 500;
+}

@@ -1,0 +1,116 @@
+/* ボタン。mocks の .go（主ボタン）・.btn（ログイン画面）・.tbtn（文字のボタン）・.ghost を 1 つにまとめた */
+
+.button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  border: 1px solid var(--line2);
+  background: transparent;
+  color: var(--ink2);
+  font: inherit;
+  white-space: nowrap;
+  text-decoration: none;
+  cursor: pointer;
+  transition: background-color 0.12s ease, color 0.12s ease;
+}
+
+.button:hover:not(:disabled, [aria-disabled="true"]) {
+  background: var(--s2);
+  color: var(--ink);
+}
+
+.button:disabled,
+.button[aria-disabled="true"] {
+  color: #5c636b;
+  cursor: default;
+}
+
+.button:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: var(--focus-offset);
+}
+
+/* 大きさ */
+.sm {
+  height: 28px;
+  padding: 0 9px;
+  border-radius: 7px;
+  font-size: 12px;
+}
+
+.md {
+  height: 32px;
+  padding: 0 12px;
+  border-radius: 8px;
+  font-size: 12px;
+}
+
+.lg {
+  height: 44px;
+  padding: 0 16px;
+  border-radius: 10px;
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.block {
+  display: flex;
+  width: 100%;
+}
+
+/* 主ボタン: 白地に黒文字。1 画面に 1 つだけ */
+.primary {
+  border-color: var(--ink);
+  background: var(--ink);
+  color: var(--bg);
+  font-weight: 600;
+}
+
+.primary:hover:not(:disabled, [aria-disabled="true"]) {
+  background: #ffffff;
+  color: var(--bg);
+}
+
+.primary:disabled,
+.primary[aria-disabled="true"] {
+  border-color: var(--s3);
+  background: var(--s3);
+  color: var(--muted);
+}
+
+/* 枠だけ（既定） */
+.secondary {
+}
+
+/* 枠なし（入力欄の下の「日本語 → 英語」など） */
+.ghost {
+  border-color: transparent;
+}
+
+/* 削除・すべて切る など */
+.danger {
+  border-color: rgba(240, 122, 110, 0.3);
+  color: var(--err);
+}
+
+.danger:hover:not(:disabled, [aria-disabled="true"]) {
+  background: rgba(240, 122, 110, 0.08);
+  color: var(--err);
+}
+
+/* ボタンの中の補助の文字（主ボタンの「Ctrl ↵」など） */
+.hint {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 400;
+  opacity: 0.6;
+}
+
+@media (max-width: 767px) {
+  /* モバイルの押せる大きさ（36 px 以上、主な操作は 44 px） */
+  .sm,
+  .md {
+    min-height: 36px;
+  }
+}

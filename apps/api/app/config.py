@@ -12,6 +12,7 @@ from typing import Annotated, Literal
 
 from pydantic import field_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
+from starlette.requests import Request
 
 # apps/api（このファイルは apps/api/app/config.py）
 API_DIR = Path(__file__).resolve().parent.parent
@@ -25,8 +26,11 @@ def _resolve(path: Path) -> Path:
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(case_sensitive=True, extra="ignore")
 
-    # Phase 0 では未設定でも起動できるよう None を既定にしている。
-    # Phase 2（DB と認証）で必須に変え、無ければ起動で落とす。
+    # どちらも「起動では落とさず、使う口で断る」。/api/health を DB 無しで返すため。
+    # - DATABASE_URL が無ければ、DB を使う口（get_db）が 503 db_unavailable を返す
+    #   （起動時に警告をログに出す）
+    # - SESSION_SECRET が無ければ、署名を使う口（Phase 2）が 503 を返す。
+    #   設定するなら 32 文字以上（短ければ起動で落とす）
     DATABASE_URL: str | None = None  # postgresql+psycopg://atelier:…@127.0.0.1:5432/atelier
     SESSION_SECRET: str | None = None  # Cookie と一時トークンの署名鍵（32 バイト以上）
 
@@ -62,6 +66,13 @@ class Settings(BaseSettings):
             return [o.strip().rstrip("/") for o in value.split(",") if o.strip()]
         return value
 
+    @field_validator("SESSION_SECRET", mode="after")
+    @classmethod
+    def _check_secret(cls, value: str | None) -> str | None:
+        if value is not None and len(value.encode()) < 32:
+            raise ValueError("SESSION_SECRET は 32 バイト以上にしてください")
+        return value
+
     @field_validator("VLLM_INFO_FILE", "DATA_DIR", mode="after")
     @classmethod
     def _resolve_path(cls, value: Path) -> Path:
@@ -77,3 +88,8 @@ class Settings(BaseSettings):
 @lru_cache
 def get_settings() -> Settings:
     return Settings()
+
+
+def get_app_settings(request: Request) -> Settings:
+    """ルートで使う設定。`create_app(settings)` に渡したもの（テストで差し替えられる）。"""
+    return request.app.state.settings

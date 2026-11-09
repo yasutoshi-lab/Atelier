@@ -1,0 +1,220 @@
+/*
+ * (app) の枠（mocks/pc/01・mobile/01）。
+ * PC: 左にアイコン列（68px）、右にヘッダー（52px）・中身・フッター。
+ * モバイル（767px 以下）: 上にヘッダー、中身はスクロール、下にタブバー。
+ */
+
+.shell {
+  display: flex;
+  min-height: 100dvh;
+  background: var(--bg);
+}
+
+/* ── アイコン列 ── */
+.rail {
+  position: sticky;
+  top: 0;
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  width: var(--rail-w);
+  height: 100dvh;
+  padding: 14px 0;
+  background: var(--rail);
+  border-right: 1px solid var(--line);
+}
+
+.logo {
+  display: flex;
+  margin-bottom: 14px;
+  border-radius: 6px;
+}
+
+.railLink {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  width: 52px;
+  padding: 8px 0;
+  border-radius: 10px;
+  color: var(--muted);
+  font-size: 10px;
+  text-decoration: none;
+}
+
+.railLink:hover {
+  color: var(--ink);
+  background: var(--s1);
+}
+
+.railLink[aria-current="page"] {
+  color: var(--ink);
+  background: var(--s2);
+}
+
+.railLink:focus-visible,
+.logo:focus-visible,
+.tab:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: var(--focus-offset);
+}
+
+/* 管理（区切り線の下） */
+.railAdmin {
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+  border-radius: 0 0 10px 10px;
+}
+
+/* 設定（下端へ寄せる） */
+.railBottom {
+  margin-top: auto;
+}
+
+/* ── 右側 ── */
+.main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 22px;
+  min-height: var(--header-h);
+  padding: 8px 24px;
+  border-bottom: 1px solid var(--line);
+}
+
+.title {
+  margin: 0;
+  font-size: var(--fs-title);
+  font-weight: 600;
+}
+
+.divider {
+  display: block;
+  width: 1px;
+  height: 16px;
+  background: var(--line2);
+}
+
+/* 画面ごとの差し込み（HeaderActions）と待ち行列を右へ寄せる */
+.headerEnd {
+  margin-left: auto;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 22px;
+}
+
+.slot {
+  display: contents;
+}
+
+.pcOnly {
+  display: contents;
+}
+
+.mobileOnly {
+  display: none;
+}
+
+.content {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.footer {
+  padding: 10px 24px;
+  border-top: 1px solid var(--line);
+  font-size: 11px;
+  color: var(--muted);
+}
+
+/* ── タブバー（モバイルだけ） ── */
+.tabbar {
+  display: none;
+}
+
+.tab {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  min-height: 50px;
+  color: var(--muted);
+  font-size: 10px;
+  text-decoration: none;
+}
+
+.tab[aria-current="page"] {
+  color: var(--ink);
+}
+
+@media (max-width: 767px) {
+  .shell {
+    flex-direction: column;
+    height: 100dvh;
+    min-height: 0;
+  }
+
+  .rail,
+  .pcOnly {
+    display: none;
+  }
+
+  .mobileOnly {
+    display: contents;
+  }
+
+  .main {
+    flex: 1;
+    min-height: 0;
+  }
+
+  .header {
+    flex-wrap: nowrap;
+    gap: 10px;
+    min-height: 0;
+    padding: 12px 16px 10px;
+    padding-top: max(12px, env(safe-area-inset-top));
+  }
+
+  .title {
+    font-size: 15px;
+  }
+
+  .headerEnd {
+    gap: 8px;
+    font-size: 11px;
+  }
+
+  .content {
+    overflow-y: auto;
+  }
+
+  /* 非商用の 1 行は、モバイルではアカウント画面と同意の画面に出す（mocks/mobile にフッターは無い） */
+  .footer {
+    display: none;
+  }
+
+  .tabbar {
+    flex: none;
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    padding: 2px 4px max(12px, env(safe-area-inset-bottom));
+    border-top: 1px solid var(--line);
+    background: var(--rail);
+  }
+}

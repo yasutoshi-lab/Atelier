@@ -1,6 +1,8 @@
 """Alembic の実行環境。
 
 接続先は環境変数 DATABASE_URL（`postgresql+psycopg://…`）から読み、async engine で流す。
+プログラムから流すとき（テスト）は `Config.attributes["database_url"]` で渡せる
+（環境変数より優先）。
 """
 
 import asyncio
@@ -12,18 +14,19 @@ from sqlalchemy.engine import Connection
 from sqlalchemy.ext.asyncio import async_engine_from_config
 
 from app.config import get_settings
+from app.db import models  # noqa: F401  表を metadata に登録する
+from app.db.base import Base
 
 config = context.config
 
 if config.config_file_name is not None:
     fileConfig(config.config_file_name)
 
-# Phase 2 で `from app.db.base import Base` に変え、`Base.metadata` を渡す（autogenerate 用）
-target_metadata = None
+target_metadata = Base.metadata
 
 
 def _database_url() -> str:
-    url = get_settings().DATABASE_URL
+    url = config.attributes.get("database_url") or get_settings().DATABASE_URL
     if not url:
         raise SystemExit(
             "DATABASE_URL が設定されていません。"
@@ -50,7 +53,9 @@ def run_migrations_offline() -> None:
 
 
 def do_run_migrations(connection: Connection) -> None:
-    context.configure(connection=connection, target_metadata=target_metadata)
+    context.configure(
+        connection=connection, target_metadata=target_metadata, compare_server_default=True
+    )
     with context.begin_transaction():
         context.run_migrations()
 
