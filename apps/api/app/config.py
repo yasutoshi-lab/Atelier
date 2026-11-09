@@ -1,0 +1,79 @@
+"""環境変数の読み込み（doc/design/app-architecture.md の 5.6 節）。
+
+値は環境変数だけから読む。`.env` の読み込みと `.config/*.json` の展開は
+ルートの起動スクリプトが行う。
+相対パスの既定（`../../logs/server.json`・`../../data`）は apps/api からの相対で、
+作業ディレクトリによらず apps/api の場所から解決する。
+"""
+
+from functools import lru_cache
+from pathlib import Path
+from typing import Annotated, Literal
+
+from pydantic import field_validator
+from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
+
+# apps/api（このファイルは apps/api/app/config.py）
+API_DIR = Path(__file__).resolve().parent.parent
+
+
+def _resolve(path: Path) -> Path:
+    """相対パスを apps/api から解決する。絶対パス（コンテナの `/data` など）はそのまま。"""
+    return path if path.is_absolute() else (API_DIR / path).resolve()
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(case_sensitive=True, extra="ignore")
+
+    # Phase 0 では未設定でも起動できるよう None を既定にしている。
+    # Phase 2（DB と認証）で必須に変え、無ければ起動で落とす。
+    DATABASE_URL: str | None = None  # postgresql+psycopg://atelier:…@127.0.0.1:5432/atelier
+    SESSION_SECRET: str | None = None  # Cookie と一時トークンの署名鍵（32 バイト以上）
+
+    VLLM_URL: str = "http://127.0.0.1:8091"
+    VLLM_INFO_FILE: Path = Path("../../logs/server.json")
+    DATA_DIR: Path = Path("../../data")
+
+    COOKIE_SECURE: bool = False
+    ALLOWED_ORIGINS: Annotated[list[str], NoDecode] = ["http://localhost:3000"]
+    DEBUG: bool = False
+
+    GITHUB_CLIENT_ID: str | None = None
+    GITHUB_CLIENT_SECRET: str | None = None
+    GITHUB_REDIRECT_URL: str | None = None  # 無ければ github_redirect_url が組み立てる
+    GITHUB_ORG: str = ""
+    ADMIN_GITHUB_LOGIN: str = ""
+
+    MAIL_PROVIDER: Literal["none", "smtp"] = "none"
+    MAIL_SMTP_HOST: str | None = None
+    MAIL_SMTP_PORT: int = 587
+    MAIL_SMTP_USER: str | None = None
+    MAIL_SMTP_PASSWORD: str | None = None
+    MAIL_SMTP_FROM: str | None = None
+
+    SESSION_IDLE_HOURS: int = 12
+    SESSION_REMEMBER_DAYS: int = 30
+    MAX_QUEUED_PER_USER: int = 5
+
+    @field_validator("ALLOWED_ORIGINS", mode="before")
+    @classmethod
+    def _split_origins(cls, value: object) -> object:
+        if isinstance(value, str):
+            return [o.strip().rstrip("/") for o in value.split(",") if o.strip()]
+        return value
+
+    @field_validator("VLLM_INFO_FILE", "DATA_DIR", mode="after")
+    @classmethod
+    def _resolve_path(cls, value: Path) -> Path:
+        return _resolve(value)
+
+    @property
+    def github_redirect_url(self) -> str:
+        if self.GITHUB_REDIRECT_URL:
+            return self.GITHUB_REDIRECT_URL
+        return f"{self.ALLOWED_ORIGINS[0]}/api/auth/github/callback"
+
+
+@lru_cache
+def get_settings() -> Settings:
+    return Settings()

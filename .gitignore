@@ -16,3 +16,14 @@ logs/*
 
 # 認証情報
 .env
+
+# アプリ（#34）
+data/
+.config/config.*.local.json
+node_modules/
+apps/web/.next/
+apps/web/next-env.d.ts
+apps/*/node_modules/
+apps/api/.venv/
+.pytest_cache/
+.ruff_cache/

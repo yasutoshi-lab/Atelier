@@ -1,0 +1,3 @@
+# PostgreSQL 17。pg_trgm は公式イメージに同梱なので、初回の初期化で CREATE EXTENSION するだけ
+FROM postgres:17
+COPY docker/db/init.sql /docker-entrypoint-initdb.d/10-init.sql

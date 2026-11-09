@@ -1,0 +1,29 @@
+# Atelier with Qwen のサービス一式。profile で起こす範囲を変える。
+#   db だけ（start:dev / start:local）: docker compose --profile db up -d --wait
+#   全部（start:container。Phase 5）  : docker compose --profile all up --build
+# ポートとパスワードは scripts/config.mjs が環境変数（DB_PORT・DB_PASSWORD）に展開する。
+
+services:
+  db:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.db
+    profiles: [db, all]
+    environment:
+      POSTGRES_USER: atelier
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-atelier}
+      POSTGRES_DB: atelier
+    ports:
+      # ホストの中からだけつなぐ（LAN には出さない）
+      - "127.0.0.1:${DB_PORT:-5432}:5432"
+    volumes:
+      - atelier-db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "atelier", "-d", "atelier"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+    restart: unless-stopped
+
+volumes:
+  atelier-db:
