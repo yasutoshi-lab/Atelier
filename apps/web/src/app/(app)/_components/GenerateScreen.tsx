@@ -1,0 +1,579 @@
+"use client";
+
+// 生成（/）。見た目の正本は mocks/pc/01・mobile/01・02、機能は ui-requirements 5.1 節。
+// - 入力（プロンプト・条件・参考画像の並び・いまのジョブ）は localStorage、参考画像の実体は IndexedDB
+// - 送信は POST /api/jobs/generate（multipart。参考画像は ref_images[] で一緒に送る）
+// - 進み具合は lib/events.ts（SSE。切れたら 5 秒ごとのポーリング）
+// - ?job=<id> でそのジョブの結果を出し、?from=<id> でそのジョブの条件を欄に読み込む（ジョブ画面から来る）
+
+import { useRouter, useSearchParams } from "next/navigation";
+import { useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import useSWR from "swr";
+import { Button, ButtonHint, cx, Notice, Spinner, TextArea } from "@/components/ui";
+import { api, ApiError } from "@/lib/api";
+import { describeError, errorMessage } from "@/lib/errors";
+import { jobEvents, jobFromEvent, useJobEvents, waitForJob } from "@/lib/events";
+import { DEFAULT_SECONDS_PER_IMAGE, fileUrl, formatAbout, jobStartIn, modelDefaults } from "@/lib/jobs";
+import {
+  addRecent,
+  DEFAULT_FORM,
+  loadForm,
+  loadRecent,
+  saveForm,
+  type GenerateFormState,
+  type RecentImage,
+} from "@/lib/persist";
+import type { Job, JobAccepted, ServerStatus, TranslateTarget } from "@/lib/types";
+import {
+  buildGenerateBody,
+  MAX_REF_IMAGES,
+  refLimitHint,
+  resolveSize,
+  validateForm,
+  type FormErrors,
+} from "./form";
+import styles from "./generate.module.css";
+import { ImageViewer, type ViewerImage } from "./ImageViewer";
+import { Options, optionsSummary } from "./Options";
+import { OptionsSheet } from "./OptionsSheet";
+import { RefImages } from "./RefImages";
+import { ResultPane } from "./ResultPane";
+import { useRefImages } from "./useRefImages";
+
+const SERVER_STATUS_KEY = "/api/server/status";
+
+function subscribeNothing() {
+  return () => {};
+}
+
+/** 入力は localStorage から戻すので、ブラウザで描くまで中身を出さない（水和のずれを避ける）。 */
+export function GenerateScreen() {
+  const mounted = useSyncExternalStore(subscribeNothing, () => true, () => false);
+  if (!mounted) {
+    return (
+      <div className={styles.screen} aria-busy="true">
+        <Spinner label="読み込み中" />
+      </div>
+    );
+  }
+  return <GenerateForm />;
+}
+
+/** 422 の欄の位置 → 画面の欄 */
+const FIELD_BY_LOC: Record<string, keyof FormErrors> = {
+  prompt: "prompt",
+  seed: "seed",
+  steps: "steps",
+  cfg_scale: "cfg",
+  ref_images: "refs",
+  "ref_images[]": "refs",
+};
+
+function fieldErrors(err: ApiError): FormErrors {
+  const out: FormErrors = {};
+  for (const f of err.fields) {
+    const key = FIELD_BY_LOC[String(f.loc[0] ?? "")];
+    if (key) out[key] = errorMessage("invalid");
+  }
+  return out;
+}
+
+function imagesToRecent(job: Job): RecentImage[] {
+  return (job.images ?? [])
+    .slice()
+    .reverse()
+    .map((img) => ({
+      id: img.id,
+      jobId: job.id,
+      seed: img.seed ?? null,
+      width: img.width ?? null,
+      height: img.height ?? null,
+      prompt: String(job.params.prompt ?? ""),
+    }));
+}
+
+function GenerateForm() {
+  const router = useRouter();
+  const search = useSearchParams();
+  const promptId = useId();
+  const refsLabelId = useId();
+  const promptRef = useRef<HTMLTextAreaElement>(null);
+
+  const [form, setForm] = useState<GenerateFormState>(() => {
+    const saved = loadForm();
+    const jobParam = search.get("job");
+    return jobParam ? { ...saved, currentJobId: jobParam } : saved;
+  });
+  const [recent, setRecent] = useState<RecentImage[]>(() => loadRecent().filter((r) => r.jobId !== form.currentJobId));
+  const [errors, setErrors] = useState<FormErrors>({});
+  const [notice, setNotice] = useState<string | null>(null);
+  const [submitting, setSubmitting] = useState(false);
+  const [translating, setTranslating] = useState<TranslateTarget | null>(null);
+  const [cancelling, setCancelling] = useState(false);
+  const [sheetOpen, setSheetOpen] = useState(false);
+  const [viewer, setViewer] = useState<(ViewerImage & { jobId?: string }) | null>(null);
+  const translateAbort = useRef<AbortController | null>(null);
+
+  const patch = useCallback((p: Partial<GenerateFormState>) => setForm((f) => ({ ...f, ...p })), []);
+
+  // 入力を保存する（打つたびに。localStorage は同期で速い）
+  useEffect(() => saveForm(form), [form]);
+
+  const onIdsChange = useCallback((refIds: string[]) => patch({ refIds }), [patch]);
+  const refs = useRefImages(form.refIds, onIdsChange);
+
+  const { data: server } = useSWR<ServerStatus>(SERVER_STATUS_KEY, { refreshInterval: 5000 });
+  const defaults = modelDefaults(server);
+  const perImage = DEFAULT_SECONDS_PER_IMAGE;
+
+  // いまのジョブ（SSE の値を優先。無ければ 1 回読む）
+  const events = useJobEvents();
+  const liveJob = form.currentJobId ? events.jobs[form.currentJobId] : undefined;
+  const { data: fetched } = useSWR<Job | { job: Job }>(
+    form.currentJobId && !liveJob ? `/api/jobs/${encodeURIComponent(form.currentJobId)}` : null,
+    {
+      revalidateOnFocus: false,
+      onError: (err) => {
+        if (err instanceof ApiError && err.status === 404) patch({ currentJobId: null });
+      },
+    },
+  );
+  const currentJob: Job | null = useMemo(() => {
+    const base = liveJob ?? jobFromEvent(fetched) ?? null;
+    if (!base) return null;
+    // 位置は行列の値が新しい（ほかのジョブが終わるたびに queue が届く）
+    const item = events.queue?.items.find((i) => i.job_id === base.id);
+    return item && base.status === "queued" && base.queue?.position !== item.position
+      ? { ...base, queue: { position: item.position, eta_seconds: base.queue?.eta_seconds ?? item.eta_seconds } }
+      : base;
+  }, [liveJob, fetched, events.queue]);
+
+  // 終わったジョブの画像を「この画面の結果」に残す（画面の state には、次のジョブに移るときに入れる）
+  useEffect(() => {
+    if (currentJob?.status === "done" && currentJob.images?.length) addRecent(imagesToRecent(currentJob));
+  }, [currentJob]);
+
+  /** いまのジョブの画像を「この画面の結果」へ送ってから、次のジョブに切り替える */
+  const switchJob = useCallback(
+    (jobId: string | null) => {
+      if (currentJob?.images?.length) {
+        const prev = imagesToRecent(currentJob);
+        setRecent((r) => [...prev, ...r.filter((x) => !prev.some((p) => p.id === x.id))].slice(0, 24));
+      }
+      patch({ currentJobId: jobId });
+    },
+    [currentJob, patch],
+  );
+
+  // ?job= / ?from= を読み終えたら URL から外す
+  const fromParam = search.get("from");
+  const jobParam = search.get("job");
+  const addRef = refs.add;
+  useEffect(() => {
+    if (!fromParam && !jobParam) return;
+    let alive = true;
+    (async () => {
+      if (fromParam) {
+        try {
+          const job = jobFromEvent(await api<Job | { job: Job }>(`/api/jobs/${encodeURIComponent(fromParam)}`));
+          if (job && alive) {
+            const p = job.params;
+            patch({
+              prompt: String(p.prompt ?? ""),
+              promptJa: p.prompt_ja ? String(p.prompt_ja) : null,
+              undoPrompt: null,
+              n: Math.min(4, Math.max(1, Number(p.n ?? job.progress?.total ?? 1))),
+              seed: p.seed != null ? String(p.seed) : "",
+              steps: p.steps != null ? String(p.steps) : "",
+              cfg: p.cfg_scale != null ? String(p.cfg_scale) : "",
+              negative: String(p.negative_prompt ?? ""),
+            });
+            const ids = job.ref_image_ids ?? [];
+            if (ids.length) {
+              const blobs = await Promise.all(
+                ids.slice(0, MAX_REF_IMAGES).map((id) =>
+                  fetch(fileUrl(id), { credentials: "same-origin" })
+                    .then((r) => (r.ok ? r.blob() : null))
+                    .catch(() => null),
+                ),
+              );
+              const files = blobs.filter((b): b is Blob => !!b).map((b, i) => new File([b], `ref-${i + 1}`, { type: b.type }));
+              if (alive) {
+                for (const id of [...form.refIds]) refs.remove(id);
+                await addRef(files);
+              }
+            }
+            if (alive) setNotice(null);
+          }
+        } catch (e) {
+          if (alive) setNotice(describeError(e));
+        }
+      }
+      if (alive) router.replace("/", { scroll: false });
+    })();
+    return () => {
+      alive = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- URL の値が変わったときだけ
+  }, [fromParam, jobParam]);
+
+  // 貼り付けで参考画像を足す（文字の貼り付けはそのまま）
+  useEffect(() => {
+    function onPaste(e: ClipboardEvent) {
+      const files = Array.from(e.clipboardData?.files ?? []).filter((f) => f.type.startsWith("image/"));
+      if (files.length === 0) return;
+      e.preventDefault();
+      void addRef(files).then((dropped) => {
+        if (dropped > 0) setErrors((er) => ({ ...er, refs: `参考画像は ${MAX_REF_IMAGES} 枚までです。` }));
+      });
+    }
+    document.addEventListener("paste", onPaste);
+    return () => document.removeEventListener("paste", onPaste);
+  }, [addRef]);
+
+  useEffect(() => () => translateAbort.current?.abort(), []);
+
+  const { size, dims } = resolveSize(form.aspect, refs.items);
+  const queueItems = events.queue?.items ?? [];
+  // 送る前の「開始まで」は行列が空になるまでの目安。待っている自分のジョブには、その前の分だけ
+  const startIn = events.queue ? events.queue.eta_seconds : null;
+  const currentStartIn = currentJob?.status === "queued" ? jobStartIn(currentJob, queueItems) : null;
+  const cfgValue = form.cfg.trim() ? Number(form.cfg) : defaults.cfg_scale;
+  const refWarn = refs.items.length > refLimitHint(cfgValue);
+  const busy = submitting || translating != null;
+
+  async function addFiles(files: File[]) {
+    const dropped = await refs.add(files);
+    setErrors((er) => ({ ...er, refs: dropped > 0 ? `参考画像は ${MAX_REF_IMAGES} 枚までです。` : undefined }));
+  }
+
+  async function submit(override?: Partial<GenerateFormState>) {
+    if (busy) return;
+    const f = { ...form, ...override };
+    const errs = validateForm(f, refs.items.length);
+    setErrors(errs);
+    if (Object.keys(errs).length) {
+      if (errs.prompt) promptRef.current?.focus();
+      else if (errs.seed || errs.steps || errs.cfg) setSheetOpen(true);
+      return;
+    }
+    setSubmitting(true);
+    setNotice(null);
+    try {
+      const body = buildGenerateBody(f, size, refs.items);
+      const res = await api<JobAccepted>("/api/jobs/generate", { method: "POST", body });
+      const job: Job = { ...res.job, queue: res.job.queue ?? res.queue ?? null };
+      jobEvents().upsertJob(job);
+      switchJob(job.id);
+      void jobEvents().refresh().catch(() => {});
+    } catch (e) {
+      if (e instanceof ApiError && e.kind === "invalid" && e.fields.length) setErrors(fieldErrors(e));
+      setNotice(describeError(e));
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  /** 拡大画面の「もう 1 枚」: その画像のジョブの条件で 1 枚（seed を渡せばそのシードで） */
+  async function again(seed: number | null) {
+    const jobId = viewer?.jobId ?? form.currentJobId;
+    if (!jobId) return;
+    setSubmitting(true);
+    setNotice(null);
+    try {
+      const job = jobFromEvent(await api<Job | { job: Job }>(`/api/jobs/${encodeURIComponent(jobId)}`));
+      if (!job) throw new ApiError(404, "not_found", "");
+      const p = job.params;
+      const fd = new FormData();
+      fd.set("prompt", String(p.prompt ?? ""));
+      if (p.prompt_ja) fd.set("prompt_ja", String(p.prompt_ja));
+      fd.set("size", String(p.size ?? size));
+      fd.set("n", "1");
+      if (p.steps != null) fd.set("steps", String(p.steps));
+      if (p.cfg_scale != null) fd.set("cfg_scale", String(p.cfg_scale));
+      if (p.negative_prompt) fd.set("negative_prompt", String(p.negative_prompt));
+      if (seed != null) fd.set("seed", String(seed));
+      for (const id of job.ref_image_ids ?? []) fd.append("ref_image_ids[]", id);
+      const res = await api<JobAccepted>("/api/jobs/generate", { method: "POST", body: fd });
+      jobEvents().upsertJob(res.job);
+      setViewer(null);
+      switchJob(res.job.id);
+    } catch (e) {
+      setViewer(null);
+      setNotice(describeError(e));
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  async function translate(target: TranslateTarget) {
+    const text = form.prompt.trim();
+    if (!text) {
+      setErrors((er) => ({ ...er, prompt: "訳す文を入れてください。" }));
+      promptRef.current?.focus();
+      return;
+    }
+    const abort = new AbortController();
+    translateAbort.current = abort;
+    setTranslating(target);
+    setNotice(null);
+    try {
+      const res = await api<JobAccepted | { text: string }>("/api/jobs/translate", {
+        method: "POST",
+        json: { text, target },
+        signal: abort.signal,
+      });
+      let translated: string | undefined;
+      if ("text" in res && typeof res.text === "string") {
+        translated = res.text;
+      } else if ("job" in res) {
+        jobEvents().upsertJob(res.job);
+        const done =
+          res.job.status === "done" ? res.job : await waitForJob(res.job.id, { signal: abort.signal });
+        if (done.status !== "done") throw new ApiError(500, done.error?.kind ?? "unknown", "");
+        translated = typeof done.result?.text === "string" ? done.result.text : undefined;
+      }
+      if (!translated) throw new ApiError(500, "unknown", "");
+      const original = form.prompt;
+      setForm((f) => ({
+        ...f,
+        undoPrompt: original,
+        prompt: translated,
+        promptJa: target === "en" ? original : null,
+      }));
+      setErrors((er) => ({ ...er, prompt: undefined }));
+    } catch (e) {
+      if ((e as Error)?.name !== "AbortError") setNotice(describeError(e));
+    } finally {
+      if (translateAbort.current === abort) translateAbort.current = null;
+      setTranslating(null);
+    }
+  }
+
+  function undoTranslate() {
+    if (form.undoPrompt == null) return;
+    patch({ prompt: form.undoPrompt, undoPrompt: null, promptJa: null });
+  }
+
+  async function cancel() {
+    if (!currentJob) return;
+    setCancelling(true);
+    try {
+      const res = await api<Job | { job: Job } | undefined>(`/api/jobs/${encodeURIComponent(currentJob.id)}/cancel`, {
+        method: "POST",
+      });
+      const job = jobFromEvent(res);
+      if (job) jobEvents().upsertJob(job);
+      else jobEvents().upsertJob({ ...currentJob, cancel_requested: true });
+    } catch (e) {
+      setNotice(describeError(e));
+    } finally {
+      setCancelling(false);
+    }
+  }
+
+  async function retry() {
+    if (!currentJob) return;
+    const kind = currentJob.error?.kind;
+    if (currentJob.status === "failed" && (kind === "vram" || kind === "invalid")) {
+      // 条件を直す必要がある。欄の値はそのままなので、送り直すだけにしない
+      promptRef.current?.focus();
+      setNotice(errorMessage(kind));
+      return;
+    }
+    setSubmitting(true);
+    try {
+      const res = await api<JobAccepted>(`/api/jobs/${encodeURIComponent(currentJob.id)}/retry`, { method: "POST" });
+      jobEvents().upsertJob(res.job);
+      switchJob(res.job.id);
+    } catch (e) {
+      setNotice(describeError(e));
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  function onKeyDown(e: React.KeyboardEvent) {
+    if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) {
+      e.preventDefault();
+      void submit();
+    }
+  }
+
+  const promptLen = [...form.prompt].length;
+  const estimate = `${form.n} 枚 · 目安 ${formatAbout(form.n * perImage)}`;
+  const startText = startIn == null ? "" : startIn > 0 ? `開始まで ${formatAbout(startIn)}` : "すぐに始まります";
+  const translateButtons = (
+    <>
+      <Button variant="ghost" size="sm" disabled={busy} onClick={() => translate("en")}>
+        日本語 → 英語
+      </Button>
+      <Button variant="ghost" size="sm" disabled={busy} onClick={() => translate("ja")}>
+        英語 → 日本語
+      </Button>
+    </>
+  );
+
+  return (
+    <div className={styles.screen} onKeyDown={onKeyDown}>
+      <form
+        className={styles.panel}
+        aria-label="生成の条件"
+        noValidate
+        onSubmit={(e) => {
+          e.preventDefault();
+          void submit();
+        }}
+      >
+        <div className={styles.panelBody}>
+          {/* プロンプト */}
+          <div>
+            <div className={cx(styles.labelRow, styles.pcOnly)}>
+              <label htmlFor={promptId}>プロンプト</label>
+              <span className="muted mono">{promptLen}</span>
+            </div>
+            <div className={cx(styles.promptBox, errors.prompt && styles.promptBoxInvalid)}>
+              <TextArea
+                ref={promptRef}
+                id={promptId}
+                aria-label="プロンプト"
+                rows={6}
+                className={styles.prompt}
+                value={form.prompt}
+                readOnly={translating != null}
+                invalid={!!errors.prompt}
+                aria-describedby={errors.prompt ? `${promptId}-error` : undefined}
+                placeholder="作りたい画像を日本語か英語で書いてください"
+                onChange={(e) => {
+                  const prompt = e.currentTarget.value;
+                  patch(prompt.trim() ? { prompt } : { prompt, promptJa: null, undoPrompt: null });
+                  if (errors.prompt) setErrors((er) => ({ ...er, prompt: undefined }));
+                }}
+              />
+              <div className={styles.promptTools}>
+                {translateButtons}
+                <Button variant="ghost" size="sm" disabled={busy || form.undoPrompt == null} onClick={undoTranslate}>
+                  戻す
+                </Button>
+                {translating ? <Spinner label="翻訳中" showLabel className={styles.translating} /> : null}
+              </div>
+
+              {/* モバイル: カードの中に参考画像と条件の行 */}
+              <div className={styles.mobileRows}>
+                <div className={styles.mobileRow}>
+                  <span className={styles.mobileRowLabel} id={`${refsLabelId}-m`}>
+                    参考画像
+                  </span>
+                  <RefImages
+                    items={refs.items}
+                    onAdd={addFiles}
+                    onRemove={refs.remove}
+                    onMove={refs.move}
+                    compact
+                    disabled={submitting}
+                    labelledBy={`${refsLabelId}-m`}
+                  />
+                </div>
+                <button type="button" className={styles.mobileRow} onClick={() => setSheetOpen(true)} aria-haspopup="dialog">
+                  <span className={styles.mobileRowLabel}>条件</span>
+                  <span className="mono">{optionsSummary(form)}</span>
+                  <svg className={styles.chevron} width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+                    <path d="M9 6l6 6-6 6" />
+                  </svg>
+                </button>
+              </div>
+            </div>
+            {errors.prompt ? (
+              <p id={`${promptId}-error`} className={styles.errorText}>
+                {errors.prompt}
+              </p>
+            ) : null}
+            {errors.refs ? <p className={cx(styles.errorText, styles.mobileOnlyBlock)}>{errors.refs}</p> : null}
+          </div>
+
+          {/* PC: 参考画像 */}
+          <div className={styles.pcOnly}>
+            <div className={styles.labelRow}>
+              <span id={refsLabelId}>参考画像</span>
+              <span className="muted mono">
+                {refs.items.length} / {MAX_REF_IMAGES}
+              </span>
+            </div>
+            <RefImages
+              items={refs.items}
+              onAdd={addFiles}
+              onRemove={refs.remove}
+              onMove={refs.move}
+              disabled={submitting}
+              labelledBy={refsLabelId}
+            />
+            {errors.refs ? <p className={styles.errorText}>{errors.refs}</p> : null}
+            <p className={cx(styles.hint, refWarn && styles.warnText)}>
+              最後の画像が縦横比を決めます · CFG {cfgValue > 1 ? cfgValue.toFixed(1) : "1.0"} では{" "}
+              {refLimitHint(cfgValue)} 枚までが目安
+              {refWarn ? "（VRAM が足りなくなるかもしれません）" : ""}
+            </p>
+          </div>
+
+          {/* PC: 条件 */}
+          <div className={styles.pcOnly}>
+            <Options form={form} onChange={patch} errors={errors} dims={dims} defaults={defaults} variant="panel" />
+          </div>
+        </div>
+
+        <div className={styles.submitBar}>
+          {notice ? (
+            <Notice tone="err" className={styles.notice}>
+              {notice}
+            </Notice>
+          ) : null}
+          {server?.state === "stopped" ? (
+            <p className={cx(styles.hint, styles.warnText)}>生成サーバーが停止しています。送ったジョブは再開を待ちます。</p>
+          ) : null}
+          <div className={styles.estimate}>
+            <span>{estimate}</span>
+            <span>{startText}</span>
+          </div>
+          <Button type="submit" variant="primary" size="lg" block disabled={submitting} aria-busy={submitting || undefined}>
+            {submitting ? "送信中" : "生成する"}
+            <span className={styles.pcOnlyInline}>
+              <ButtonHint>Ctrl ↵</ButtonHint>
+            </span>
+          </Button>
+        </div>
+      </form>
+
+      <ResultPane
+        job={currentJob}
+        startIn={currentStartIn}
+        perImage={perImage}
+        recent={recent}
+        cancelling={cancelling}
+        onCancel={cancel}
+        onRetry={retry}
+        onOpen={(img) => setViewer({ ...img, jobId: (img as ViewerImage & { jobId?: string }).jobId ?? currentJob?.id })}
+      />
+
+      <OptionsSheet
+        open={sheetOpen}
+        onClose={() => setSheetOpen(false)}
+        form={form}
+        onChange={patch}
+        onReset={() =>
+          patch({
+            aspect: DEFAULT_FORM.aspect,
+            n: DEFAULT_FORM.n,
+            seed: "",
+            steps: "",
+            cfg: "",
+            negative: "",
+          })
+        }
+        errors={errors}
+        dims={dims}
+        defaults={defaults}
+      />
+      <ImageViewer image={viewer} onClose={() => setViewer(null)} onAgain={again} busy={submitting} />
+    </div>
+  );
+}

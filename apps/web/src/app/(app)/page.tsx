@@ -1,18 +1,17 @@
 // /（生成）。担当: Phase 3。見た目の正本は doc/design/mocks/pc/01_generate.html・mobile/01・02。
-// このページだけで使う部品は、この下の _components/ に置く（_ で始まるフォルダはルートにならない）。
-// 共通の部品は @/components/ui、Backend は @/lib/api（ブラウザ）・@/lib/server-api（サーバー）。
-// 画面名の <h1> はヘッダーが出す。ここには書かない。
+// 中身は _components/GenerateScreen.tsx（Client Component）。画面名の <h1> はヘッダーが出す。
 
 import type { Metadata } from "next";
-import styles from "@/app/(app)/app.module.css";
+import { Suspense } from "react";
+import { GenerateScreen } from "./_components/GenerateScreen";
 
 export const metadata: Metadata = { title: "生成" };
 
 export default function Page() {
+  // GenerateScreen は useSearchParams（?job=・?from=）を使うので Suspense で包む
   return (
-    <section className={styles.placeholder} aria-labelledby="placeholder-title">
-      <h2 id="placeholder-title">生成</h2>
-      <p>準備中</p>
-    </section>
+    <Suspense>
+      <GenerateScreen />
+    </Suspense>
   );
 }

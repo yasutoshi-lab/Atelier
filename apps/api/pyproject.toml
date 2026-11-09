@@ -14,6 +14,7 @@ dependencies = [
     "psycopg[binary,pool]>=3.3.8",
     "pydantic-settings>=2.16.2",
     "python-multipart>=0.0.33",
+    "qwen-image-core",
     "sqlalchemy[asyncio]>=2.1.8",
     "sse-starlette>=3.7.0",
     "uuid-utils>=1.2.0",
@@ -23,6 +24,9 @@ dependencies = [
 [tool.uv]
 # app/ はパッケージとしてビルドしない（uvicorn app.main:app で apps/api から読む）
 package = false
+
+[tool.uv.sources]
+qwen-image-core = { path = "../../packages/qwen_image_core", editable = true }
 
 [dependency-groups]
 dev = [

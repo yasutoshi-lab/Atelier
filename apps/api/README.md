@@ -64,3 +64,34 @@ Next.js が Backend へ中継する）。画面を通さず curl で試すとき
 `MAIL_PROVIDER=none`（既定）のときは、再設定のメールはプロセスのメモリ（`app.state.mailer.outbox`）
 に残るだけ。e2e でパスワードを試すときは管理者の一時パスワード
 （`POST /api/admin/users/{id}/password-reset`）を使う。
+
+## ジョブと生成（Phase 3）
+
+- 実行係（`app/worker/queue.py`）は lifespan で 1 つ起きる（`create_app(start_worker=False)` で止められる）。
+  vLLM への HTTP は `app/worker/vllm_client.py`、SSE の pub/sub は `app/worker/events.py`、
+  `data/` のパスと縮小版は `app/files/store.py`
+- 口: `POST /api/jobs/generate`（multipart）・`POST /api/jobs/translate`・`GET /api/jobs`・
+  `GET /api/jobs/{id}`・`POST /api/jobs/{id}/cancel`・`POST /api/jobs/{id}/retry`・
+  `GET /api/jobs/queue`・`GET /api/jobs/events`（SSE）・`POST /api/images/upload`・
+  `GET /api/images/{id}`・`/file`・`/thumb`・`GET /api/server/status`
+- テストの vLLM は**常にモック**（`tests/jobs/conftest.py` が VLLM_URL をモックに向ける）。
+  8091 の実機の vLLM にはつながない
+
+### e2e 用のモック vLLM と、ログイン済みのセッション
+
+```bash
+# モック vLLM（GPU なし。小さい PNG を返す）。振る舞いは tests/mock_vllm.py の docstring
+uv run python -m tests.mock_vllm --port 8199                  # MOCK_VLLM_DELAY=2・MOCK_VLLM_FAIL=507 も効く
+curl -s -X POST localhost:8199/_mock/config -d '{"delay": 1}' # 動いている最中に変える
+curl -s localhost:8199/_mock/requests                         # 受けた要求（image[] の順番など）
+
+# 利用者とセッションを DB に作り、Cookie atelier_session の値を 1 行で出す（テスト専用）
+export DATABASE_URL=postgresql+psycopg://atelier:atelier@127.0.0.1:5432/atelier
+uv run alembic upgrade head
+uv run python -m tests.seed_session --login e2e-user          # --role admin・--remember
+
+# Backend をモックに向けて起こす（DATA_DIR は一時ディレクトリに）
+SESSION_SECRET=e2e-secret-0123456789abcdef0123456789 VLLM_URL=http://127.0.0.1:8199 \
+  VLLM_INFO_FILE=/tmp/atelier-e2e/none.json DATA_DIR=/tmp/atelier-e2e/data \
+  uv run uvicorn app.main:app --port 8000
+```

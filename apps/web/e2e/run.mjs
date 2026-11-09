@@ -35,6 +35,8 @@ const BASE_URL = `http://localhost:${WEB_PORT}`;
 const API_ORIGIN = `http://127.0.0.1:${API_PORT}`;
 const GITHUB_URL = `http://127.0.0.1:${GH_PORT}`;
 const args = process.argv.slice(2).filter((a) => a !== "--");
+// spec を指定しなければ、認証の spec だけを流す（generate.spec.ts は e2e/run-generate.mjs が別の環境で流す）
+if (!args.some((a) => a.includes(".spec."))) args.unshift("e2e/auth.spec.ts", "e2e/screens.spec.ts");
 const screenshots = args.some((a) => /撮影/.test(a));
 
 const env = {

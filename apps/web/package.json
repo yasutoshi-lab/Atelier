@@ -10,7 +10,9 @@
     "typecheck": "next typegen && tsc --noEmit",
     "test": "vitest run",
     "test:watch": "vitest",
-    "test:e2e": "node e2e/run.mjs"
+    "test:e2e": "node e2e/run.mjs && node e2e/run-generate.mjs",
+    "test:e2e:auth": "node e2e/run.mjs",
+    "test:e2e:generate": "node e2e/run-generate.mjs"
   },
   "dependencies": {
     "next": "16.4.5",
@@ -31,6 +33,7 @@
     "@vitejs/plugin-react": "^6.2.1",
     "eslint": "^9",
     "eslint-config-next": "16.4.5",
+    "fake-indexeddb": "^6.2.7",
     "jsdom": "^31.0.0",
     "typescript": "^5",
     "vitest": "^5.1.0"
