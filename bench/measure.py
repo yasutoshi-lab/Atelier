@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import re
 import subprocess
 import sys
@@ -72,20 +73,32 @@ def meminfo() -> dict[str, int]:
 
 
 def cgroup_dir() -> Path | None:
-    """このプロセスが systemd のユニット（.service）の中にいれば、その cgroup のディレクトリを返す。"""
+    """計測用の systemd のユニットの中にいれば、その cgroup のディレクトリを返す。
+
+    ``scripts/run_job.sh`` のシステム側のユニット（.service）か、``bench/run.sh`` がユーザーの systemd で作る
+    一時的なサービス（``qwen-bench-*.service``）のとき。ログインセッションの cgroup はほかのプロセスも含むので使わない。
+    """
     try:
         line = Path("/proc/self/cgroup").read_text().strip().splitlines()[0]
     except OSError:
         return None
     path = line.split("::", 1)[-1]
     d = Path("/sys/fs/cgroup") / path.lstrip("/")
-    if path.endswith(".service") and "user@" not in path and (d / "memory.stat").exists():
+    name = path.rsplit("/", 1)[-1]
+    ours = name.startswith("qwen-bench") or (name.endswith(".service") and "user@" not in path)
+    if ours and (d / "memory.stat").exists():
         return d
     return None
 
 
+def smi_target() -> list[str]:
+    """nvidia-smi で読む GPU。CUDA_VISIBLE_DEVICES の先頭（番号か UUID）、なければ 0 番。GPU が複数ある端末向け。"""
+    first = (os.environ.get("CUDA_VISIBLE_DEVICES") or "0").split(",")[0].strip()
+    return ["-i", first or "0"]
+
+
 class Sampler:
-    """0.5 秒ごとに VRAM・RAM・スワップを測り、区間ごとの最悪値を取る。"""
+    """0.5 秒ごとに VRAM・RAM・スワップを測り、区間ごとの最悪値を取る。VRAM は計測に使う GPU 1 枚の値。"""
 
     def __init__(self) -> None:
         self.cg = cgroup_dir()
@@ -106,7 +119,7 @@ class Sampler:
     def _run(self) -> None:
         while not self.stop:
             try:
-                v = int(subprocess.run(["nvidia-smi", "--query-gpu=memory.used", "--format=csv,noheader,nounits"],
+                v = int(subprocess.run(["nvidia-smi", *smi_target(), "--query-gpu=memory.used", "--format=csv,noheader,nounits"],
                                        capture_output=True, text=True, timeout=5).stdout.split()[0])
                 self.vram = max(self.vram, v)
                 mi = meminfo()

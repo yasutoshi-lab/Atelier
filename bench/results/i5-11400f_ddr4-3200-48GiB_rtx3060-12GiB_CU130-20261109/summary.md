@@ -1,4 +1,4 @@
-# sub-pc（20261109）
+# i5-11400f_ddr4-3200-48GiB_rtx3060-12GiB_CU130（20261109）
 
 `bench/run.sh` が生成した要約。手で書き換えない。結果の読み方や気づいたことは [notes.md](notes.md) にある。
 
@@ -7,7 +7,7 @@
 | 項目 | 値 |
 |---|---|
 | CPU | 11th Gen Intel(R) Core(TM) i5-11400F @ 2.60GHz（12 スレッド） |
-| RAM | 46.9 GiB |
+| RAM | DDR4-3200・48 GiB（4 枚、OS から 46.9 GiB） |
 | GPU | NVIDIA GeForce RTX 3060（VRAM 12,288 MiB、compute capability 8.6、PCIe Gen4 x16） |
 | マザーボード | ASUSTeK COMPUTER INC. TUF GAMING B560M-PLUS |
 | OS | Ubuntu 24.04.5 LTS（カーネル 6.8.0-149-generic） |

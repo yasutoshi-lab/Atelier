@@ -128,13 +128,33 @@ def sheet(raw: Path, runs: list[dict], key: str, dest: Path) -> bool:
     return True
 
 
+def ram_desc(hw: dict) -> str:
+    """例: DDR5-4800・64 GiB（2 枚、OS から 62.5 GiB）。DMI が無い古い記録は OS から見える容量だけ。"""
+    seen = f"{hw['ram_bytes'] / 1024**3:.1f} GiB"
+    r = hw.get("ram") or {}
+    if not r.get("installed_bytes"):
+        return seen
+    return f"{r.get('type')}-{r.get('speed_mts')}・{r['installed_bytes'] / 1024**3:.0f} GiB（{r.get('modules')} 枚、OS から {seen}）"
+
+
+def used_gpu(hw: dict) -> dict:
+    """計測に使った GPU。複数あれば used の付いたもの、古い記録（used なし）は先頭。"""
+    gs = hw.get("gpus") or []
+    return next((g for g in gs if g.get("used")), gs[0] if gs else {})
+
+
+def gpu_note(hw: dict) -> str:
+    n = len(hw.get("gpus") or [])
+    return f"（{n} 枚のうち 1 枚を使用）" if n > 1 else ""
+
+
 def fmt(v, suffix: str = "") -> str:
     return "—" if v is None else f"{v:,}{suffix}" if isinstance(v, int) else f"{v}{suffix}"
 
 
 def summary_md(res: dict, env: dict) -> str:
     hw, sysinfo = env["hardware"], env["system"]
-    gpu = hw["gpus"][0] if hw["gpus"] else {}
+    gpu = used_gpu(hw)
     pk = sysinfo["packages"]
     lines = [
         f"# {res['name']}（{res['date']}）",
@@ -147,9 +167,9 @@ def summary_md(res: dict, env: dict) -> str:
         "| 項目 | 値 |",
         "|---|---|",
         f"| CPU | {hw['cpu']}（{hw['cpu_threads']} スレッド） |",
-        f"| RAM | {hw['ram_bytes'] / 1024**3:.1f} GiB |",
+        f"| RAM | {ram_desc(hw)} |",
         f"| GPU | {gpu.get('name')}（VRAM {gpu.get('vram_mib', 0):,} MiB、compute capability {gpu.get('compute_capability')}、"
-        f"PCIe Gen{gpu.get('pcie_gen_max')} x{gpu.get('pcie_width_max')}） |",
+        f"PCIe Gen{gpu.get('pcie_gen_max')} x{gpu.get('pcie_width_max')}）{gpu_note(hw)} |",
         f"| マザーボード | {hw.get('board_vendor')} {hw.get('board_name')} |",
         f"| OS | {sysinfo['os']}（カーネル {sysinfo['kernel']}） |",
         f"| NVIDIA ドライバ | {sysinfo['nvidia_driver']['version']}（CUDA {sysinfo['nvidia_driver']['cuda']}） |",

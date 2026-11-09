@@ -20,11 +20,13 @@ from importlib import metadata
 from pathlib import Path
 
 root = Path(sys.argv[1])
+sys.path.insert(0, str(root / "bench"))
+os.environ["LC_ALL"] = "C"  # lscpu などの項目名を英語にする（日本語ロケールでは「モデル名」になる）
 
 
 def run(*cmd: str) -> str:
     try:
-        return subprocess.run(cmd, capture_output=True, text=True, timeout=30).stdout.strip()
+        return subprocess.run(cmd, capture_output=True, text=True, timeout=30, env={**os.environ, "LC_ALL": "C"}).stdout.strip()
     except (OSError, subprocess.SubprocessError):
         return ""
 
@@ -50,14 +52,18 @@ def meminfo_bytes(key: str) -> int | None:
 
 
 def gpus() -> list[dict]:
-    fields = ["name", "memory.total", "compute_cap", "pcie.link.gen.max", "pcie.link.width.max", "power.limit"]
+    """端末の GPU をすべて記録し、計測に使う 1 枚（CUDA_VISIBLE_DEVICES の先頭、なければ 0 番）に used を付ける。
+    UUID は個体を特定できるので記録しない。"""
+    fields = ["index", "uuid", "name", "memory.total", "compute_cap", "pcie.link.gen.max", "pcie.link.width.max", "power.limit"]
     out = run("nvidia-smi", f"--query-gpu={','.join(fields)}", "--format=csv,noheader,nounits")
+    first = (os.environ.get("CUDA_VISIBLE_DEVICES") or "0").split(",")[0].strip()
     res = []
     for ln in out.splitlines():
         v = [x.strip() for x in ln.split(",")]
         if len(v) == len(fields):
-            res.append({"name": v[0], "vram_mib": int(float(v[1])), "compute_capability": v[2],
-                        "pcie_gen_max": v[3], "pcie_width_max": v[4], "power_limit_w": v[5]})
+            res.append({"index": int(v[0]), "name": v[2], "vram_mib": int(float(v[3])), "compute_capability": v[4],
+                        "pcie_gen_max": v[5], "pcie_width_max": v[6], "power_limit_w": v[7],
+                        "used": first in (v[0], v[1])})
     return res
 
 
@@ -105,17 +111,36 @@ def git_commit() -> str | None:
     return run("git", "-C", str(root), "rev-parse", "--short", "HEAD") or None
 
 
+def cpu_model() -> str | None:
+    for ln in (read("/proc/cpuinfo") or "").splitlines():
+        if ln.lower().startswith("model name"):
+            return ln.split(":", 1)[1].strip()
+    return None
+
+
+def ram_and_name() -> tuple[dict, str | None]:
+    try:
+        import plan  # bench/plan.py（端末の呼び名と、udev から読む RAM の情報）
+        return plan.ram_info(), plan.hw_name()
+    except Exception:  # noqa: BLE001  ドライバが無いなどで止まっても、ほかの項目は出す
+        return {}, None
+
+
 cpu = lscpu()
+ram, name = ram_and_name()
 profile = root / ".venv/device-profile.json"
 env = {
+    "name": name,
     "hardware": {
-        "cpu": cpu.get("Model name"),
+        "cpu": cpu.get("Model name") or cpu_model(),
         "cpu_sockets": cpu.get("Socket(s)"),
         "cpu_cores_per_socket": cpu.get("Core(s) per socket"),
         "cpu_threads": os.cpu_count(),
         "arch": platform.machine(),
         "ram_bytes": meminfo_bytes("MemTotal"),
         "swap_bytes": meminfo_bytes("SwapTotal"),
+        # 搭載メモリの世代・実際の速度（MT/s）・定格の速度・搭載容量・枚数。udev が DMI から読んだ値（root 不要）
+        "ram": ram,
         "gpus": gpus(),
         # 型番だけを記録する（board_serial・product_uuid などは読まない）
         "board_vendor": read("/sys/class/dmi/id/board_vendor"),
@@ -131,6 +156,7 @@ env = {
         "packages": pkgs(),
         "build_variant": json.loads(profile.read_text()).get("variant") if profile.exists() else None,
     },
+    "cuda_visible_devices": os.environ.get("CUDA_VISIBLE_DEVICES"),
     "repo_commit": git_commit(),
     "autoconfig": autoconfig(),
 }

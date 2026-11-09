@@ -1,6 +1,6 @@
 {
  "schema": 1,
- "name": "sub-pc",
+ "name": "i5-11400f_ddr4-3200-48GiB_rtx3060-12GiB_CU130",
  "date": "20261109",
  "model": "turbo",
  "repo": "abenzerps/Qwen-Image-2.1-Turbo-Quantized",

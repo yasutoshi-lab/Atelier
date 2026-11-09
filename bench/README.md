@@ -7,15 +7,26 @@
 
 ```bash
 scripts/setup.sh                 # まだなら
-bench/run.sh --name sub-pc       # 端末の呼び名を付けて流す
+bench/run.sh                     # 端末の呼び名はハードウェアから付ける（下記）
 ```
 
 `run.sh` は次を順に行い、結果を `bench/results/<端末名>-<日付>/` に保存する。
+**端末名はハードウェアから付ける。** 形は `CPU_RAM_GPU_CUDA` で、各部は次のとおり（`bench/plan.py --hw-name` で確かめられる）。
+**ホスト名・IP アドレスは結果に残さない**（ホスト名と同じ名前を `--name` に渡すと止まる）。
+
+| 部分 | 中身 | 例 |
+|---|---|---|
+| CPU | 型番（メーカー名・世代・周波数は省く） | `i9-14900hx`、`i5-11400f` |
+| RAM | 世代-実際の速度（MT/s）-搭載容量。udev が DMI から読む値で、root は要らない | `ddr5-4800-64GiB`、`ddr4-3200-48GiB` |
+| GPU | 型番-VRAM。型番が数字で始まるときは `rtx` とつなげる | `rtx4090-laptop-16GiB`、`rtx-a6000-48GiB` |
+| CUDA | `setup.sh` が選んだビルド | `CU130`、`CU129` |
+
+例: `i9-14900hx_ddr5-4800-64GiB_rtx4090-laptop-16GiB_CU130`。同じ構成の端末が 2 台あるときは、`--name` で末尾に `-b` などを付けて分ける。
 
 1. **環境の収集**（`collect_env.sh` → `env.json`）
 2. **組み合わせの決定**（`plan.py` → `plan.json`）。`scripts/autoconfig.py` の見積もりで、VRAM と RAM に収まる量子化×オフロード方式をすべて選ぶ
-3. **GGUF の取得**。足りない量子化を `scripts/download.sh` で取得し、SHA256 を照合する（`--no-download` で飛ばす）
-4. **計測**（`measure.py`）。`scripts/run_job.sh` で、メモリ上限付きの systemd のユニット `qwen-bench-<端末名>` として動かし、終わるまで待つ。sudo の権限が要る（`--no-job` でこのシェルで直接動かす）
+3. **GGUF の取得**。足りない量子化を `scripts/download.sh` で取得し、SHA256 を照合する（`--no-download` で飛ばす）。途中で止まったら 5 回までやり直し、2 回目からは xet を使わず HTTP で取る
+4. **計測**（`measure.py`）。メモリ上限を付けて動かし、終わるまで待つ。sudo が使えれば `scripts/run_job.sh` でシステム側のユニット `qwen-bench-<端末名>` として、使えなければユーザーの systemd の一時的なサービス `qwen-bench-<端末名>.service` として動かす（`--job` で選べる。`--no-job` はこのシェルで直接、上限なし）
 5. **集計**（`score.py` → `result.json`・`summary.md`・`sheet_<条件>.jpg`）
 6. **一覧の更新**（`report.py` → `doc/benchmarks.md`）
 
@@ -26,11 +37,14 @@ bench/run.sh --name sub-pc       # 端末の呼び名を付けて流す
 画像やサーバーのログなどの生データは `outputs/bench/<端末名>-<日付>/` に残す（git では追跡しない）。
 
 ```bash
-bench/run.sh --name sub-pc --quants Q8_0 --offloads full-layer --conditions t2i   # 1 組・1 条件だけ測る
-bench/run.sh --name sub-pc --date 20261109                                        # 中断した計測を続ける
-sudo systemctl stop qwen-bench-sub-pc                                             # 計測を止める
+bench/run.sh --quants Q8_0 --offloads full-layer --conditions t2i               # 1 組・1 条件だけ測る
+bench/run.sh --date 20261109                                                      # 中断した計測を続ける
+sudo systemctl stop qwen-bench-<端末名>                                           # 計測を止める（--job user なら systemctl --user stop qwen-bench-<端末名>.service）
 .venv/bin/python bench/report.py                                                  # doc/benchmarks.md だけ作り直す
 ```
+
+GPU が複数ある端末では、1 枚で測る。使う GPU は `CUDA_VISIBLE_DEVICES=1 bench/run.sh` のように選ぶ（既定は 0 番）。
+端末名と VRAM の値はその 1 枚のもので、`env.json` にはすべての GPU と、どれを使ったか（`used`）を残す。
 
 測るときは、ほかに GPU やメモリを使う作業を止めておく。計測用のサーバーはポート 8091 で起動するので、
 Web UI などでサーバーを動かしていれば先に止める（動いていると、起動できずに失敗として記録される）。
@@ -45,12 +59,12 @@ Web UI などでサーバーを動かしていれば先に止める（動いて�
 | `ref`（参考画像 1 枚） | 参考画像に合わせる（1024×1024） | 8 | 1.0 | リンゴを洋梨に替える・テーブルを白い大理石にする | 1, 2 | 4 |
 
 - モデルは Turbo 版（`abenzerps/Qwen-Image-2.1-Turbo-Quantized` のリビジョン `24d33dd`）。ネガティブプロンプトは空白 1 文字
-- 参考画像は [assets/ref_apple.jpg](assets/ref_apple.jpg)。`t2i` のリンゴのプロンプトで生成した画像（sub-pc、Turbo 版・Q8_0・full-layer・シード 1）。
+- 参考画像は [assets/ref_apple.jpg](assets/ref_apple.jpg)。`t2i` のリンゴのプロンプトで生成した画像（RTX 3060 の端末、Turbo 版・Q8_0・full-layer・シード 1）。
   はじめは生成したカフェの画像で「雪の夜にする」「椅子に猫を足す」を試したが、Turbo 版の 8 ステップでは指示が効かず、
   元の画像の色調が強まるだけだった（量子化・`QWEN_PREFIX_KV` を変えても同じ）。リンゴを洋梨に替える指示は効いたので、こちらにした
 - 各条件の最初に、計測しない 1 枚（シード 0）を生成して、CUDA グラフの取り込みなどを済ませてから測る
 - 生成が途中で止まったもの（サーバーのログが 90 秒進まない）は失敗として数え、サーバーを起動し直して次へ進む。VRAM 不足（HTTP 500）も失敗として数える
-- メモリ上限は RAM に合わせて決める（MemoryMax = min(48G, RAM − 4G)、MemoryHigh = MemoryMax − 4G、スワップ 0）。上限を超えるとユニットごと止められ、その組み合わせは途中までの記録になる
+- メモリ上限は、計測の直前に空いている RAM に合わせて決める（MemoryMax = min(48G, MemAvailable − 4G)、MemoryHigh = MemoryMax − 4G、スワップ 0）。VM などがメモリを使っている端末でも、ほかを圧迫しないため。上限を超えるとユニットごと止められ、その組み合わせは途中までの記録になる
 
 ## 記録する項目
 
@@ -73,7 +87,8 @@ Web UI などでサーバーを動かしていれば先に止める（動いて�
 
 `env.json` には次を記録する。個体を特定できる情報（ホスト名・シリアル番号・MAC アドレス・ユーザー名・ホームディレクトリのパス）は記録しない。
 
-- ハードウェア: CPU の型番・コア数・スレッド数、RAM とスワップの容量、GPU の型番・VRAM・compute capability・PCIe の世代とレーン数・電力上限、マザーボードのメーカーと型番
+- 端末名（`name`）
+- ハードウェア: CPU の型番・コア数・スレッド数、RAM の世代・実際の速度・定格の速度・搭載容量・枚数、OS から見える RAM とスワップの容量、GPU の型番・VRAM・compute capability・PCIe の世代とレーン数・電力上限、マザーボードのメーカーと型番
 - システム: OS、カーネル、glibc、NVIDIA ドライバと対応 CUDA、CUDA Toolkit（`nvcc` があれば）、Python、torch・vLLM・vLLM-Omni などの版、`setup.sh` が選んだビルド
 - リポジトリのコミットと、`scripts/autoconfig.py --json` の選択結果
 
