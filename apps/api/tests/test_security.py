@@ -41,7 +41,9 @@ async def test_me_returns_user_and_session(client, make_user, login_as) -> None:
     res = await client.get("/api/me")
     assert res.status_code == 200
     body = res.json()
-    assert body["user"] == {"id": str(user.id), "display_name": "Alice", "role": "user"}
+    assert body["user"]["id"] == str(user.id)
+    assert body["user"]["display_name"] == "Alice"
+    assert body["user"]["role"] == body["role"] == "user"
     assert datetime.fromisoformat(body["session"]["expires_at"]) == session.expires_at
 
 

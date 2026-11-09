@@ -1,17 +1,19 @@
-// /login（ログイン）。担当: Phase 2。見た目の正本は doc/design/mocks/pc/06_login.html。
-// このページだけで使う部品は、この下の _components/ に置く（_ で始まるフォルダはルートにならない）。
-// 共通の部品は @/components/ui、Backend は @/lib/api（ブラウザ）・@/lib/server-api（サーバー）。
+// /login（ログイン）。見た目の正本は doc/design/mocks/pc/06_login.html（結果の表示は source/Login.dc.html）。
+// GitHub から戻ったときの結果は `?error=<kind>&login=<GitHub のユーザー名>` で受け取る（ui-requirements 4.2）。
 
 import type { Metadata } from "next";
-import styles from "@/app/(auth)/auth.module.css";
+import { safeNext } from "@/lib/routes";
+import { parseLoginResult } from "../_lib/auth";
+import { LoginForm } from "./_components/LoginForm";
 
 export const metadata: Metadata = { title: "ログイン" };
 
-export default function Page() {
-  return (
-    <div className={styles.placeholder}>
-      <h1>Atelier にログイン</h1>
-      <p>準備中</p>
-    </div>
-  );
+function first(v: string | string[] | undefined): string | null {
+  return (Array.isArray(v) ? v[0] : v) ?? null;
+}
+
+export default async function Page({ searchParams }: PageProps<"/login">) {
+  const sp = await searchParams;
+  const result = parseLoginResult({ error: first(sp.error), result: first(sp.result) });
+  return <LoginForm next={safeNext(first(sp.next))} result={result} githubLogin={first(sp.login)} />;
 }

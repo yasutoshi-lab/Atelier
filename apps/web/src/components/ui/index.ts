@@ -6,6 +6,7 @@ export { Button, ButtonHint, ButtonLink, type ButtonSize, type ButtonVariant } f
 export { Checkbox, Radio } from "./Checkbox";
 export { Chip, TagChip } from "./Chip";
 export { cx } from "./cx";
+export { Dialog } from "./Dialog";
 export { EmptyState } from "./EmptyState";
 export { describedBy, Field } from "./Field";
 export { Notice, type NoticeTone } from "./Notice";

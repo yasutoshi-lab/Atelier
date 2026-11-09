@@ -46,6 +46,9 @@ class Settings(BaseSettings):
     GITHUB_CLIENT_SECRET: str | None = None
     GITHUB_REDIRECT_URL: str | None = None  # 無ければ github_redirect_url が組み立てる
     GITHUB_ORG: str = ""
+    # github.com と api.github.com の場所。e2e でモック（tests/mock_github.py）に向けるときに変える
+    GITHUB_OAUTH_URL: str = "https://github.com"
+    GITHUB_API_URL: str = "https://api.github.com"
     ADMIN_GITHUB_LOGIN: str = ""
 
     MAIL_PROVIDER: Literal["none", "smtp"] = "none"
@@ -65,6 +68,11 @@ class Settings(BaseSettings):
         if isinstance(value, str):
             return [o.strip().rstrip("/") for o in value.split(",") if o.strip()]
         return value
+
+    @field_validator("GITHUB_OAUTH_URL", "GITHUB_API_URL", mode="after")
+    @classmethod
+    def _strip_slash(cls, value: str) -> str:
+        return value.rstrip("/")
 
     @field_validator("SESSION_SECRET", mode="after")
     @classmethod

@@ -39,7 +39,7 @@ export function AccountMenu() {
 
   const name = me?.user.display_name ?? "";
   const sub = me
-    ? [me.user.github_login, me.user.role === "admin" ? "管理者" : null].filter(Boolean).join(" · ")
+    ? [me.user.github?.login, me.user.role === "admin" ? "管理者" : null].filter(Boolean).join(" · ")
     : "";
 
   return (
@@ -54,7 +54,7 @@ export function AccountMenu() {
         aria-controls={open ? menuId : undefined}
         onClick={() => setOpen((v) => !v)}
       >
-        <Avatar name={name || "?"} src={me?.user.github_avatar_url} size={30} />
+        <Avatar name={name || "?"} src={me?.user.github?.avatar_url} size={30} />
       </button>
       {open ? (
         <div id={menuId} className={styles.menu}>
