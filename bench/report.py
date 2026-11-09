@@ -31,6 +31,14 @@ def used_gpu(hw: dict) -> dict:
     return next((g for g in gs if g.get("used")), gs[0] if gs else {})
 
 
+def gpu_short(gpu: dict) -> str:
+    """表に出す GPU 名（NVIDIA・GeForce・Workstation Edition を省く）。"""
+    name = gpu.get("name") or "—"
+    for w in ("NVIDIA ", "GeForce ", " Workstation Edition"):
+        name = name.replace(w, "")
+    return name
+
+
 def gpu_note(hw: dict) -> str:
     n = len(hw.get("gpus") or [])
     return f"（{n} 枚のうち 1 枚を使用）" if n > 1 else ""
@@ -71,7 +79,7 @@ def render(items: list[tuple[Path, dict, dict]]) -> str:
         gpu = used_gpu(hw)
         rel = d.relative_to(ROOT)
         lines.append(
-            f"| {res['name']} | {res['date']} | {gpu.get('name', '—').replace('NVIDIA GeForce ', '')} {gpu.get('vram_mib', 0) // 1024} GB{gpu_note(hw)} | "
+            f"| {res['name']} | {res['date']} | {gpu_short(gpu)} {round(gpu.get('vram_mib', 0) / 1024)} GiB{gpu_note(hw)} | "
             f"{hw['cpu']} | {ram_desc(hw)} | {sysinfo['nvidia_driver']['version']} | "
             f"[summary](../{rel}/summary.md)" + (f"・[所見](../{rel}/notes.md)" if (d / "notes.md").exists() else "") + " |")
     conds: dict[str, dict] = {}
