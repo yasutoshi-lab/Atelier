@@ -330,6 +330,59 @@ scripts/serve.sh 8091          # 既定の Q5_K_M・full-layer。画質を優先
 
 - 参考画像に、実在の人物の写真や他者の著作物を使わない
 
+## 画像の説明文を作る（image-to-text）
+
+画像を渡して、その説明文（テキスト）を作らせる。画像の生成・編集と**同じサーバーのまま**使え、モデルを読み込み直す必要はない。
+Qwen-Image-2.1 の text encoder は画像も読める言語モデル（Qwen3-VL 8B）そのもので、文章を出す層（`lm_head`）まで入っているので、
+サーバーが読み込み済みの text encoder にそのまま文章を作らせている（仕組みは [仕組み](how-it-works.md#vllm-omni-へのパッチ)）。
+追加の VRAM・RAM はほぼ要らない（full-layer で VRAM のピーク 6.9 GB）。
+
+```bash
+.venv/bin/python scripts/describe.py photo.jpg                                   # 既定の指示「この画像を詳しく説明してください。」
+.venv/bin/python scripts/describe.py photo.jpg -p "Describe this image as a detailed English prompt for an image generation model."
+.venv/bin/python scripts/describe.py a.png b.png -p "2 枚の違いを一文で答えてください。" --max-tokens 128
+```
+
+説明文は標準出力に、所要時間とトークン数は標準エラーに出る。Web UI では「画像の説明」タブを使う。できた説明文は
+「この説明文を生成のプロンプトに入れる」で「生成」タブのプロンプトに入れられる。
+
+API は `POST /v1/images/describe`。JSON（`image` に base64 か data URL の文字列、またはその配列）でも、
+`/v1/images/edits` と同じ multipart/form-data（`image` か `image[]`）でも送れる。
+
+```bash
+curl -s http://127.0.0.1:8091/v1/images/describe -F image=@photo.jpg -F prompt="何が写っていますか？" -F max_tokens=128
+# {"created": ..., "text": "...", "usage": {"prompt_tokens": 1043, "completion_tokens": 30, "total_tokens": 1073}, "seconds": 21.1}
+```
+
+| 項目 | 既定 | 内容 |
+|---|---|---|
+| `image` | （必須） | 画像 1〜4 枚。1024×1024 相当より大きければ縮めてから渡す。透過は白地に合成する |
+| `prompt` | この画像を詳しく説明してください。 | 指示 |
+| `max_tokens` | 512 | 生成する最大トークン数（1〜4096）。達すると文の途中で切れる |
+| `temperature` | 0 | 0 で毎回同じ文。正の値でサンプリングする（`top_p`・`seed` も指定できる） |
+| `resident_layers` | -1 | 説明文を作る間だけ GPU に置いたままにする層数。-1 は空き VRAM から自動、0 は置かない（下の「速さ」）。既定は環境変数 `QWEN21_DESCRIBE_RESIDENT_LAYERS` で変えられる |
+
+- **速さは、空いている VRAM で決まる。** text encoder は 1 層ずつ CPU から GPU へ送りながら動かすので、そのままでは 1 トークンごとに
+  全 36 層（約 14 GB）の転送が入る（プロファイルで CUDA 時間の 95% が転送だった）。そこで説明文を作る間だけ、空き VRAM に収まる数の層
+  （余白 2.5 GiB を残す。`QWEN21_DESCRIBE_MARGIN_GIB` で変えられる）を GPU に置いたままにして転送を減らし、終わったら元に戻す。
+  RTX 4090 Laptop・1024×1024 相当の画像 1 枚・128 トークンでの実測（2026-11-09）:
+
+  | サーバー | 置いたままにした層 | 1 秒あたりのトークン | 128 トークンの時間 |
+  |---|---:|---:|---:|
+  | Q5_K_M・full-layer（既定） | 0 | 1.41 | 91 秒 |
+  | Q5_K_M・full-layer（既定） | 23（自動） | 3.1〜3.5 | 37〜41 秒 |
+  | Q8_0・te-layer | 0 | 1.42 | 90 秒 |
+  | Q8_0・te-layer | 4（自動。DiT が常駐していて空きが少ない） | 1.5〜1.6 | 81〜87 秒 |
+
+  入力の画像は約 1,040 トークン（`cafe_snow_cat.jpg` は約 360 トークン）になる。置いたままにする層の数を変えても、
+  temperature 0 の説明文は同じだった。VRAM のピークは full-layer で 15.7 GB まで上がる（空きを使い切る設計のため）
+- **説明文を作っている間は、画像の生成も待たされる。** サーバーは 1 件ずつ処理する。逆も同じ
+- **説明文を挟んでも画像の生成には影響しない。** full-layer と te-layer のそれぞれで、説明文（層を置いたまま）と text-to-image・参考画像からの生成を
+  3 回ずつ交互に流し、同じ条件・シードの画像が説明文の前と画素まで一致すること、待機中の VRAM が毎回同じ値に戻ることを確かめた。
+  わざと全 36 層を置かせて VRAM 不足にした後（HTTP 507 が返る）も、説明文・画像の生成とも同じ結果になった
+- 日本語の説明はおおむね自然だが、「茶壺（ちゃつぼ）」のように中国語寄りの語が混ざることがある
+- text encoder の重みは画像生成用に配布されたもので、公式の Qwen3-VL-8B-Instruct と同じかは確かめていない
+
 ## オフライン生成（generate.py）
 
 サーバーを使わず、スクリプトの中で推論エンジンを直接起動して生成する。毎回モデルのロード（約 50 秒）が入るので、

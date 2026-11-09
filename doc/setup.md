@@ -87,6 +87,7 @@ sudo systemctl stop qwen-serve                        # 止める
 │   ├── download.sh     # HF キャッシュへの取得と SHA256 照合
 │   ├── serve.sh        # OpenAI 互換サーバー
 │   ├── cli.py          # 対話 CLI・非対話の連続生成
+│   ├── describe.py     # 画像の説明文を作る CLI（/v1/images/describe）
 │   ├── webui.py        # Web UI（Gradio）。サーバーの起動・停止もできる
 │   ├── server_manager.py # webui.py から serve.sh を起動・停止する処理
 │   ├── outputs_browser.py # webui.py の「履歴」タブ用。outputs/ の画像と history.jsonl を読む

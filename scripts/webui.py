@@ -7,6 +7,8 @@ UI は vLLM-Omni サーバーとは別のプロセスとして単独で起動し
 複数枚は ``n=1`` で 1 枚ずつ送り、できた順にギャラリーへ足す。
 参考画像（最大 4 枚）を入れると ``POST /v1/images/edits`` へ送り、参考画像とプロンプトから生成する。
 参考画像は 1 枚ずつ追加し、画面に並んだ順（1 枚目＝プロンプトで指す「the first image」）でサーバーへ渡す。
+「画像の説明」タブでは、画像（最大 4 枚）の説明文をサーバーの text encoder（Qwen3-VL）に作らせる（``POST /v1/images/describe``）。
+同じサーバーのまま、モデルを読み込み直さずに使える。できた説明文は生成のプロンプトに入れられる。
 「履歴」タブでは ``outputs/`` の下の過去の生成画像を一覧し、条件（``history.jsonl``）を見たり、生成フォームへ読み込んだりできる
 （読み取り専用。``--no-history`` で無効にできる）。
 画像は ``outputs/<日時>_webui/`` に ``<連番>_seed<シード>.png`` で保存し、条件を ``history.jsonl`` に追記する。
@@ -54,6 +56,7 @@ from imagegen import (
     new_output_dir,
     parse_size,
     pick_seed,
+    request_description,
     request_image,
     resolve_size,
     save_image,
@@ -110,6 +113,13 @@ REF_NOTE = (
     "CFG 4.0 では 2 枚まで（3 枚使うときはサーバーを QWEN_PREFIX_KV=fp8 で起動する）</small>"
 )
 Update = tuple[list[GalleryItem], str]
+DESCRIBE_PROMPT = "この画像を詳しく説明してください。"
+DESCRIBE_NOTE = (
+    "<small>サーバーの text encoder（Qwen3-VL 8B）が説明文を作る。画像生成と同じサーバーのまま使え、モデルの読み込み直しは要らない。"
+    "text encoder を 1 層ずつ GPU へ送りながら動かすので遅い。空いている VRAM に置ける層は置いたままにして速くする。"
+    "RTX 4090 Laptop で、既定のサーバー（full-layer）は 1 秒に 3 トークンほど、te-layer は 1.5 トークンほど。説明文を作っている間は画像の生成も待たされる。"
+    "画像は 1024×1024 相当より大きければ縮めてから渡す</small>"
+)
 
 
 def parse_args() -> argparse.Namespace:
@@ -616,6 +626,58 @@ def make_generate(session: Session):
     return generate
 
 
+def make_describe(session: Session):
+    """画像の説明文を作る関数（Gradio のイベント）を作る。
+
+    Args:
+        session: サーバーの URL などを持つ。
+
+    Returns:
+        Callable: Gradio のイベントに渡す関数。
+    """
+
+    def describe(files: list[str] | None, instruction: str, max_tokens: float, temperature: float) -> tuple[str, str]:
+        """説明文を作らせて、説明文と状態表示を返す。
+
+        Args:
+            files: 画像のパス（最大 ``MAX_REF_IMAGES`` 枚）。
+            instruction: 指示文。空なら既定（``DESCRIBE_PROMPT``）。
+            max_tokens: 生成する最大トークン数。
+            temperature: 0 なら毎回同じ文、正なら揺らぎのある文になる。
+
+        Returns:
+            tuple[str, str]: 説明文（失敗時は空）と、状態表示の Markdown。
+        """
+        try:
+            images = load_ref_images(list(files or []))
+        except ValueError as e:
+            return "", f"⚠️ {e}"
+        if not images:
+            return "", "⚠️ 画像を入れてください"
+        problem = server_problem(session.url)
+        if problem:
+            return "", problem_md(problem)
+        try:
+            r = request_description(
+                session.url,
+                images,
+                (instruction or "").strip() or DESCRIBE_PROMPT,
+                max_tokens=int(max_tokens),
+                temperature=float(temperature),
+                timeout=session.timeout,
+            )
+        except Exception as e:  # noqa: BLE001  通信・サーバーのエラーは画面に出す
+            return "", f"⚠️ {describe_error(e)}"
+        usage = r.get("usage", {})
+        out = usage.get("completion_tokens", 0)
+        sec = r.get("seconds", 0.0)
+        rate = f"、{out / sec:.1f} トークン/秒" if sec else ""
+        cut = "。上限に達したので途中で切れている可能性がある" if out >= int(max_tokens) else ""
+        return r.get("text", ""), f"✅ {sec:.1f} 秒（入力 {usage.get('prompt_tokens', 0)}・出力 {out} トークン{rate}）{cut}"
+
+    return describe
+
+
 def ref_size(files: list[str] | None) -> tuple:
     """参考画像に合わせた幅・高さを返す（読めない画像があれば変えない）。
 
@@ -716,6 +778,46 @@ def build_ui(session: Session, history_root: Path | None = None) -> gr.Blocks:
                     with gr.Column(scale=3):
                         gallery = gr.Gallery(label="生成画像", columns=2, height=640, object_fit="contain")
                         status = gr.Markdown(elem_id="status-md")
+            with gr.Tab("画像の説明", id="describe"):
+                gr.Markdown(DESCRIBE_NOTE)
+                with gr.Row():
+                    with gr.Column(scale=2):
+                        desc_files = gr.File(
+                            label=f"画像（最大 {MAX_REF_IMAGES} 枚）",
+                            file_count="multiple",
+                            file_types=["image", ".heic", ".heif"],
+                            type="filepath",
+                            elem_id="desc-files",
+                        )
+                        desc_preview = gr.Gallery(
+                            columns=MAX_REF_IMAGES,
+                            height=200,
+                            object_fit="contain",
+                            interactive=False,
+                            allow_preview=False,
+                            show_label=False,
+                            visible=False,
+                        )
+                        desc_prompt = gr.Textbox(
+                            label="指示（任意）",
+                            lines=2,
+                            placeholder=DESCRIBE_PROMPT,
+                            info="空なら「この画像を詳しく説明してください。」。英語の生成プロンプトにしたいときは、例えば "
+                            "「Describe this image as a detailed English prompt for an image generation model.」",
+                            elem_id="desc-prompt",
+                        )
+                        with gr.Row():
+                            desc_max = gr.Slider(16, 2048, value=512, step=16, label="最大トークン数")
+                            desc_temp = gr.Slider(
+                                0.0, 1.5, value=0.0, step=0.05, label="temperature", info="0 で毎回同じ文"
+                            )
+                        desc_run = gr.Button("説明させる", variant="primary", elem_id="desc-run")
+                    with gr.Column(scale=3):
+                        desc_text = gr.Textbox(
+                            label="説明文", lines=16, max_lines=40, buttons=["copy"], elem_id="desc-text"
+                        )
+                        desc_status = gr.Markdown(elem_id="desc-status")
+                        desc_to_prompt = gr.Button("この説明文を生成のプロンプトに入れる", elem_id="desc-to-prompt")
             if history_root is not None:
                 with gr.Tab("履歴", id="history"):
                     gr.Markdown(
@@ -828,6 +930,23 @@ def build_ui(session: Session, history_root: Path | None = None) -> gr.Blocks:
             lambda: STOPPED_MSG,
             outputs=status,
             cancels=[event],
+        )
+
+        desc_files.change(
+            lambda f: gr.update(value=list(f or []), visible=bool(f)), inputs=desc_files, outputs=desc_preview
+        )
+        # 画像の生成と同じ枠で順に動かす（サーバーも 1 件ずつしか処理しない）
+        desc_run.click(
+            make_describe(session),
+            inputs=[desc_files, desc_prompt, desc_max, desc_temp],
+            outputs=[desc_text, desc_status],
+            concurrency_id="generate",
+            concurrency_limit=1,
+        )
+        desc_to_prompt.click(
+            lambda t: (t, gr.Tabs(selected="generate")) if t else (gr.skip(), gr.skip()),
+            inputs=desc_text,
+            outputs=[prompt, tabs],
         )
 
         panel = [server_md, srv_log, srv_start, srv_stop]

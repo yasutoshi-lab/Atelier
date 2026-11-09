@@ -114,6 +114,15 @@ site-packages は書き換えず、`vllm.general_plugins` のエントリポイ�
 - **ComfyUI 形式の GGUF を読めるようにする。** テンソル名の `model.diffusion_model.` を外し、Q8_0 などに量子化された 1 次元の重み（RMSNorm）を
   BF16 に戻す。abenzerps の Turbo 版がこの形式。[UC 版と Turbo 版の比較](turbo-compare.md) を参照
 
+- **画像の説明文を作る API（`POST /v1/images/describe`）を足す。** 上の 6 点とは別の機能追加（`plugin/qwen21_gguf_patch/describe.py`）。
+  text encoder は `Qwen3VLForConditionalGeneration` そのもので `lm_head` まで読み込まれているので、ワーカーに `generate` を呼ぶメソッドを足し、
+  API サーバーのルーターに足したエンドポイントから、エンジンの `collective_rpc` で呼ぶ。`collective_rpc` はリクエストの合間に実行されるので、
+  画像の生成とは直列になる。層単位オフロードのままでは 1 トークンごとに全層を転送するので、説明文を作る間だけ、空き VRAM に収まる数の
+  言語モデルの層を GPU に置いたままにする。層単位オフロードは「層 i のフックが層 i+1 の CPU 側の重みを持ち、i の前に i+1 を先読みし、i の後で i を捨てる」
+  環になっているので、置いたままにする層では、捨てる処理を「先読みの完了を待つだけ」に、持ち主の先読みを「GPU にあれば何もしない」に、
+  フックのインスタンスの属性で差し替える。抜けるときに属性を消し、始める前に GPU に無かった層を解放するので、画像の生成から見た状態は変わらない
+  （[使い方](usage.md#画像の説明文を作るimage-to-text)）
+
 vLLM-Omni を上げるときは、上流で直っていないか確かめてからこのパッチを外す。
 
 ## full-layer が落ちた原因
