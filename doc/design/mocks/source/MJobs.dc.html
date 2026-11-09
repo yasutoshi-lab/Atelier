@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<title>モバイル ジョブ — Atelier</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;500;600&amp;family=BIZ+UDPGothic:wght@400;700&amp;family=JetBrains+Mono:wght@400&amp;display=swap">
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#0E0F11;color:#ECEEF1;font-family:'Montserrat','BIZ UDPGothic','Hiragino Sans',system-ui,sans-serif;font-size:13px;line-height:1.6;-webkit-font-smoothing:antialiased;font-feature-settings:'palt'}
+.mono{font-family:'JetBrains Mono',ui-monospace,Menlo,monospace}
+.muted{color:#8B929B}
+.cap{font-size:10px;font-weight:500;letter-spacing:.08em;color:#8B929B}
+.tbtn{display:inline-flex;align-items:center;height:36px;padding:0 12px;border:1px solid rgba(255,255,255,.13);border-radius:8px;background:transparent;color:#C3C8CF;font:inherit;font-size:12px;text-decoration:none;white-space:nowrap}
+.job{display:flex;gap:12px;align-items:center;padding:12px 0;border-bottom:1px solid rgba(255,255,255,.07)}
+.th{width:40px;height:52px;border-radius:6px;flex:none;background-image:radial-gradient(120% 80% at 30% 15%,rgba(157,178,255,.09),transparent 60%)}
+.st{display:inline-flex;align-items:center;gap:6px;font-size:11px;color:#C3C8CF}
+.st i{width:6px;height:6px;border-radius:50%;display:inline-block}
+.tb{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;min-height:50px;color:#8B929B;text-decoration:none;font-size:10px}
+.tb.on{color:#ECEEF1}
+.tbtn:focus-visible,.tb:focus-visible{outline:2px solid #9DB2FF;outline-offset:2px}
+</style>
+</helmet>
+<div style="width:390px;height:844px;display:flex;flex-direction:column;overflow:hidden;background:#0E0F11">
+  <header style="display:flex;align-items:center;gap:10px;padding:12px 16px 10px;border-bottom:1px solid rgba(255,255,255,.07)">
+    <h1 style="margin:0;font-size:15px;font-weight:600">ジョブ</h1>
+    <span style="margin-left:auto;display:inline-flex;align-items:center;gap:7px;font-size:11px;color:#C3C8CF"><span style="width:6px;height:6px;border-radius:50%;background:#5FD39A" aria-hidden="true"></span>受付中</span>
+  </header>
+  <main style="flex:1;overflow:auto;padding:16px;display:flex;flex-direction:column;gap:22px">
+    <section aria-labelledby="mq" style="display:flex;flex-direction:column;gap:12px">
+      <div style="display:flex;align-items:baseline"><h2 id="mq" class="cap" style="margin:0">待ち行列</h2><span class="muted mono" style="margin-left:auto;font-size:10px">全部で 約 1:40</span></div>
+      <div style="display:flex;gap:3px" aria-hidden="true"><div style="flex:40;height:6px;border-radius:3px;background:#262A2F;overflow:hidden"><div style="width:52%;height:100%;background:#9DB2FF"></div></div><div style="flex:15;height:6px;border-radius:3px;background:#262A2F"></div><div style="flex:25;height:6px;border-radius:3px;background:#262A2F;box-shadow:0 0 0 1px #C3C8CF"></div></div>
+      <ol style="list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px;font-size:12px">
+        <li style="display:flex;gap:10px"><span class="muted mono" style="width:40px;font-size:10px;padding-top:2px">実行中</span><span>画像の説明 <span class="muted">· あなた</span></span><span class="muted mono" style="margin-left:auto;font-size:10px">0:34</span></li>
+        <li style="display:flex;gap:10px;color:#C3C8CF"><span class="muted mono" style="width:40px;font-size:10px;padding-top:2px">1</span>生成 1 枚<span class="muted mono" style="margin-left:auto;font-size:10px">~0:13</span></li>
+        <li style="display:flex;gap:10px"><span class="muted mono" style="width:40px;font-size:10px;padding-top:2px">2</span><span>生成 2 枚 <span class="muted">· あなた</span></span><span class="muted mono" style="margin-left:auto;font-size:10px">開始 ~1:15</span></li>
+      </ol>
+    </section>
+    <section aria-labelledby="mj">
+      <h2 id="mj" class="cap" style="margin:0 0 4px">自分のジョブ</h2>
+      <div class="job"><div class="th" style="background-color:#34302E"></div><div style="flex:1;min-width:0"><div>生成 · 2 枚</div><span class="st"><i style="background:#E0B15C"></i>待ち · 2 番目</span></div><button class="tbtn">取り消し</button></div>
+      <div class="job"><div class="th" style="background-color:#262C35"></div><div style="flex:1;min-width:0"><div>画像の説明</div><span class="st"><i style="background:#9DB2FF"></i>実行中 · 0:34</span></div><button class="tbtn">取り消し</button></div>
+      <div class="job"><div class="th" style="background-color:#3A2E31"></div><div style="flex:1;min-width:0"><div>編集</div><span class="st"><i style="background:#5FD39A"></i>完了 · 18.2s</span></div><a class="tbtn" href="MLibrary.dc.html">見る</a></div>
+      <div class="job" style="flex-wrap:wrap"><div class="th" style="background-color:#2B2D2A"></div><div style="flex:1;min-width:0"><div>生成 · 4 枚</div><span class="st"><i style="background:#F07A6E"></i>失敗</span></div><button class="tbtn">やり直す</button><p style="margin:0;width:100%;font-size:11px;color:#F07A6E">VRAM が足りませんでした。参考画像を減らすか、サイズを小さくしてください。</p></div>
+    </section>
+  </main>
+  <nav aria-label="メイン" style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));border-top:1px solid rgba(255,255,255,.07);padding:2px 4px 18px;background:#0A0B0D">
+    <a class="tb" href="MGenerate.dc.html"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M12 3.5l1.9 5.1 5.1 1.9-5.1 1.9L12 17.5l-1.9-5.1L5 10.5l5.1-1.9z"/></svg>生成</a>
+    <a class="tb on" href="MJobs.dc.html" aria-current="page"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M12 8v4l3 2"/></svg>ジョブ</a>
+    <a class="tb" href="MLibrary.dc.html"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="4" y="4" width="7" height="7" rx="1.5"/><rect x="13" y="4" width="7" height="7" rx="1.5"/><rect x="4" y="13" width="7" height="7" rx="1.5"/><rect x="13" y="13" width="7" height="7" rx="1.5"/></svg>ライブラリ</a>
+    <a class="tb" href="#"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><circle cx="12" cy="9" r="4"/><path d="M4 20c1.5-4 4.5-6 8-6s6.5 2 8 6"/></svg>アカウント</a>
+  </nav>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

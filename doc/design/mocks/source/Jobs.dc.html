@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<title>ジョブ — Atelier</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;500;600&amp;family=BIZ+UDPGothic:wght@400;700&amp;family=JetBrains+Mono:wght@400&amp;display=swap">
+<style>
+:root{--bg:#0E0F11;--rail:#0A0B0D;--s1:#141619;--s2:#1B1E22;--s3:#262A2F;--line:rgba(255,255,255,.07);--line2:rgba(255,255,255,.13);--ink:#ECEEF1;--ink2:#C3C8CF;--muted:#8B929B;--accent:#9DB2FF;--ok:#5FD39A;--warn:#E0B15C;--err:#F07A6E}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:'Montserrat','BIZ UDPGothic','Hiragino Sans',system-ui,sans-serif;font-size:13px;line-height:1.6;-webkit-font-smoothing:antialiased;font-feature-settings:'palt'}
+a{color:var(--ink)}
+.mono{font-family:'JetBrains Mono',ui-monospace,Menlo,monospace;letter-spacing:-.01em}
+.muted{color:var(--muted)}
+.cap{font-size:11px;font-weight:500;letter-spacing:.08em;color:var(--muted)}
+.rl{display:flex;flex-direction:column;align-items:center;gap:4px;width:52px;padding:8px 0;border-radius:10px;color:var(--muted);text-decoration:none;font-size:10px}
+.rl:hover{color:var(--ink);background:var(--s1)}
+.rl.on{color:var(--ink);background:var(--s2)}
+.seg{display:grid;gap:2px;padding:2px;border-radius:8px;background:var(--s1);border:1px solid var(--line)}
+.seg button{height:28px;padding:0 12px;border:0;border-radius:6px;background:transparent;color:var(--muted);font:inherit;font-size:12px;cursor:pointer}
+.seg button[aria-pressed="true"]{background:var(--s3);color:var(--ink)}
+.tbtn{display:inline-flex;align-items:center;gap:6px;height:28px;padding:0 10px;border:1px solid var(--line);border-radius:7px;background:transparent;color:var(--ink2);font:inherit;font-size:12px;cursor:pointer;white-space:nowrap;text-decoration:none}
+.tbtn:hover{background:var(--s2);color:var(--ink)}
+.st{display:inline-flex;align-items:center;gap:7px;font-size:12px;color:var(--ink2);white-space:nowrap}
+.st i{width:6px;height:6px;border-radius:50%;display:inline-block}
+.th{width:36px;height:48px;border-radius:6px;flex:none;background-image:radial-gradient(120% 80% at 30% 15%,rgba(157,178,255,.09),transparent 60%)}
+table{border-collapse:collapse;width:100%;min-width:820px}
+th{font-size:11px;font-weight:500;letter-spacing:.06em;text-align:left;color:var(--muted);padding:10px 16px;border-bottom:1px solid var(--line);white-space:nowrap}
+td{padding:12px 16px;border-bottom:1px solid var(--line);vertical-align:middle}
+tbody tr:hover{background:rgba(255,255,255,.02)}
+.rl:focus-visible,.seg button:focus-visible,.tbtn:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+</style>
+</helmet>
+<div style="display:flex;min-height:100vh;background:var(--bg)">
+  <nav aria-label="メイン" style="flex:none;width:68px;background:var(--rail);border-right:1px solid var(--line);display:flex;flex-direction:column;align-items:center;padding:14px 0;gap:6px">
+    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#ECEEF1" stroke-width="1.3" role="img" aria-label="Atelier" style="margin-bottom:14px"><rect x="3.5" y="3.5" width="17" height="17" rx="4.5"/><path d="M8 16l4-8 4 8M9.5 13h5"/></svg>
+    <a class="rl" href="Main.dc.html"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M12 3.5l1.9 5.1 5.1 1.9-5.1 1.9L12 17.5l-1.9-5.1L5 10.5l5.1-1.9z"/></svg>生成</a>
+    <a class="rl" href="Edit.dc.html"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z"/></svg>編集</a>
+    <a class="rl" href="Describe.dc.html"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M5 7h14M5 12h14M5 17h9"/></svg>説明</a>
+    <a class="rl on" href="Jobs.dc.html" aria-current="page"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M12 8v4l3 2"/></svg>ジョブ</a>
+    <a class="rl" href="Library.dc.html"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="4" y="4" width="7" height="7" rx="1.5"/><rect x="13" y="4" width="7" height="7" rx="1.5"/><rect x="4" y="13" width="7" height="7" rx="1.5"/><rect x="13" y="13" width="7" height="7" rx="1.5"/></svg>ライブラリ</a>
+    <a href="Account.dc.html" aria-label="アカウント" style="margin-top:auto;width:32px;height:32px;border-radius:50%;border:1px solid var(--line2);background:var(--s2);color:var(--ink);font-size:12px;font-weight:600;text-decoration:none;display:flex;align-items:center;justify-content:center">Y</a>
+  </nav>
+  <div style="flex:1;min-width:0;display:flex;flex-direction:column">
+    <header style="display:flex;flex-wrap:wrap;align-items:center;gap:10px 22px;min-height:52px;padding:8px 24px;border-bottom:1px solid var(--line)">
+      <h1 style="margin:0;font-size:14px;font-weight:600">ジョブ</h1>
+      <span style="width:1px;height:16px;background:var(--line2)" aria-hidden="true"></span>
+      <span style="display:inline-flex;align-items:center;gap:8px;color:var(--ink2)"><span style="width:6px;height:6px;border-radius:50%;background:var(--ok)" aria-hidden="true"></span>受付中<span class="muted mono" style="font-size:11px">Qwen-Image-2.1-Turbo · GGUF</span></span>
+      <span class="muted" style="margin-left:auto;font-size:12px">GPU 1 枚で 1 件ずつ順に処理します</span>
+    </header>
+    <main style="flex:1;padding:28px 32px;display:flex;flex-direction:column;gap:36px;max-width:1200px;width:100%">
+      <section aria-labelledby="q-h" style="display:flex;flex-direction:column;gap:14px">
+        <div style="display:flex;align-items:baseline;gap:12px"><h2 id="q-h" class="cap" style="margin:0">サーバーの待ち行列</h2><span class="muted" style="font-size:11px">ほかの人のジョブは種類と目安だけを表示します</span><span class="mono muted" style="margin-left:auto;font-size:11px">すべて終わるまで 約 1:40</span></div>
+        <ol style="list-style:none;margin:0;padding:0;display:flex;gap:4px">
+          <li style="flex:40 1 0;min-width:0;display:flex;flex-direction:column;gap:10px">
+            <div style="height:6px;border-radius:3px;background:var(--s3);overflow:hidden"><div style="width:52%;height:100%;background:var(--accent)"></div></div>
+            <div><div style="font-size:13px">画像の説明 <span class="muted">· あなた</span></div><div class="muted mono" style="font-size:11px">実行中 · 0:34 / 約 1:04</div></div>
+          </li>
+          <li style="flex:15 1 0;min-width:0;display:flex;flex-direction:column;gap:10px">
+            <div style="height:6px;border-radius:3px;background:var(--s3)"></div>
+            <div><div style="font-size:13px;color:var(--ink2)">生成 1 枚</div><div class="muted mono" style="font-size:11px">待ち 1 · 約 0:13</div></div>
+          </li>
+          <li style="flex:25 1 0;min-width:0;display:flex;flex-direction:column;gap:10px">
+            <div style="height:6px;border-radius:3px;background:var(--s3);box-shadow:0 0 0 1px var(--ink2)"></div>
+            <div><div style="font-size:13px">生成 2 枚 <span class="muted">· あなた</span></div><div class="muted mono" style="font-size:11px">待ち 2 · 開始まで 約 1:15</div></div>
+          </li>
+        </ol>
+      </section>
+      <section aria-labelledby="my-h" style="display:flex;flex-direction:column;gap:12px">
+        <div style="display:flex;flex-wrap:wrap;align-items:center;gap:12px">
+          <h2 id="my-h" class="cap" style="margin:0">自分のジョブ</h2>
+          <div class="seg" role="group" aria-label="状態で絞り込む" style="margin-left:auto;grid-auto-flow:column"><button aria-pressed="true">すべて</button><button aria-pressed="false">進行中</button><button aria-pressed="false">完了</button><button aria-pressed="false">失敗</button></div>
+        </div>
+        <div style="overflow-x:auto;border:1px solid var(--line);border-radius:12px">
+          <table>
+            <thead><tr><th scope="col">ジョブ</th><th scope="col">状態</th><th scope="col">開始</th><th scope="col">所要時間</th><th scope="col"><span style="position:absolute;left:-9999px">操作</span></th></tr></thead>
+            <tbody>
+              <tr><td><div style="display:flex;gap:12px;align-items:center"><div class="th" style="background-color:#262C35"></div><div><div>画像の説明</div><div class="muted" style="font-size:12px">この画像を詳しく説明してください。</div></div></div></td><td><span class="st"><i style="background:var(--accent)"></i>実行中</span></td><td class="mono muted">14:21</td><td class="mono">0:34</td><td style="text-align:right"><button class="tbtn">取り消し</button></td></tr>
+              <tr><td><div style="display:flex;gap:12px;align-items:center"><div class="th" style="background-color:#34302E"></div><div><div>生成 · 2 枚</div><div class="muted" style="font-size:12px">A rainy back alley after the rain, neon…</div></div></div></td><td><span class="st"><i style="background:var(--warn)"></i>待ち · 2 番目</span></td><td class="mono muted">—</td><td class="mono muted">約 0:25</td><td style="text-align:right"><button class="tbtn">取り消し</button></td></tr>
+              <tr><td><div style="display:flex;gap:12px;align-items:center"><div class="th" style="background-color:#3A2E31"></div><div><div>編集</div><div class="muted" style="font-size:12px">傘を赤い傘に変えてください。</div></div></div></td><td><span class="st"><i style="background:var(--ok)"></i>完了</span></td><td class="mono muted">14:10</td><td class="mono">18.2s</td><td style="text-align:right"><a class="tbtn" href="Library.dc.html">結果を見る</a></td></tr>
+              <tr><td><div style="display:flex;gap:12px;align-items:center"><div class="th" style="background-color:#2B2D2A"></div><div><div>生成 · 4 枚</div><div class="muted" style="font-size:12px">Watercolor of a lighthouse on a cliff…</div></div></div></td><td><span class="st"><i style="background:var(--err)"></i>失敗</span><div style="font-size:11px;color:var(--err);margin-top:2px">VRAM 不足 · 参考画像 4 枚 · CFG 4.0</div></td><td class="mono muted">13:52</td><td class="mono">3.1s</td><td style="text-align:right"><button class="tbtn">条件を直してやり直す</button></td></tr>
+              <tr><td><div style="display:flex;gap:12px;align-items:center"><div class="th" style="background:var(--s1)"></div><div><div>翻訳 · 日本語 → 英語</div><div class="muted" style="font-size:12px">雨上がりの路地裏。濡れた石畳に…</div></div></div></td><td><span class="st"><i style="background:var(--ok)"></i>完了</span></td><td class="mono muted">13:48</td><td class="mono">6.3s</td><td style="text-align:right"><button class="tbtn" style="border-color:transparent">訳文を見る</button></td></tr>
+              <tr><td><div style="display:flex;gap:12px;align-items:center"><div class="th" style="background:var(--s1)"></div><div><div>生成 · 1 枚</div><div class="muted" style="font-size:12px">Studio portrait of a ceramic vase…</div></div></div></td><td><span class="st"><i style="background:var(--muted)"></i>取り消し</span></td><td class="mono muted">13:30</td><td class="mono muted">—</td><td style="text-align:right"><button class="tbtn" style="border-color:transparent">もう一度</button></td></tr>
+              <tr><td><div style="display:flex;gap:12px;align-items:center"><div class="th" style="background:var(--s1)"></div><div><div>生成 · 2 枚</div><div class="muted" style="font-size:12px">Isometric tiny room, warm light…</div></div></div></td><td><span class="st"><i style="background:var(--err)"></i>失敗</span><div style="font-size:11px;color:var(--err);margin-top:2px">サーバーが停止しました</div></td><td class="mono muted">11:02</td><td class="mono muted">—</td><td style="text-align:right"><button class="tbtn">やり直す</button></td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+    </main>
+    <footer class="muted" style="padding:10px 24px;border-top:1px solid var(--line);font-size:11px">モデルと生成物は Qwen Research License に従い、非商用に限ります。</footer>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1050}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

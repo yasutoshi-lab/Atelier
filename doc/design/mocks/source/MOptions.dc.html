@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<title>モバイル 条件 — Atelier</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;500;600&amp;family=BIZ+UDPGothic:wght@400;700&amp;family=JetBrains+Mono:wght@400&amp;display=swap">
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#0E0F11;color:#ECEEF1;font-family:'Montserrat','BIZ UDPGothic','Hiragino Sans',system-ui,sans-serif;font-size:13px;line-height:1.6;-webkit-font-smoothing:antialiased;font-feature-settings:'palt'}
+.mono{font-family:'JetBrains Mono',ui-monospace,Menlo,monospace}
+.muted{color:#8B929B}
+.lbl{display:flex;justify-content:space-between;align-items:baseline;font-size:12px;font-weight:500;color:#C3C8CF;margin-bottom:8px}
+.ar{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;height:58px;border:1px solid rgba(255,255,255,.07);border-radius:8px;background:transparent;color:#8B929B;font:inherit;font-size:11px}
+.ar[aria-pressed="true"]{border-color:rgba(255,255,255,.18);background:#1B1E22;color:#ECEEF1}
+.fr{display:block;border:1.25px solid currentColor;border-radius:2px}
+.seg{display:grid;gap:2px;padding:2px;border-radius:8px;background:#0E0F11;border:1px solid rgba(255,255,255,.07)}
+.seg button{height:38px;border:0;border-radius:6px;background:transparent;color:#8B929B;font:inherit;font-size:13px}
+.seg button[aria-pressed="true"]{background:#262A2F;color:#ECEEF1}
+.field{width:100%;height:42px;padding:0 12px;border:1px solid rgba(255,255,255,.07);border-radius:8px;background:#0E0F11;color:#ECEEF1;font:inherit;font-size:14px}
+.ar:focus-visible,.seg button:focus-visible,.field:focus,.go:focus-visible{outline:2px solid #9DB2FF;outline-offset:2px}
+.field::placeholder{color:#6E757E}
+</style>
+</helmet>
+<div style="width:390px;height:844px;position:relative;overflow:hidden;background:#0E0F11">
+  <div style="position:absolute;inset:0;padding:14px 16px" aria-hidden="true">
+    <div style="font-weight:600;font-size:15px">生成</div>
+    <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:28px"><div style="aspect-ratio:3/4;border-radius:10px;background:#16191D"></div><div style="aspect-ratio:3/4;border-radius:10px;background:#141619"></div></div>
+  </div>
+  <div style="position:absolute;inset:0;background:rgba(0,0,0,.6)"></div>
+  <section role="dialog" aria-modal="true" aria-labelledby="sh" style="position:absolute;left:0;right:0;bottom:0;background:#141619;border-top:1px solid rgba(255,255,255,.1);border-radius:18px 18px 0 0;padding:8px 18px 28px;display:flex;flex-direction:column;gap:22px">
+    <div style="width:36px;height:4px;border-radius:2px;background:#3A3F46;align-self:center" aria-hidden="true"></div>
+    <div style="display:flex;align-items:center"><h2 id="sh" style="margin:0;font-size:15px;font-weight:600">条件</h2><button style="margin-left:auto;height:36px;border:0;background:none;color:#8B929B;font:inherit;font-size:12px">既定に戻す</button></div>
+    <div>
+      <div class="lbl"><span>縦横比</span><span class="muted mono" style="font-size:11px">896 × 1184</span></div>
+      <div role="group" aria-label="縦横比" style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px">
+        <button class="ar" aria-pressed="true"><span class="fr" style="width:13px;height:17px;border-style:dashed" aria-hidden="true"></span>参考に合わせる</button>
+        <button class="ar" aria-pressed="false"><span class="fr" style="width:16px;height:16px" aria-hidden="true"></span>1:1</button>
+        <button class="ar" aria-pressed="false"><span class="fr" style="width:19px;height:14px" aria-hidden="true"></span>4:3</button>
+        <button class="ar" aria-pressed="false"><span class="fr" style="width:14px;height:19px" aria-hidden="true"></span>3:4</button>
+        <button class="ar" aria-pressed="false"><span class="fr" style="width:22px;height:12px" aria-hidden="true"></span>16:9</button>
+        <button class="ar" aria-pressed="false"><span class="fr" style="width:12px;height:22px" aria-hidden="true"></span>9:16</button>
+      </div>
+    </div>
+    <div><div class="lbl" id="mc"><span>枚数</span></div><div class="seg" role="group" aria-labelledby="mc" style="grid-template-columns:repeat(4,minmax(0,1fr))"><button aria-pressed="false">1</button><button aria-pressed="true">2</button><button aria-pressed="false">3</button><button aria-pressed="false">4</button></div></div>
+    <div><div class="lbl"><label for="ms">シード</label></div><input id="ms" class="field mono" placeholder="ランダム" inputmode="numeric"></div>
+    <details style="border-top:1px solid rgba(255,255,255,.07);padding-top:12px">
+      <summary style="min-height:36px;display:flex;align-items:center;gap:8px;font-size:12px;font-weight:500;color:#C3C8CF">詳細<span class="muted mono" style="font-size:11px">steps 8 · cfg 1.0</span></summary>
+    </details>
+    <a class="go" href="MGenerate.dc.html" style="height:46px;border-radius:10px;background:#ECEEF1;color:#0E0F11;font-size:14px;font-weight:600;text-decoration:none;display:flex;align-items:center;justify-content:center">決定</a>
+  </section>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

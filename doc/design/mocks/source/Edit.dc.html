@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<title>編集 — Atelier</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;500;600&amp;family=BIZ+UDPGothic:wght@400;700&amp;family=JetBrains+Mono:wght@400&amp;display=swap">
+<style>
+:root{--bg:#0E0F11;--rail:#0A0B0D;--s1:#141619;--s2:#1B1E22;--s3:#262A2F;--line:rgba(255,255,255,.07);--line2:rgba(255,255,255,.13);--ink:#ECEEF1;--ink2:#C3C8CF;--muted:#8B929B;--accent:#9DB2FF;--ok:#5FD39A;--warn:#E0B15C;--err:#F07A6E}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:'Montserrat','BIZ UDPGothic','Hiragino Sans',system-ui,sans-serif;font-size:13px;line-height:1.6;-webkit-font-smoothing:antialiased;font-feature-settings:'palt'}
+a{color:var(--ink)}
+.mono{font-family:'JetBrains Mono',ui-monospace,Menlo,monospace;letter-spacing:-.01em}
+.muted{color:var(--muted)}
+.cap{font-size:11px;font-weight:500;letter-spacing:.08em;color:var(--muted)}
+.lbl{display:flex;align-items:baseline;justify-content:space-between;font-size:12px;font-weight:500;color:var(--ink2);margin-bottom:8px}
+.rl{display:flex;flex-direction:column;align-items:center;gap:4px;width:52px;padding:8px 0;border-radius:10px;color:var(--muted);text-decoration:none;font-size:10px}
+.rl:hover{color:var(--ink);background:var(--s1)}
+.rl.on{color:var(--ink);background:var(--s2)}
+.seg{display:grid;gap:2px;padding:2px;border-radius:8px;background:var(--s1);border:1px solid var(--line)}
+.seg button{height:30px;border:0;border-radius:6px;background:transparent;color:var(--muted);font:inherit;font-size:12px;cursor:pointer}
+.seg button[aria-pressed="true"]{background:var(--s3);color:var(--ink)}
+.tbtn{display:inline-flex;align-items:center;gap:6px;height:28px;padding:0 9px;border:1px solid var(--line);border-radius:7px;background:transparent;color:var(--ink2);font:inherit;font-size:12px;cursor:pointer;white-space:nowrap;text-decoration:none}
+.tbtn:hover{background:var(--s2);color:var(--ink)}
+.ghost{border-color:transparent}
+.img{position:relative;border-radius:10px;overflow:hidden;background-image:radial-gradient(120% 80% at 30% 15%,rgba(157,178,255,.09),transparent 60%)}
+.rl:focus-visible,.seg button:focus-visible,.tbtn:focus-visible,.go:focus-visible,textarea:focus{outline:2px solid var(--accent);outline-offset:2px}
+</style>
+</helmet>
+<div style="display:flex;min-height:100vh;background:var(--bg)">
+  <nav aria-label="メイン" style="flex:none;width:68px;background:var(--rail);border-right:1px solid var(--line);display:flex;flex-direction:column;align-items:center;padding:14px 0;gap:6px">
+    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#ECEEF1" stroke-width="1.3" role="img" aria-label="Atelier" style="margin-bottom:14px"><rect x="3.5" y="3.5" width="17" height="17" rx="4.5"/><path d="M8 16l4-8 4 8M9.5 13h5"/></svg>
+    <a class="rl" href="Main.dc.html"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M12 3.5l1.9 5.1 5.1 1.9-5.1 1.9L12 17.5l-1.9-5.1L5 10.5l5.1-1.9z"/></svg>生成</a>
+    <a class="rl on" href="Edit.dc.html" aria-current="page"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z"/></svg>編集</a>
+    <a class="rl" href="Describe.dc.html"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M5 7h14M5 12h14M5 17h9"/></svg>説明</a>
+    <a class="rl" href="Jobs.dc.html"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M12 8v4l3 2"/></svg>ジョブ</a>
+    <a class="rl" href="Library.dc.html"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="4" y="4" width="7" height="7" rx="1.5"/><rect x="13" y="4" width="7" height="7" rx="1.5"/><rect x="4" y="13" width="7" height="7" rx="1.5"/><rect x="13" y="13" width="7" height="7" rx="1.5"/></svg>ライブラリ</a>
+    <a href="Account.dc.html" aria-label="アカウント" style="margin-top:auto;width:32px;height:32px;border-radius:50%;border:1px solid var(--line2);background:var(--s2);color:var(--ink);font-size:12px;font-weight:600;text-decoration:none;display:flex;align-items:center;justify-content:center">Y</a>
+  </nav>
+  <div style="flex:1;min-width:0;display:flex;flex-direction:column">
+    <header style="display:flex;flex-wrap:wrap;align-items:center;gap:10px 22px;min-height:52px;padding:8px 24px;border-bottom:1px solid var(--line)">
+      <h1 style="margin:0;font-size:14px;font-weight:600">編集</h1>
+      <span style="width:1px;height:16px;background:var(--line2)" aria-hidden="true"></span>
+      <span style="display:inline-flex;align-items:center;gap:8px;color:var(--ink2)"><span style="width:6px;height:6px;border-radius:50%;background:var(--ok)" aria-hidden="true"></span>受付中<span class="muted mono" style="font-size:11px">Qwen-Image-2.1-Turbo · GGUF</span></span>
+      <span style="margin-left:auto;font-size:12px;color:var(--ink2)"><span class="muted">待ち行列</span>　空き</span>
+    </header>
+    <div style="flex:1;display:flex;flex-wrap:wrap;min-height:0">
+      <section aria-label="編集の指示" style="flex:1 1 360px;max-width:420px;border-right:1px solid var(--line);display:flex;flex-direction:column">
+        <div style="flex:1;padding:22px 22px 8px;display:flex;flex-direction:column;gap:24px">
+          <div>
+            <div class="lbl"><span>元画像</span><a href="Library.dc.html" class="muted" style="font-size:11px;text-decoration:none">ライブラリから選び直す</a></div>
+            <div style="display:flex;gap:12px;align-items:center">
+              <div class="img" style="width:48px;height:64px;background-color:#262C35;flex:none"></div>
+              <div style="line-height:1.5"><div style="color:var(--ink)">生成 · 11/09 14:02</div><div class="muted mono" style="font-size:11px">896 × 1184 · seed 418522073</div></div>
+            </div>
+          </div>
+          <div>
+            <div class="lbl" id="area"><span>編集する場所</span></div>
+            <div class="seg" role="group" aria-labelledby="area" style="grid-template-columns:repeat(2,minmax(0,1fr))"><button aria-pressed="false">全体</button><button aria-pressed="true">印で囲んだ場所</button></div>
+          </div>
+          <div>
+            <div class="lbl"><label for="ins">指示</label></div>
+            <div style="border:1px solid var(--line2);border-radius:10px;background:var(--s1)">
+              <textarea id="ins" rows="4" style="display:block;width:100%;border:0;background:transparent;color:var(--ink);font:inherit;font-size:14px;line-height:1.75;padding:12px 14px 6px;resize:vertical;border-radius:10px">傘を赤い傘に変えてください。</textarea>
+              <div style="display:flex;align-items:center;gap:4px;padding:6px 8px;border-top:1px solid var(--line)"><button class="tbtn ghost">日本語 → 英語</button><button class="tbtn ghost">英語 → 日本語</button></div>
+            </div>
+            <p style="margin:10px 0 0;font-size:12px;color:var(--warn);display:flex;gap:8px"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" style="flex:none;margin-top:3px" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 8v5M12 16v.5"/></svg>指示が印の場所を指していません。「印で囲んだ傘を…」のように書くと効きやすくなります。</p>
+          </div>
+          <div>
+            <div class="lbl"><span>送るプロンプト</span><span class="muted" style="font-size:11px">定型文つき</span></div>
+            <pre class="mono" style="margin:0;padding:12px 14px;border-radius:10px;background:var(--s1);border:1px solid var(--line);font-size:11px;line-height:1.7;color:var(--ink2);white-space:pre-wrap">[定型文] + Change the umbrella to a red umbrella.</pre>
+          </div>
+        </div>
+        <div style="padding:16px 22px 20px;border-top:1px solid var(--line);display:flex;flex-direction:column;gap:10px">
+          <div style="display:flex;justify-content:space-between;font-size:12px"><span class="muted">目安 約 20 秒</span><span class="muted">すぐに開始</span></div>
+          <button class="go" style="height:44px;border:0;border-radius:10px;background:#ECEEF1;color:#0E0F11;font:inherit;font-size:14px;font-weight:600;cursor:pointer">編集する</button>
+        </div>
+      </section>
+      <section aria-label="キャンバス" style="flex:999 1 520px;min-width:0;display:flex;flex-direction:column">
+        <div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:12px 20px;border-bottom:1px solid var(--line)">
+          <div class="seg" role="group" aria-label="モード" style="grid-template-columns:repeat(2,72px)"><button aria-pressed="true">描く</button><button aria-pressed="false">見る</button></div>
+          <div class="seg" role="group" aria-label="ブラシの太さ" style="grid-template-columns:repeat(3,36px)"><button aria-pressed="false" aria-label="細い">S</button><button aria-pressed="true" aria-label="ふつう">M</button><button aria-pressed="false" aria-label="太い">L</button></div>
+          <button class="tbtn ghost">消す</button><button class="tbtn ghost">全部消す</button>
+          <span class="muted mono" style="margin-left:auto;font-size:11px">100%</span>
+        </div>
+        <div style="flex:1;display:flex;align-items:center;justify-content:center;padding:28px;background-image:radial-gradient(rgba(255,255,255,.04) 1px,transparent 1px);background-size:16px 16px">
+          <div class="img" style="width:100%;max-width:420px;aspect-ratio:3/4;background-color:#262C35;box-shadow:0 30px 80px -30px rgba(0,0,0,.8)">
+            <svg viewBox="0 0 300 400" style="position:absolute;inset:0;width:100%;height:100%" role="img" aria-label="赤い印：画像の中央下あたりを囲んでいる"><ellipse cx="168" cy="250" rx="58" ry="74" fill="none" stroke="#FF4D3D" stroke-width="5" stroke-linecap="round" stroke-dasharray="340 40" transform="rotate(-8 168 250)"/></svg>
+          </div>
+        </div>
+        <div style="border-top:1px solid var(--line);padding:14px 20px 18px">
+          <div style="display:flex;align-items:center;gap:10px;margin-bottom:10px"><span class="cap">編集の系譜</span><button class="tbtn" style="margin-left:auto">元画像と比べる</button></div>
+          <ol style="list-style:none;margin:0;padding:0;display:flex;align-items:center;gap:10px;overflow-x:auto">
+            <li style="flex:none"><div class="img" style="width:60px;height:80px;background-color:#262C35;box-shadow:0 0 0 1.5px var(--ink)"></div><div class="muted" style="font-size:10px;margin-top:5px">生成</div></li>
+            <li aria-hidden="true" class="muted">→</li>
+            <li style="flex:none"><div class="img" style="width:60px;height:80px;background:var(--s1);border:1px dashed var(--line2)"></div><div class="muted" style="font-size:10px;margin-top:5px">これから</div></li>
+          </ol>
+        </div>
+      </section>
+    </div>
+    <footer class="muted" style="padding:10px 24px;border-top:1px solid var(--line);font-size:11px">モデルと生成物は Qwen Research License に従い、非商用に限ります。</footer>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1200}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>
