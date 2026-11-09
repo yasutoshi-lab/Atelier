@@ -102,6 +102,7 @@ GPU やドライバが見つからない端末、収まる組み合わせが無�
 - [新しい端末でベンチマークを測る](doc/benchmark-guide.md) — セットアップから計測・結果の PR までの手順と、sudo が無い・GPU が複数・回線が遅いなど端末ごとの注意
 - [導入とトラブル対処](doc/setup.md) — `setup.sh` が選ぶビルド、エラーごとの対処、ディレクトリ構成
 - [Web UI の機能要件と画面設計](doc/design/ui-requirements.md) — #34 で作り直す Web UI の要件（GitHub ログイン・待ち行列・ライブラリ）と、PC・モバイルの画面モック（[doc/design/mocks/](doc/design/mocks/README.md)）
+- [アプリケーション化の設計](doc/design/app-architecture.md) — Next.js・FastAPI・PostgreSQL・vLLM の構成、ジョブの待ち行列、認証、DB、API、3 通りの起動（実装の順番は [実装計画](doc/design/app-implementation-plan.md)）
 
 ## ライセンス
 
