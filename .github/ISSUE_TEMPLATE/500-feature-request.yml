@@ -1,0 +1,39 @@
+name: 🚀 Feature request
+description: 新しい機能や改善を提案する
+title: "[Feature]: "
+labels: ["enhancement"]
+
+body:
+- type: markdown
+  attributes:
+    value: >
+      #### 起票する前に、[既存・過去の issue](https://github.com/yasutoshi-lab/Qwen-Image-2.1-Verification/issues?q=is%3Aissue+sort%3Acreated-desc+) で同じ問題が扱われていないか確かめてください。
+- type: textarea
+  attributes:
+    label: 🚀 The feature, motivation and pitch
+    description: >
+      提案する機能と、その動機を簡潔に書いてください。特定の問題に関係する場合は、それも書いてください
+      （例：「X をしていて、Y ができるようにしたい」）。関連する issue があればリンクしてください。
+  validations:
+    required: true
+- type: textarea
+  attributes:
+    label: Alternatives
+    description: >
+      検討したほかの方法があれば書いてください。
+- type: textarea
+  attributes:
+    label: Additional context
+    description: >
+      そのほかの補足やスクリーンショットがあれば添えてください。
+- type: markdown
+  attributes:
+    value: >
+      Thanks for contributing 🎉!
+- type: checkboxes
+  id: askllm
+  attributes:
+    label: Before submitting a new issue...
+    options:
+      - label: 関連する issue を検索し、[README](https://github.com/yasutoshi-lab/Qwen-Image-2.1-Verification/blob/main/README.md) と `doc/`（特に [導入とトラブル対処](https://github.com/yasutoshi-lab/Qwen-Image-2.1-Verification/blob/main/doc/setup.md#うまく動かないとき)）を確認しました。
+        required: true

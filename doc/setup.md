@@ -58,6 +58,10 @@ UC 版は `QWEN_MODEL=uc scripts/download.sh` で、リビジョン `7959e65` �
 - **`setup.sh` が「torch から GPU が見えません」で止まる** → ドライバとビルドの組み合わせが合っていない。`--detect` の結果を見て、
   必要なら `--variant` で指定し直す
 
+ここにない問題は issue で報告する。テンプレート（Bug report・Installation など）を選ぶと、必要な項目が出る。
+環境の欄には `scripts/collect_env.sh` の出力を貼る。OS・GPU・ドライバ・パッケージの版・コミット・`autoconfig.py` の選択結果をまとめて出す
+（`.venv` を作る前でも動く。ホスト名は出さず、ホームディレクトリは `~` に置き換える）。
+
 ## 長いジョブを systemd で動かす（任意）
 
 GNOME などのデスクトップ環境では、メモリが逼迫すると systemd-oomd がデスクトップのセッションごとプロセスを止めることがある。
@@ -79,6 +83,7 @@ sudo systemctl stop qwen-serve                        # 止める
 ├── scripts/
 │   ├── setup.sh        # .venv の構築（ドライバに合うビルドを選ぶ）
 │   ├── autoconfig.py   # CPU・RAM・VRAM の検出と、量子化・オフロード方式の自動選択
+│   ├── collect_env.sh  # issue に貼る環境情報の収集
 │   ├── download.sh     # HF キャッシュへの取得と SHA256 照合
 │   ├── serve.sh        # OpenAI 互換サーバー
 │   ├── cli.py          # 対話 CLI・非対話の連続生成
@@ -89,9 +94,10 @@ sudo systemctl stop qwen-serve                        # 止める
 │   ├── request.py      # API へ 1 回だけ送るクライアント
 │   ├── generate.py     # オフライン生成
 │   └── run_job.sh      # systemd-run でメモリ上限を付けて起動（任意）
+├── .github/ISSUE_TEMPLATE/ # issue のテンプレート（vLLM の構成に準拠）
 ├── bench/              # ベンチマーク（bench/README.md）
 │   ├── run.sh          # 計測の入口。収まる量子化×オフロード方式をすべて測る
-│   ├── collect_env.sh  # ハードウェア・システム情報の収集
+│   ├── collect_env.sh  # 計測結果と一緒に残す環境情報（JSON）。issue 用は scripts/collect_env.sh
 │   ├── plan.py / measure.py / score.py / report.py # 組み合わせの決定・計測・集計・doc/benchmarks.md の生成
 │   ├── assets/         # 計測に使う参考画像
 │   ├── results/        # 端末ごとの結果（<端末名>-<日付>/）

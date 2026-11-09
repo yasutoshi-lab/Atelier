@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: vLLM-Omni の issue（上流）
+    url: https://github.com/vllm-project/vllm-omni/issues
+    about: このリポジトリのパッチと関係なく vLLM-Omni で起きる問題は、上流に報告してください
+  - name: vLLM の issue（上流）
+    url: https://github.com/vllm-project/vllm/issues
+    about: vLLM 本体の問題は、上流に報告してください

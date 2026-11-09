@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# 計測した端末のハードウェア・システム情報を JSON で標準出力に出す。
+# 計測した端末のハードウェア・システム情報を JSON で標準出力に出す（bench/results/ に残す用）。
+# issue に貼るための人が読む形式は scripts/collect_env.sh。
 # 個体を特定できる情報（ホスト名・シリアル番号・MAC アドレス・ユーザー名・ホームディレクトリのパス）は記録しない。
 # 使い方: bench/collect_env.sh > env.json
 set -euo pipefail

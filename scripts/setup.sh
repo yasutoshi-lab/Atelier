@@ -75,7 +75,8 @@ fi
 [[ -n "$(nvidia-smi --query-gpu=index --format=csv,noheader 2>/dev/null)" ]] \
   || die "GPU デバイスが検出できませんでした（ドライバは動いていますが、GPU が 1 枚も見えません）"
 DRIVER=$(nvidia-smi --query-gpu=driver_version --format=csv,noheader | awk 'NR==1')
-DRIVER_CUDA=$(printf '%s\n' "$SMI_OUT" | grep -oE 'CUDA Version: [0-9]+\.[0-9]+' | awk 'NR==1{print $3}')
+# ドライバ 620 以降は「CUDA UMD Version: 13.5」と表示する（それより前は「CUDA Version: 13.0」）
+DRIVER_CUDA=$(printf '%s\n' "$SMI_OUT" | grep -oE 'CUDA (UMD )?Version: [0-9]+\.[0-9]+' | awk 'NR==1{print $NF}' || true)
 [[ -n "$DRIVER_CUDA" ]] || die "ドライバの対応 CUDA を取得できません"
 GPUS=$(nvidia-smi --query-gpu=name,compute_cap,memory.total --format=csv,noheader)
 MIN_CC=$(nvidia-smi --query-gpu=compute_cap --format=csv,noheader | sort -V | awk 'NR==1')

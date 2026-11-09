@@ -1,0 +1,30 @@
+name: 📚 Documentation
+description: README・doc/ の誤り、足りない説明、わかりにくい箇所を報告する
+title: "[Doc]: "
+labels: ["documentation"]
+
+body:
+- type: textarea
+  attributes:
+    label: 📚 The doc issue
+    description: >
+      README・doc/ のどの箇所（ファイルと見出し）が、どう問題かを書いてください。
+      手順どおりに進めて結果が食い違った場合は、実行したコマンドと結果も添えてください。
+  validations:
+    required: true
+- type: textarea
+  attributes:
+    label: Suggest a potential alternative/fix
+    description: >
+      どう直せばよいか、案があれば書いてください。
+- type: markdown
+  attributes:
+    value: >
+      Thanks for contributing 🎉!
+- type: checkboxes
+  id: askllm
+  attributes:
+    label: Before submitting a new issue...
+    options:
+      - label: 関連する issue を検索し、[README](https://github.com/yasutoshi-lab/Qwen-Image-2.1-Verification/blob/main/README.md) と `doc/`（特に [導入とトラブル対処](https://github.com/yasutoshi-lab/Qwen-Image-2.1-Verification/blob/main/doc/setup.md#うまく動かないとき)）を確認しました。
+        required: true
