@@ -25,6 +25,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
+sys.path.insert(0, str(ROOT / "bench"))
 
 from imagegen import describe_error, load_ref_images, request_image, resolve_size  # noqa: E402
 from server_manager import ServerManager  # noqa: E402
@@ -140,15 +141,17 @@ class Sampler:
 class Runner:
     """1 組の量子化・オフロード方式を測る。"""
 
-    def __init__(self, args: argparse.Namespace, model: str, quant: str, offload: str, sampler: Sampler) -> None:
+    def __init__(self, args: argparse.Namespace, model: str, quant: str, offload: str, sampler: Sampler,
+                 extra_env: dict[str, str] | None = None) -> None:
         self.args, self.model, self.quant, self.offload, self.sampler = args, model, quant, offload, sampler
+        self.extra_env = extra_env or {}
         self.url = f"http://127.0.0.1:{args.port}"
         # Web UI の状態ファイル（logs/serve-managed.json）とは分け、利用者のサーバーを引き継がないようにする
         self.m = ServerManager(self.url, state_file=args.raw / "serve-state.json", log_dir=args.raw / "logs")
         self.label = f"{quant}_{offload}"
 
     def start_server(self) -> tuple[str, float]:
-        print(f"[{self.label}] {self.m.start(self.quant, self.offload, model=self.model)}", flush=True)
+        print(f"[{self.label}] {self.m.start(self.quant, self.offload, extra_env=self.extra_env, model=self.model)}", flush=True)
         t0 = time.time()
         while True:
             st = self.m.status()
@@ -278,7 +281,18 @@ def main() -> None:
         if not item.get("downloaded"):
             print(f"skip {item['quant']} {item['offload']}（GGUF が未取得）", flush=True)
             continue
-        res = Runner(args, plan["model"], item["quant"], item["offload"], sampler).run()
+        extra = {}
+        if item.get("source") == "official":
+            # 完全精度（BF16）は、公式の Qwen/Qwen-Image-2.1-Turbo の DiT を serve.sh に渡す（パスは結果に残さない）
+            from fetch_bf16 import local_dir
+
+            tdir = local_dir()
+            if tdir is None:
+                print(f"skip {item['quant']} {item['offload']}（公式の BF16 の DiT が未取得）", flush=True)
+                continue
+            extra["QWEN_TRANSFORMER_DIR"] = str(tdir)
+        res = Runner(args, plan["model"], item["quant"], item["offload"], sampler, extra).run()
+        res["source"] = item.get("source", "gguf")
         res["estimate"] = {"vram_gib": item["est_vram_gib"], "ram_gib": item["est_ram_gib"]}
         dest.write_text(json.dumps(res, ensure_ascii=False, indent=1))
     sampler.stop = True

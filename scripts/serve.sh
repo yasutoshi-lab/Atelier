@@ -7,22 +7,44 @@
 # 量子化は取得済み（HF キャッシュにある）ものから選び、GGUF はキャッシュ内のパスで渡す。
 # repo/file.gguf の形で渡すと起動のたびに Hub へ問い合わせ、配布元の改名・差し替え（#5）で失敗するうえ、
 # キャッシュの refs/main が書き換わる（#6）。別の GGUF を使うときは環境変数 GGUF にパスを指定する。
+# 完全精度（BF16）の DiT を使うときは、GGUF の代わりに環境変数 QWEN_TRANSFORMER_DIR に diffusers 形式の transformer の
+# ディレクトリ（公式の Qwen/Qwen-Image-2.1-Turbo の transformer/）を指定し、QWEN_OFFLOAD も指定する（bench/ の計測用）。
 # 使い方: scripts/serve.sh [PORT]   既定 8091
 set -euo pipefail
 cd "$(dirname "$0")/.."
 PORT=${1:-8091}
 
-CFG=$(.venv/bin/python scripts/autoconfig.py --env --local)   # 検出・選択・GGUF の確認に失敗したらここで止まる
-eval "$CFG"
-GGUF=${GGUF:-$GGUF_PATH}
-echo "[serve] model=${MODEL} quant=${QUANT} offload=${OFFLOAD} gguf=${GGUF}" >&2
+if [[ -n ${QWEN_TRANSFORMER_DIR:-} ]]; then
+  # 完全精度の DiT。量子化の自動選択はせず、オフロード方式は指定されたものを使う
+  [[ -f $QWEN_TRANSFORMER_DIR/config.json ]] || { echo "[serve] QWEN_TRANSFORMER_DIR に transformer の config.json がありません: $QWEN_TRANSFORMER_DIR" >&2; exit 1; }
+  OFFLOAD=${QWEN_OFFLOAD:?QWEN_TRANSFORMER_DIR を使うときは QWEN_OFFLOAD（none / te-layer / full-layer）を指定してください}
+  OFFLOAD_CONFIG=$(.venv/bin/python -c 'import json, sys; sys.path.insert(0, "scripts"); import autoconfig as a; c = a.MODE_OFFLOAD_CONFIG[sys.argv[1]]; print(json.dumps(c) if c else "")' "$OFFLOAD")
+  MODEL=turbo QUANT=BF16 GGUF=""
+  echo "[serve] model=${MODEL} quant=${QUANT} offload=${OFFLOAD} transformer=${QWEN_TRANSFORMER_DIR}" >&2
+else
+  CFG=$(.venv/bin/python scripts/autoconfig.py --env --local)   # 検出・選択・GGUF の確認に失敗したらここで止まる
+  eval "$CFG"
+  GGUF=${GGUF:-$GGUF_PATH}
+  echo "[serve] model=${MODEL} quant=${QUANT} offload=${OFFLOAD} gguf=${GGUF}" >&2
+fi
 
 # リポジトリ名を渡すと BF16 の DiT（約 14GB）まで取りにいくので、キャッシュ内のパスを渡す
 BASE=$(.venv/bin/python -c 'from huggingface_hub import snapshot_download as s; print(s("Qwen/Qwen-Image-2.1", ignore_patterns=["transformer/*.safetensors","assets/*"], local_files_only=True))')
 
-ARGS=(--host 127.0.0.1 --port "$PORT"
-  --diffusion-quantization-config "{\"method\":\"gguf\",\"gguf_model\":\"${GGUF}\"}"
-  --vae-use-tiling --max-num-seqs 1)
+if [[ -n ${QWEN_TRANSFORMER_DIR:-} ]]; then
+  # ベースモデルのパイプラインの DiT だけを差し替える（text encoder・VAE・scheduler は GGUF のときと同じにして、DiT の差だけを比べる）。
+  # 公式の Turbo 版のパイプラインは scheduler の設定が違うので、そのままは使わない
+  PIPE=outputs/pipelines/turbo-bf16
+  rm -rf "$PIPE" && mkdir -p "$PIPE"
+  for e in "$BASE"/*; do [[ $(basename "$e") == transformer ]] || ln -s "$e" "$PIPE/"; done
+  ln -s "$(realpath "$QWEN_TRANSFORMER_DIR")" "$PIPE/transformer"
+  BASE=$PWD/$PIPE
+  ARGS=(--host 127.0.0.1 --port "$PORT" --vae-use-tiling --max-num-seqs 1)
+else
+  ARGS=(--host 127.0.0.1 --port "$PORT"
+    --diffusion-quantization-config "{\"method\":\"gguf\",\"gguf_model\":\"${GGUF}\"}"
+    --vae-use-tiling --max-num-seqs 1)
+fi
 [[ -n "$OFFLOAD_CONFIG" ]] && ARGS+=(--diffusion-offload-config "$OFFLOAD_CONFIG")
 # text と参考画像の K/V（プレフィックスの KV キャッシュ。全層ぶんを VRAM に置く）の持ち方。
 # auto=BF16、fp8_v=V だけ FP8、fp8=K と V を FP8。VRAM 16 GB・full-layer で収まる参考画像は auto 1 枚、fp8_v 2 枚、fp8 3 枚（2026-11-06）。

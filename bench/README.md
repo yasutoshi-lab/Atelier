@@ -27,8 +27,9 @@ bench/run.sh                     # 端末の呼び名はハードウェアから
 2. **組み合わせの決定**（`plan.py` → `plan.json`）。`scripts/autoconfig.py` の見積もりで、VRAM と RAM に収まる量子化×オフロード方式をすべて選ぶ
 3. **GGUF の取得**。足りない量子化を `scripts/download.sh` で取得し、SHA256 を照合する（`--no-download` で飛ばす）。途中で止まったら 5 回までやり直し、2 回目からは xet を使わず HTTP で取る
 4. **計測**（`measure.py`）。メモリ上限を付けて動かし、終わるまで待つ。sudo が使えれば `scripts/run_job.sh` でシステム側のユニット `qwen-bench-<端末名>` として、使えなければユーザーの systemd の一時的なサービス `qwen-bench-<端末名>.service` として動かす（`--job` で選べる。`--no-job` はこのシェルで直接、上限なし）
-5. **集計**（`score.py` → `result.json`・`summary.md`・`sheet_<条件>.jpg`）
-6. **一覧の更新**（`report.py` → `doc/benchmarks.md`）
+5. **完全精度（BF16）の計測**（`plan.py --bf16` → `plan_bf16.json`、`fetch_bf16.py`、`measure.py`）。下の「完全精度」を参照
+6. **集計**（`score.py` → `result.json`・`summary.md`・`sheet_<条件>.jpg`）
+7. **一覧の更新**（`report.py` → `doc/benchmarks.md`）
 
 かかる時間の目安は、1 組あたり 5〜10 分（ロード約 80 秒、text-to-image 9 枚、参考画像あり 5 枚）。
 収まる組み合わせが 10 組ある端末で、1〜2 時間かかる。
@@ -49,6 +50,20 @@ GPU が複数ある端末では、1 枚で測る。使う GPU は `CUDA_VISIBLE_
 測るときは、ほかに GPU やメモリを使う作業を止めておく。計測用のサーバーはポート 8091 で起動するので、
 Web UI などでサーバーを動かしていれば先に止める（動いていると、起動できずに失敗として記録される）。
 
+## 完全精度
+
+量子化（GGUF）による画質の劣化を測るため、完全精度（BF16）を画質の基準にする。GGUF の配布元は BF16 を配っていないので、
+**公式の [`Qwen/Qwen-Image-2.1-Turbo`](https://huggingface.co/Qwen/Qwen-Image-2.1-Turbo)（リビジョン `fc13ba1`）の DiT** を使う。
+GGUF はこの公式版を量子化したもの（配布元の README の Base Model）。
+
+- **DiT だけを差し替える。** text encoder・VAE・scheduler は、GGUF のときと同じベースモデル（`Qwen/Qwen-Image-2.1`）のものを使い、
+  DiT の差（量子化による差）だけを比べる。公式の Turbo 版のパイプラインは scheduler の設定（`sample_sigmas` など）が違うので、そのままは使わない。
+  `scripts/serve.sh` に `QWEN_TRANSFORMER_DIR`（公式版の `transformer/`）と `QWEN_OFFLOAD` を渡すと、この形で起動する
+- **Q8_0 で VRAM 不足（OOM）が 1 件でもあれば、BF16 は取得も計測もしない。** BF16 の DiT（14.2 GB）は Q8_0（7.6 GB）の約 2 倍で、収まらないため。
+  Q8_0 を測っていない端末・Q8_0 のサーバーが起動できなかった端末でも測らない。理由は `plan_bf16.json` の `blocked` と `summary.md` に残す
+- 測るときは、GGUF を測り終えてから、DiT（約 14.2 GB）を取得して SHA256 を照合し、見積もりで収まるオフロード方式をすべて測る
+- BF16 を測れた端末では BF16 が画質の基準、測れなかった端末では Q8_0 が基準になる。`--no-bf16` で測らない
+
 ## 条件
 
 条件は `measure.py` の `CONDITIONS` で固定している。端末をまたいで比べるため、変えるときは `SCHEMA` を上げ、この節も直す。
@@ -64,7 +79,7 @@ Web UI などでサーバーを動かしていれば先に止める（動いて�
   元の画像の色調が強まるだけだった（量子化・`QWEN_PREFIX_KV` を変えても同じ）。リンゴを洋梨に替える指示は効いたので、こちらにした
 - 各条件の最初に、計測しない 1 枚（シード 0）を生成して、CUDA グラフの取り込みなどを済ませてから測る
 - 生成が途中で止まったもの（サーバーのログが 90 秒進まない）は失敗として数え、サーバーを起動し直して次へ進む。VRAM 不足（HTTP 500）も失敗として数える
-- メモリ上限は、計測の直前に空いている RAM に合わせて決める（MemoryMax = min(48G, MemAvailable − 4G)、MemoryHigh = MemoryMax − 4G、スワップ 0）。VM などがメモリを使っている端末でも、ほかを圧迫しないため。上限を超えるとユニットごと止められ、その組み合わせは途中までの記録になる
+- メモリ上限は、計測の直前に空いている RAM に合わせて決める（MemoryMax = min(48G, MemAvailable − 4G)、MemoryHigh = MemoryMax − 1G、スワップ 0）。MemoryHigh を超えると処理を遅くされ、スワップ 0 ではプロセスと共有メモリの分は取り戻せないので、MemoryMax に近づけている。VM などがメモリを使っている端末でも、ほかを圧迫しないため。上限を超えるとユニットごと止められ、その組み合わせは途中までの記録になる
 
 ## 記録する項目
 
@@ -82,7 +97,7 @@ Web UI などでサーバーを動かしていれば先に止める（動いて�
 | VRAM ピーク（サーバー） | `vram_peak_server_mib` | サーバーが返す `metrics.peak_memory_mb`。`nvidia-smi` の値より約 420 MiB 小さく出る |
 | RAM ピーク | `ram_peak_mib` | ユニットの中なら cgroup の anon＋shmem（プロセスと共有メモリ）。`--no-job` なら端末全体の使用量。どちらかは `runs[].ram_source` |
 | スワップ | `swap_used_max_mib` | 端末全体のスワップ使用量の最大 |
-| 画質 | `psnr`・`ssim` | 端末内で最も精度の高い組み合わせ（`reference`）と、同じプロンプト・シードの画像を比べた平均。完全に同じ画像は `identical` に数える |
+| 画質 | `psnr`・`ssim` | 端末内で最も精度の高い組み合わせ（`reference`。測れれば完全精度の BF16、無ければ Q8_0）と、同じプロンプト・シードの画像を比べた平均。完全に同じ画像は `identical` に数える |
 | 失敗 | `failed`・`oom`・`stalled` | 失敗の合計、うち VRAM 不足、うち停止 |
 
 `env.json` には次を記録する。個体を特定できる情報（ホスト名・シリアル番号・MAC アドレス・ユーザー名・ホームディレクトリのパス）は記録しない。
@@ -98,14 +113,16 @@ Web UI などでサーバーを動かしていれば先に止める（動いて�
 bench/
 ├── run.sh            # 入口
 ├── collect_env.sh    # 環境情報 → env.json
-├── plan.py           # 測る組み合わせ → plan.json
+├── plan.py           # 測る組み合わせ → plan.json・plan_bf16.json
+├── fetch_bf16.py     # 公式の Qwen/Qwen-Image-2.1-Turbo の DiT（BF16）の取得と SHA256 の照合
 ├── measure.py        # 計測（条件の定義もここ）
 ├── score.py          # 集計 → result.json・summary.md・sheet_<条件>.jpg
 ├── report.py         # bench/results/ → doc/benchmarks.md
 ├── assets/           # 計測に使う参考画像
 ├── results/<端末名>-<日付>/
 │   ├── env.json      # 環境情報
-│   ├── plan.json     # 測った組み合わせと外した組み合わせ
+│   ├── plan.json     # 測った組み合わせと外した組み合わせ（GGUF）
+│   ├── plan_bf16.json # 完全精度（公式の BF16）を測った組み合わせと、測らなかった理由（blocked）
 │   ├── result.json   # 計測結果
 │   ├── summary.md    # 結果の要約（score.py が生成）
 │   ├── notes.md      # 所見（任意・手で書く）。あれば summary.md と doc/benchmarks.md からリンクする

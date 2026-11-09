@@ -88,7 +88,8 @@ def render(items: list[tuple[Path, dict, dict]]) -> str:
             conds.setdefault(k, c)
     for key, c in conds.items():
         lines += ["", f"## {c['label']}（{c['steps']} ステップ・CFG {c['cfg']:g}）", "",
-                  "PSNR・SSIM は、端末ごとに最も精度の高い組み合わせ（「基準」）と比べた値。端末をまたいでは比べない。", "",
+                  "PSNR・SSIM は、端末ごとに最も精度の高い組み合わせ（「基準」）と比べた値。完全精度（公式の Qwen/Qwen-Image-2.1-Turbo の BF16）を"
+                  "測れた端末ではそれが基準で、測れなかった端末（Q8_0 で VRAM 不足があった、など）では Q8_0 が基準。端末をまたいでは比べない。", "",
                   "| 端末 | 量子化 | オフロード | 1 枚（平均） | 1 ステップ | 枚/分 | 初回レイテンシ | VRAM ピーク | RAM ピーク | PSNR | SSIM | 失敗 |",
                   "|---|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|"]
         for _, res, _ in items:
@@ -101,7 +102,7 @@ def render(items: list[tuple[Path, dict, dict]]) -> str:
                 psnr = "基準" if is_ref else (fmt(a["psnr"], " dB") if a["psnr"] is not None else ("同一" if a["quality_pairs"] else "—"))
                 ssim = "基準" if is_ref else fmt(a["ssim"])
                 lines.append(
-                    f"| {res['name']} | {run['quant']} | {run['offload']} | {fmt(a['sec_mean'], ' 秒')} | {fmt(a['step_sec_mean'], ' 秒')} | "
+                    f"| {res['name']} | {'BF16（公式）' if run.get('source') == 'official' else run['quant']} | {run['offload']} | {fmt(a['sec_mean'], ' 秒')} | {fmt(a['step_sec_mean'], ' 秒')} | "
                     f"{fmt(a['images_per_min'])} | {fmt(run['first_latency_sec'], ' 秒') if key == 't2i' else '—'} | "
                     f"{fmt(a['vram_peak_smi_mib'])} MiB | {fmt(a['ram_peak_mib'])} MiB | {psnr} | {ssim} | {a['failed']}/{a['n']} |")
     lines += [

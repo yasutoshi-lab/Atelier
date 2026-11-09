@@ -42,10 +42,78 @@
   }
  },
  "reference": {
-  "quant": "Q8_0",
+  "quant": "BF16",
   "offload": "full-layer"
  },
+ "bf16": {
+  "repo": "Qwen/Qwen-Image-2.1-Turbo",
+  "revision": "fc13ba1986fcb905854dc8de2f52eee395f49b5b",
+  "blocked": null
+ },
  "runs": [
+  {
+   "quant": "BF16",
+   "offload": "full-layer",
+   "state": "ready",
+   "load_sec": 84.1,
+   "ram_source": "cgroup",
+   "first_latency_sec": 109.3,
+   "restarts": 0,
+   "log": "logs/serve-20261109-080439.log",
+   "source": "official",
+   "estimate": {
+    "vram_gib": 8.2,
+    "ram_gib": 40.3
+   },
+   "scores": {
+    "t2i": {
+     "size": "1024x1024",
+     "n": 8,
+     "ok": 8,
+     "failed": 0,
+     "oom": 0,
+     "stalled": 0,
+     "sec_mean": 25.36,
+     "sec_min": 25.31,
+     "sec_max": 25.41,
+     "engine_sec_mean": 25.28,
+     "step_sec_mean": 2.124,
+     "images_per_min": 2.37,
+     "warmup_sec": 25.16,
+     "vram_peak_smi_mib": 7197,
+     "vram_peak_server_mib": 6948.0,
+     "ram_peak_mib": 37671,
+     "mem_available_min_mib": 8252,
+     "swap_used_max_mib": 51,
+     "psnr": null,
+     "ssim": null,
+     "quality_pairs": 0
+    },
+    "ref": {
+     "size": "1024x1024",
+     "n": 4,
+     "ok": 4,
+     "failed": 0,
+     "oom": 0,
+     "stalled": 0,
+     "sec_mean": 31.84,
+     "sec_min": 31.83,
+     "sec_max": 31.84,
+     "engine_sec_mean": 31.77,
+     "step_sec_mean": 2.76,
+     "images_per_min": 1.88,
+     "warmup_sec": 32.62,
+     "vram_peak_smi_mib": 8489,
+     "vram_peak_server_mib": 8238.0,
+     "ram_peak_mib": 37942,
+     "mem_available_min_mib": 7971,
+     "swap_used_max_mib": 51,
+     "psnr": null,
+     "ssim": null,
+     "quality_pairs": 0
+    }
+   }
+  },
   {
    "quant": "Q8_0",
    "offload": "full-layer",
@@ -79,9 +147,10 @@
      "ram_peak_mib": 29476,
      "mem_available_min_mib": 16568,
      "swap_used_max_mib": 41,
-     "psnr": null,
-     "ssim": null,
-     "quality_pairs": 0
+     "psnr": 37.25,
+     "ssim": 0.9863,
+     "quality_pairs": 8,
+     "identical": 0
     },
     "ref": {
      "size": "1024x1024",
@@ -102,9 +171,10 @@
      "ram_peak_mib": 29752,
      "mem_available_min_mib": 16321,
      "swap_used_max_mib": 41,
-     "psnr": null,
-     "ssim": null,
-     "quality_pairs": 0
+     "psnr": 49.03,
+     "ssim": 0.9979,
+     "quality_pairs": 4,
+     "identical": 0
     }
    }
   },
@@ -141,8 +211,8 @@
      "ram_peak_mib": 29502,
      "mem_available_min_mib": 16557,
      "swap_used_max_mib": 45,
-     "psnr": 33.13,
-     "ssim": 0.9777,
+     "psnr": 33.3,
+     "ssim": 0.9778,
      "quality_pairs": 8,
      "identical": 0
     },
@@ -165,8 +235,8 @@
      "ram_peak_mib": 29740,
      "mem_available_min_mib": 16322,
      "swap_used_max_mib": 45,
-     "psnr": 45.06,
-     "ssim": 0.9964,
+     "psnr": 45.53,
+     "ssim": 0.9966,
      "quality_pairs": 4,
      "identical": 0
     }
@@ -205,8 +275,8 @@
      "ram_peak_mib": 22730,
      "mem_available_min_mib": 23293,
      "swap_used_max_mib": 45,
-     "psnr": 28.24,
-     "ssim": 0.9317,
+     "psnr": 28.09,
+     "ssim": 0.9316,
      "quality_pairs": 8,
      "identical": 0
     },
@@ -268,8 +338,8 @@
      "ram_peak_mib": 30927,
      "mem_available_min_mib": 15165,
      "swap_used_max_mib": 49,
-     "psnr": 28.24,
-     "ssim": 0.9317,
+     "psnr": 28.09,
+     "ssim": 0.9316,
      "quality_pairs": 8,
      "identical": 0
     },
@@ -292,8 +362,8 @@
      "ram_peak_mib": 31105,
      "mem_available_min_mib": 14948,
      "swap_used_max_mib": 49,
-     "psnr": 39.91,
-     "ssim": 0.995,
+     "psnr": 40.72,
+     "ssim": 0.9952,
      "quality_pairs": 4,
      "identical": 0
     }
@@ -332,8 +402,8 @@
      "ram_peak_mib": 23522,
      "mem_available_min_mib": 22592,
      "swap_used_max_mib": 49,
-     "psnr": 25.75,
-     "ssim": 0.9146,
+     "psnr": 25.8,
+     "ssim": 0.9135,
      "quality_pairs": 8,
      "identical": 0
     },
@@ -356,8 +426,8 @@
      "ram_peak_mib": 23714,
      "mem_available_min_mib": 22426,
      "swap_used_max_mib": 49,
-     "psnr": 33.61,
-     "ssim": 0.9887,
+     "psnr": 34.1,
+     "ssim": 0.9891,
      "quality_pairs": 4,
      "identical": 0
     }
@@ -396,8 +466,8 @@
      "ram_peak_mib": 31166,
      "mem_available_min_mib": 14977,
      "swap_used_max_mib": 49,
-     "psnr": 25.75,
-     "ssim": 0.9146,
+     "psnr": 25.8,
+     "ssim": 0.9135,
      "quality_pairs": 8,
      "identical": 0
     },
@@ -420,8 +490,8 @@
      "ram_peak_mib": 31345,
      "mem_available_min_mib": 14771,
      "swap_used_max_mib": 49,
-     "psnr": 33.61,
-     "ssim": 0.9887,
+     "psnr": 34.1,
+     "ssim": 0.9891,
      "quality_pairs": 4,
      "identical": 0
     }
@@ -460,8 +530,8 @@
      "ram_peak_mib": 21303,
      "mem_available_min_mib": 24862,
      "swap_used_max_mib": 49,
-     "psnr": 22.92,
-     "ssim": 0.8899,
+     "psnr": 22.79,
+     "ssim": 0.8876,
      "quality_pairs": 8,
      "identical": 0
     },
@@ -484,8 +554,8 @@
      "ram_peak_mib": 21565,
      "mem_available_min_mib": 24578,
      "swap_used_max_mib": 49,
-     "psnr": 30.26,
-     "ssim": 0.9816,
+     "psnr": 30.59,
+     "ssim": 0.9823,
      "quality_pairs": 4,
      "identical": 0
     }
@@ -524,8 +594,8 @@
      "ram_peak_mib": 25356,
      "mem_available_min_mib": 20755,
      "swap_used_max_mib": 49,
-     "psnr": 22.92,
-     "ssim": 0.8899,
+     "psnr": 22.79,
+     "ssim": 0.8876,
      "quality_pairs": 8,
      "identical": 0
     },
@@ -548,8 +618,8 @@
      "ram_peak_mib": 25635,
      "mem_available_min_mib": 20495,
      "swap_used_max_mib": 49,
-     "psnr": 30.26,
-     "ssim": 0.9816,
+     "psnr": 30.59,
+     "ssim": 0.9823,
      "quality_pairs": 4,
      "identical": 0
     }
@@ -611,6 +681,22 @@
    "gguf_file": "qwen-image-2.1-turbo-Q4_0.gguf",
    "est_vram_gib": 24.7,
    "est_ram_gib": 10.5,
+   "reason": "見積もりが VRAM か RAM に収まらない"
+  },
+  {
+   "quant": "BF16",
+   "offload": "none",
+   "source": "official",
+   "est_vram_gib": 34.1,
+   "est_ram_gib": 10.5,
+   "reason": "見積もりが VRAM か RAM に収まらない"
+  },
+  {
+   "quant": "BF16",
+   "offload": "te-layer",
+   "source": "official",
+   "est_vram_gib": 20.4,
+   "est_ram_gib": 24.2,
    "reason": "見積もりが VRAM か RAM に収まらない"
   }
  ]
