@@ -93,10 +93,17 @@ sudo systemctl stop qwen-serve                        # 止める
 │   ├── imagegen.py     # cli.py と webui.py が共有する API 呼び出し・保存処理
 │   ├── request.py      # API へ 1 回だけ送るクライアント
 │   ├── generate.py     # オフライン生成
-│   ├── turbo_compare/  # UC 版と Turbo 版の比較（doc/turbo-compare.md）
-│   ├── quant_bench/    # 参考画像ありの量子化×オフロードの比較（doc/how-it-works.md）
 │   └── run_job.sh      # systemd-run でメモリ上限を付けて起動（任意）
 ├── .github/ISSUE_TEMPLATE/ # issue のテンプレート（vLLM の構成に準拠）
+├── bench/              # ベンチマーク（bench/README.md）
+│   ├── run.sh          # 計測の入口。収まる量子化×オフロード方式をすべて測る
+│   ├── collect_env.sh  # 計測結果と一緒に残す環境情報（JSON）。issue 用は scripts/collect_env.sh
+│   ├── plan.py / measure.py / score.py / report.py # 組み合わせの決定・計測・集計・doc/benchmarks.md の生成
+│   ├── assets/         # 計測に使う参考画像
+│   ├── results/        # 端末ごとの結果（<端末名>-<日付>/）
+│   ├── archive/        # bench/ を作る前の記録
+│   ├── turbo_compare/  # UC 版と Turbo 版の比較（doc/turbo-compare.md）
+│   └── quant_bench/    # 参考画像ありの量子化×オフロードの比較（doc/how-it-works.md）
 ├── plugin/             # vLLM-Omni 0.32.0 向けパッチ（vllm.general_plugins）
 ├── doc/                # 詳しい文書
 ├── prompts/sample.txt  # generate.py 用のプロンプト例（1 行 1 プロンプト）

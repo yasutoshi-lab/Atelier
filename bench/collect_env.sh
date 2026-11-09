@@ -1,0 +1,138 @@
+#!/usr/bin/env bash
+# 計測した端末のハードウェア・システム情報を JSON で標準出力に出す（bench/results/ に残す用）。
+# issue に貼るための人が読む形式は scripts/collect_env.sh。
+# 個体を特定できる情報（ホスト名・シリアル番号・MAC アドレス・ユーザー名・ホームディレクトリのパス）は記録しない。
+# 使い方: bench/collect_env.sh > env.json
+set -euo pipefail
+cd "$(dirname "$0")/.."
+PY=.venv/bin/python
+[[ -x $PY ]] || PY=python3
+
+exec "$PY" -I - "$PWD" <<'EOF'
+import json
+import os
+import platform
+import re
+import shutil
+import subprocess
+import sys
+from importlib import metadata
+from pathlib import Path
+
+root = Path(sys.argv[1])
+
+
+def run(*cmd: str) -> str:
+    try:
+        return subprocess.run(cmd, capture_output=True, text=True, timeout=30).stdout.strip()
+    except (OSError, subprocess.SubprocessError):
+        return ""
+
+
+def read(path: str) -> str | None:
+    try:
+        return Path(path).read_text().strip() or None
+    except OSError:
+        return None
+
+
+def lscpu() -> dict:
+    vals = {}
+    for ln in run("lscpu").splitlines():
+        k, _, v = ln.partition(":")
+        vals[k.strip()] = v.strip()
+    return vals
+
+
+def meminfo_bytes(key: str) -> int | None:
+    m = re.search(rf"^{key}:\s+(\d+) kB", read("/proc/meminfo") or "", re.M)
+    return int(m.group(1)) * 1024 if m else None
+
+
+def gpus() -> list[dict]:
+    fields = ["name", "memory.total", "compute_cap", "pcie.link.gen.max", "pcie.link.width.max", "power.limit"]
+    out = run("nvidia-smi", f"--query-gpu={','.join(fields)}", "--format=csv,noheader,nounits")
+    res = []
+    for ln in out.splitlines():
+        v = [x.strip() for x in ln.split(",")]
+        if len(v) == len(fields):
+            res.append({"name": v[0], "vram_mib": int(float(v[1])), "compute_capability": v[2],
+                        "pcie_gen_max": v[3], "pcie_width_max": v[4], "power_limit_w": v[5]})
+    return res
+
+
+def driver() -> dict:
+    ver = run("nvidia-smi", "--query-gpu=driver_version", "--format=csv,noheader").splitlines()
+    # ドライバ 620 以降は「CUDA UMD Version」と表示する
+    m = re.search(r"CUDA (?:UMD )?Version: ([0-9.]+)", run("nvidia-smi"))
+    return {"version": ver[0] if ver else None, "cuda": m.group(1) if m else None}
+
+
+def nvcc() -> str | None:
+    if not shutil.which("nvcc"):
+        return None
+    m = re.search(r"release ([0-9.]+)", run("nvcc", "--version"))
+    return m.group(1) if m else None
+
+
+def os_release() -> str | None:
+    m = re.search(r'^PRETTY_NAME="?([^"\n]+)', read("/etc/os-release") or "", re.M)
+    return m.group(1) if m else None
+
+
+def pkgs() -> dict:
+    res = {}
+    for name in ["torch", "vllm", "vllm-omni", "vllm-gguf-plugin", "diffusers", "transformers", "huggingface_hub", "gguf"]:
+        try:
+            res[name] = metadata.version(name)
+        except metadata.PackageNotFoundError:
+            res[name] = None
+    return res
+
+
+def autoconfig() -> dict | None:
+    py = root / ".venv/bin/python"
+    out = run(str(py), str(root / "scripts/autoconfig.py"), "--json") if py.exists() else ""
+    try:
+        d = json.loads(out)
+    except json.JSONDecodeError:
+        return None
+    d.pop("gguf_path", None)  # ホームディレクトリのパスを含むので残さない
+    return d
+
+
+def git_commit() -> str | None:
+    return run("git", "-C", str(root), "rev-parse", "--short", "HEAD") or None
+
+
+cpu = lscpu()
+profile = root / ".venv/device-profile.json"
+env = {
+    "hardware": {
+        "cpu": cpu.get("Model name"),
+        "cpu_sockets": cpu.get("Socket(s)"),
+        "cpu_cores_per_socket": cpu.get("Core(s) per socket"),
+        "cpu_threads": os.cpu_count(),
+        "arch": platform.machine(),
+        "ram_bytes": meminfo_bytes("MemTotal"),
+        "swap_bytes": meminfo_bytes("SwapTotal"),
+        "gpus": gpus(),
+        # 型番だけを記録する（board_serial・product_uuid などは読まない）
+        "board_vendor": read("/sys/class/dmi/id/board_vendor"),
+        "board_name": read("/sys/class/dmi/id/board_name"),
+    },
+    "system": {
+        "os": os_release(),
+        "kernel": platform.release(),
+        "glibc": platform.libc_ver()[1] or None,
+        "nvidia_driver": driver(),
+        "cuda_toolkit": nvcc(),
+        "python": platform.python_version(),
+        "packages": pkgs(),
+        "build_variant": json.loads(profile.read_text()).get("variant") if profile.exists() else None,
+    },
+    "repo_commit": git_commit(),
+    "autoconfig": autoconfig(),
+}
+print(json.dumps(env, ensure_ascii=False, indent=1))
+EOF

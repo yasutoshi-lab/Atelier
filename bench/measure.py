@@ -1,0 +1,276 @@
+"""plan.json の組み合わせごとにサーバーを起動し、条件ごとに生成して、時間・VRAM・RAM を記録する。
+
+使い方: measure.py --plan <plan.json> --raw <生データの出力先> [--conditions t2i,ref] [--port 8091]
+
+- 組み合わせごとに ``<生データ>/<量子化>_<オフロード>.json`` を書く。すでにあれば測らずに飛ばす（途中から再開できる）
+- 各条件の最初に、計測しない 1 枚（シード 0）を生成して CUDA グラフの取り込みを済ませる。
+  サーバーの起動から、この 1 枚が返るまでを「初回レイテンシ」とする
+- 生成が途中で止まったものは失敗として扱う。サーバーのログが ``--stall-sec`` 秒伸びなければ「停止」とみなし、
+  サーバーを起動し直して次へ進む。VRAM 不足（HTTP 500）も失敗として記録し、サーバーは止めずに次へ進む
+- RAM は、systemd のユニット（``scripts/run_job.sh``）の中で動いていれば cgroup の anon＋shmem（プロセスと共有メモリ）を、
+  そうでなければ端末全体の使用量（MemTotal − MemAvailable）を記録する。どちらで測ったかも残す
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import re
+import subprocess
+import sys
+import threading
+import time
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "scripts"))
+
+from imagegen import describe_error, load_ref_images, request_image, resolve_size  # noqa: E402
+from server_manager import ServerManager  # noqa: E402
+
+# 計測の条件。変えると端末間で比べられなくなるので、変えたら bench/README.md と SCHEMA を更新する
+SCHEMA = 1
+NEG = " "
+CONDITIONS = {
+    "t2i": {
+        "label": "text-to-image",
+        "size": "1024x1024",
+        "steps": 8,
+        "cfg": 1.0,
+        "refs": [],
+        "prompts": [
+            "A red apple on a wooden table, soft window light, photorealistic",
+            "A cozy cafe interior with wooden chairs and a chalkboard menu that reads 'OPEN', warm evening light",
+            "A watercolor painting of a mountain lake at sunrise with a small boat",
+            "Portrait of an elderly fisherman with a knitted cap, detailed skin texture, overcast light",
+        ],
+        "seeds": [1, 2],
+    },
+    "ref": {
+        "label": "参考画像 1 枚",
+        "size": "auto",
+        "steps": 8,
+        "cfg": 1.0,
+        "refs": ["bench/assets/ref_apple.jpg"],
+        "prompts": [
+            "Replace the red apple with a green pear. Keep everything else unchanged.",
+            "Change the wooden table to white marble. Keep the apple and the lighting unchanged.",
+        ],
+        "seeds": [1, 2],
+    },
+}
+TQDM_DONE = re.compile(r"(\d+)/(\d+) \[(\d+):(\d+)<00:00,\s*([\d.]+)(s/it|it/s)\]")
+OMNI_TIMING = re.compile(r"\[OmniTiming\] req=\S+ total=([\d.]+)s")
+
+
+def meminfo() -> dict[str, int]:
+    vals = {}
+    for ln in Path("/proc/meminfo").read_text().splitlines():
+        k, v = ln.split(":")
+        vals[k] = int(v.split()[0]) // 1024  # MiB
+    return vals
+
+
+def cgroup_dir() -> Path | None:
+    """このプロセスが systemd のユニット（.service）の中にいれば、その cgroup のディレクトリを返す。"""
+    try:
+        line = Path("/proc/self/cgroup").read_text().strip().splitlines()[0]
+    except OSError:
+        return None
+    path = line.split("::", 1)[-1]
+    d = Path("/sys/fs/cgroup") / path.lstrip("/")
+    if path.endswith(".service") and "user@" not in path and (d / "memory.stat").exists():
+        return d
+    return None
+
+
+class Sampler:
+    """0.5 秒ごとに VRAM・RAM・スワップを測り、区間ごとの最悪値を取る。"""
+
+    def __init__(self) -> None:
+        self.cg = cgroup_dir()
+        self.ram_source = "cgroup" if self.cg else "system"
+        self.reset()
+        self.stop = False
+        threading.Thread(target=self._run, daemon=True).start()
+
+    def reset(self) -> None:
+        self.vram, self.ram, self.avail_min, self.swap_max = 0, 0, 10**9, 0
+
+    def _ram_mib(self, mi: dict[str, int]) -> int:
+        if self.cg:
+            st = dict(ln.split() for ln in (self.cg / "memory.stat").read_text().splitlines())
+            return (int(st["anon"]) + int(st["shmem"])) // 1024**2
+        return mi["MemTotal"] - mi["MemAvailable"]
+
+    def _run(self) -> None:
+        while not self.stop:
+            try:
+                v = int(subprocess.run(["nvidia-smi", "--query-gpu=memory.used", "--format=csv,noheader,nounits"],
+                                       capture_output=True, text=True, timeout=5).stdout.split()[0])
+                self.vram = max(self.vram, v)
+                mi = meminfo()
+                self.ram = max(self.ram, self._ram_mib(mi))
+                self.avail_min = min(self.avail_min, mi["MemAvailable"])
+                self.swap_max = max(self.swap_max, mi["SwapTotal"] - mi["SwapFree"])
+            except Exception:  # noqa: BLE001
+                pass
+            time.sleep(0.5)
+
+    def take(self) -> dict:
+        r = {"vram_peak_smi_mib": self.vram, "ram_peak_mib": self.ram,
+             "mem_available_min_mib": self.avail_min, "swap_used_max_mib": self.swap_max}
+        self.reset()
+        return r
+
+
+class Runner:
+    """1 組の量子化・オフロード方式を測る。"""
+
+    def __init__(self, args: argparse.Namespace, model: str, quant: str, offload: str, sampler: Sampler) -> None:
+        self.args, self.model, self.quant, self.offload, self.sampler = args, model, quant, offload, sampler
+        self.url = f"http://127.0.0.1:{args.port}"
+        # Web UI の状態ファイル（logs/serve-managed.json）とは分け、利用者のサーバーを引き継がないようにする
+        self.m = ServerManager(self.url, state_file=args.raw / "serve-state.json", log_dir=args.raw / "logs")
+        self.label = f"{quant}_{offload}"
+
+    def start_server(self) -> tuple[str, float]:
+        print(f"[{self.label}] {self.m.start(self.quant, self.offload, model=self.model)}", flush=True)
+        t0 = time.time()
+        while True:
+            st = self.m.status()
+            if st.state in ("ready", "exited") or time.time() - t0 > self.args.load_timeout:
+                break
+            time.sleep(1)
+        print(f"  {st.state} {time.time() - t0:.0f}s {st.message}", flush=True)
+        return st.state, time.time() - t0
+
+    def generate(self, cond: dict, refs: list, size: str, prompt: str, seed: int) -> dict:
+        """1 枚生成する。ログが stall_sec 秒伸びなければ停止とみなし、例外ではなく失敗の記録を返す。"""
+        log = self.m.log_path
+        start_size = log.stat().st_size
+        box: dict = {"metrics": {}}
+
+        def run() -> None:
+            try:
+                box["png"], box["sec"] = request_image(
+                    self.url, prompt, size=size, seed=seed, steps=cond["steps"], cfg_scale=cond["cfg"],
+                    negative_prompt=NEG, timeout=self.args.hard_timeout, images=refs, metrics=box["metrics"])
+            except Exception as e:  # noqa: BLE001
+                box["error"] = describe_error(e)
+
+        th = threading.Thread(target=run, daemon=True)
+        t0 = last_change = time.time()
+        last_size = start_size
+        th.start()
+        while th.is_alive():
+            th.join(1)
+            sz = log.stat().st_size
+            if sz != last_size:
+                last_size, last_change = sz, time.time()
+            if time.time() - last_change > self.args.stall_sec:
+                box["error"] = f"停止: サーバーのログが {self.args.stall_sec:.0f} 秒進まなかった（開始から {time.time() - t0:.0f} 秒）"
+                box["stalled"] = True
+                break
+        chunk = re.sub(r"\x1b\[[0-9;]*m", "", log.read_bytes()[start_size:].decode(errors="replace"))
+        done = [x for x in TQDM_DONE.findall(chunk) if x[0] == x[1] == str(cond["steps"])]
+        if done:
+            _, _, mm, ss, rate, unit = done[-1]
+            box["denoise_sec"] = int(mm) * 60 + int(ss)
+            box["step_sec"] = float(rate) if unit == "s/it" else round(1 / float(rate), 3)
+        timing = OMNI_TIMING.findall(chunk)
+        if timing:
+            box["engine_sec"] = float(timing[-1])
+        return box
+
+    def run(self) -> dict:
+        args, raw = self.args, self.args.raw
+        img_dir = raw / "images"
+        img_dir.mkdir(parents=True, exist_ok=True)
+        restarts = 0
+        t_launch = time.time()
+        state, load_sec = self.start_server()
+        out = {"quant": self.quant, "offload": self.offload, "state": state, "load_sec": round(load_sec, 1),
+               "ram_source": self.sampler.ram_source, "conditions": {}}
+        if state != "ready":
+            out["error"] = self.m.status().message
+        first_latency = None
+        for key in args.conditions if state == "ready" else []:
+            cond = CONDITIONS[key]
+            refs = load_ref_images([ROOT / p for p in cond["refs"]]) if cond["refs"] else []
+            size = resolve_size(cond["size"], refs)
+            warm = self.generate(cond, refs, size, cond["prompts"][0], 0)
+            if first_latency is None and "png" in warm and "error" not in warm:
+                first_latency = round(time.time() - t_launch, 1)
+            print(f"  warmup {key}: {warm.get('sec', warm.get('error'))}", flush=True)
+            if warm.get("stalled"):
+                print(f"  {self.m.stop()}", flush=True)
+            self.sampler.take()
+            records = []
+            for pi, prompt in enumerate(cond["prompts"]):
+                for seed in cond["seeds"]:
+                    if self.m.status().state != "ready":
+                        self.m.stop()
+                        restarts += 1
+                        if self.start_server()[0] != "ready":
+                            break
+                        self.sampler.take()
+                    name = f"{self.label}_{key}_p{pi}_seed{seed}.png"
+                    r = self.generate(cond, refs, size, prompt, seed)
+                    rec = {"prompt": pi, "seed": seed, **self.sampler.take()}
+                    if "png" in r and "error" not in r:
+                        (img_dir / name).write_bytes(r["png"])
+                        rec.update(ok=True, sec=round(r["sec"], 2), engine_sec=r.get("engine_sec"),
+                                   denoise_sec=r.get("denoise_sec"), step_sec=r.get("step_sec"),
+                                   vram_peak_server_mib=r["metrics"].get("peak_memory_mb"), file=f"images/{name}")
+                    else:
+                        err = r.get("error") or ""
+                        rec.update(ok=False, error=err, stalled=r.get("stalled", False),
+                                   oom="out of memory" in err.lower())
+                        if r.get("stalled"):
+                            print(f"  {self.m.stop()}", flush=True)  # 止まったサーバーは捨てて、次の 1 枚の前に起動し直す
+                    records.append(rec)
+                    print(f"  {key} {rec}", flush=True)
+            out["conditions"][key] = {"size": size, "warmup_sec": round(warm["sec"], 2) if "sec" in warm else None,
+                                      "warmup_error": warm.get("error"), "records": records}
+        out.update(first_latency_sec=first_latency, restarts=restarts, log=str(self.m.log_path.relative_to(raw)))
+        print(f"  {self.m.stop()}", flush=True)
+        return out
+
+
+def main() -> None:
+    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    p.add_argument("--plan", type=Path, required=True)
+    p.add_argument("--raw", type=Path, required=True, help="生データ（画像・ログ・組み合わせごとの JSON）の出力先")
+    p.add_argument("--conditions", default="t2i,ref", help="測る条件（カンマ区切り）: " + ", ".join(CONDITIONS))
+    p.add_argument("--port", type=int, default=8091)
+    p.add_argument("--stall-sec", type=float, default=90)
+    p.add_argument("--hard-timeout", type=float, default=1200)
+    p.add_argument("--load-timeout", type=float, default=900)
+    args = p.parse_args()
+    args.conditions = [c.strip() for c in args.conditions.split(",") if c.strip()]
+    unknown = [c for c in args.conditions if c not in CONDITIONS]
+    if unknown:
+        p.error(f"未知の条件: {', '.join(unknown)}")
+    args.raw = args.raw.resolve()
+    args.raw.mkdir(parents=True, exist_ok=True)
+    plan = json.loads(args.plan.read_text())
+    sampler = Sampler()
+    print(f"RAM の測り方: {sampler.ram_source}", flush=True)
+    for item in plan["runs"]:
+        dest = args.raw / f"{item['quant']}_{item['offload']}.json"
+        if dest.exists():
+            print(f"skip {dest.name}（測定済み）", flush=True)
+            continue
+        if not item.get("downloaded"):
+            print(f"skip {item['quant']} {item['offload']}（GGUF が未取得）", flush=True)
+            continue
+        res = Runner(args, plan["model"], item["quant"], item["offload"], sampler).run()
+        res["estimate"] = {"vram_gib": item["est_vram_gib"], "ram_gib": item["est_ram_gib"]}
+        dest.write_text(json.dumps(res, ensure_ascii=False, indent=1))
+    sampler.stop = True
+    print("MEASURE_DONE", flush=True)
+
+
+if __name__ == "__main__":
+    main()
