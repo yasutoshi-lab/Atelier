@@ -26,7 +26,7 @@ scripts/setup.sh --variant cu129   # ビルドを手動で指定
 scripts/setup.sh --recreate        # .venv を作り直す
 ```
 
-実機で構築まで通したのは `cu130` だけだ。`cu129` は `--dry-run` による依存解決までしか確かめていない。
+実機で構築まで通したのは、`cu130`（ドライバ 580・620、RTX 4090 Laptop・RTX 3060）と `cu129`（ドライバ 575、RTX A6000）。どちらも GPU での確認まで通った（2026-11-09）。
 
 ## download.sh が取得するもの
 
