@@ -21,7 +21,7 @@
 # Q8_0 で VRAM 不足（OOM）が 1 件でもあれば、BF16 は取得も計測もしない（Q8_0 より大きいので収まらない）。
 #
 # メモリ上限は、計測の直前に空いている RAM に合わせて決める（MemoryMax = min(48G, MemAvailable − 4G)、
-# MemoryHigh = MemoryMax − 4G、スワップ 0）。環境変数 MEM_HIGH・MEM_MAX・MEM_SWAP_MAX で上書きできる。
+# MemoryHigh = MemoryMax − 1G、スワップ 0）。環境変数 MEM_HIGH・MEM_MAX・MEM_SWAP_MAX で上書きできる。
 # GGUF の取得は回線によって途中で止まるので、失敗したら DOWNLOAD_RETRIES 回（既定 5）までやり直す。
 # 2 回目からは xet を使わず HTTP で取る（HF_HUB_DISABLE_XET=1）。読み取りの待ち時間は HF_HUB_DOWNLOAD_TIMEOUT（既定 120 秒）。
 set -euo pipefail
@@ -98,7 +98,7 @@ fi
 
 AVAIL_GIB=$(awk '/^MemAvailable:/{printf "%d", $2/1024/1024}' /proc/meminfo)
 MAX=$(( AVAIL_GIB - 4 < 48 ? AVAIL_GIB - 4 : 48 ))
-export MEM_MAX=${MEM_MAX:-${MAX}G} MEM_HIGH=${MEM_HIGH:-$(( MAX - 4 ))G} MEM_SWAP_MAX=${MEM_SWAP_MAX:-0}
+export MEM_MAX=${MEM_MAX:-${MAX}G} MEM_HIGH=${MEM_HIGH:-$(( MAX - 1 ))G} MEM_SWAP_MAX=${MEM_SWAP_MAX:-0}
 UNIT=qwen-bench-$NAME
 
 # plan.json（GGUF）や plan_bf16.json（公式の BF16）の組み合わせを測る。ログは $RAW/measure.log に足していく
