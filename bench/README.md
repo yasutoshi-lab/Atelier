@@ -43,6 +43,9 @@ sudo systemctl stop qwen-bench-<端末名>                                      
 .venv/bin/python bench/report.py                                                  # doc/benchmarks.md だけ作り直す
 ```
 
+GPU が複数ある端末では、1 枚で測る。使う GPU は `CUDA_VISIBLE_DEVICES=1 bench/run.sh` のように選ぶ（既定は 0 番）。
+端末名と VRAM の値はその 1 枚のもので、`env.json` にはすべての GPU と、どれを使ったか（`used`）を残す。
+
 測るときは、ほかに GPU やメモリを使う作業を止めておく。計測用のサーバーはポート 8091 で起動するので、
 Web UI などでサーバーを動かしていれば先に止める（動いていると、起動できずに失敗として記録される）。
 

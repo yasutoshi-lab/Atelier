@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import re
 import subprocess
 import sys
@@ -90,8 +91,14 @@ def cgroup_dir() -> Path | None:
     return None
 
 
+def smi_target() -> list[str]:
+    """nvidia-smi で読む GPU。CUDA_VISIBLE_DEVICES の先頭（番号か UUID）、なければ 0 番。GPU が複数ある端末向け。"""
+    first = (os.environ.get("CUDA_VISIBLE_DEVICES") or "0").split(",")[0].strip()
+    return ["-i", first or "0"]
+
+
 class Sampler:
-    """0.5 秒ごとに VRAM・RAM・スワップを測り、区間ごとの最悪値を取る。"""
+    """0.5 秒ごとに VRAM・RAM・スワップを測り、区間ごとの最悪値を取る。VRAM は計測に使う GPU 1 枚の値。"""
 
     def __init__(self) -> None:
         self.cg = cgroup_dir()
@@ -112,7 +119,7 @@ class Sampler:
     def _run(self) -> None:
         while not self.stop:
             try:
-                v = int(subprocess.run(["nvidia-smi", "--query-gpu=memory.used", "--format=csv,noheader,nounits"],
+                v = int(subprocess.run(["nvidia-smi", *smi_target(), "--query-gpu=memory.used", "--format=csv,noheader,nounits"],
                                        capture_output=True, text=True, timeout=5).stdout.split()[0])
                 self.vram = max(self.vram, v)
                 mi = meminfo()

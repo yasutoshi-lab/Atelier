@@ -22,7 +22,7 @@ import autoconfig  # noqa: E402
 GIB = 1024**3
 CPU_NOISE = re.compile(r"\(r\)|\(tm\)|@.*$|\b\d+(st|nd|rd|th) gen\b|\bintel\b|\bcore\b|\bamd\b|\bprocessor\b|\bcpu\b|"
                        r"\b\d+-cores?\b|\bwith radeon graphics\b")
-GPU_DROP = {"nvidia", "geforce", "gpu"}
+GPU_DROP = {"nvidia", "geforce", "gpu", "workstation", "edition"}
 
 
 def _slug(words: list[str]) -> str:

@@ -52,14 +52,18 @@ def meminfo_bytes(key: str) -> int | None:
 
 
 def gpus() -> list[dict]:
-    fields = ["name", "memory.total", "compute_cap", "pcie.link.gen.max", "pcie.link.width.max", "power.limit"]
+    """端末の GPU をすべて記録し、計測に使う 1 枚（CUDA_VISIBLE_DEVICES の先頭、なければ 0 番）に used を付ける。
+    UUID は個体を特定できるので記録しない。"""
+    fields = ["index", "uuid", "name", "memory.total", "compute_cap", "pcie.link.gen.max", "pcie.link.width.max", "power.limit"]
     out = run("nvidia-smi", f"--query-gpu={','.join(fields)}", "--format=csv,noheader,nounits")
+    first = (os.environ.get("CUDA_VISIBLE_DEVICES") or "0").split(",")[0].strip()
     res = []
     for ln in out.splitlines():
         v = [x.strip() for x in ln.split(",")]
         if len(v) == len(fields):
-            res.append({"name": v[0], "vram_mib": int(float(v[1])), "compute_capability": v[2],
-                        "pcie_gen_max": v[3], "pcie_width_max": v[4], "power_limit_w": v[5]})
+            res.append({"index": int(v[0]), "name": v[2], "vram_mib": int(float(v[3])), "compute_capability": v[4],
+                        "pcie_gen_max": v[5], "pcie_width_max": v[6], "power_limit_w": v[7],
+                        "used": first in (v[0], v[1])})
     return res
 
 
@@ -152,6 +156,7 @@ env = {
         "packages": pkgs(),
         "build_variant": json.loads(profile.read_text()).get("variant") if profile.exists() else None,
     },
+    "cuda_visible_devices": os.environ.get("CUDA_VISIBLE_DEVICES"),
     "repo_commit": git_commit(),
     "autoconfig": autoconfig(),
 }

@@ -25,6 +25,17 @@ def ram_desc(hw: dict) -> str:
     return f"{r.get('type')}-{r.get('speed_mts')}・{r['installed_bytes'] / 1024**3:.0f} GiB（{r.get('modules')} 枚、OS から {seen}）"
 
 
+def used_gpu(hw: dict) -> dict:
+    """計測に使った GPU。複数あれば used の付いたもの、古い記録（used なし）は先頭。"""
+    gs = hw.get("gpus") or []
+    return next((g for g in gs if g.get("used")), gs[0] if gs else {})
+
+
+def gpu_note(hw: dict) -> str:
+    n = len(hw.get("gpus") or [])
+    return f"（{n} 枚のうち 1 枚を使用）" if n > 1 else ""
+
+
 def fmt(v, suffix: str = "") -> str:
     return "—" if v is None else f"{v:,}{suffix}" if isinstance(v, int) else f"{v}{suffix}"
 
@@ -57,10 +68,10 @@ def render(items: list[tuple[Path, dict, dict]]) -> str:
     ]
     for d, res, env in items:
         hw, sysinfo = env["hardware"], env["system"]
-        gpu = hw["gpus"][0] if hw["gpus"] else {}
+        gpu = used_gpu(hw)
         rel = d.relative_to(ROOT)
         lines.append(
-            f"| {res['name']} | {res['date']} | {gpu.get('name', '—').replace('NVIDIA GeForce ', '')} {gpu.get('vram_mib', 0) // 1024} GB | "
+            f"| {res['name']} | {res['date']} | {gpu.get('name', '—').replace('NVIDIA GeForce ', '')} {gpu.get('vram_mib', 0) // 1024} GB{gpu_note(hw)} | "
             f"{hw['cpu']} | {ram_desc(hw)} | {sysinfo['nvidia_driver']['version']} | "
             f"[summary](../{rel}/summary.md)" + (f"・[所見](../{rel}/notes.md)" if (d / "notes.md").exists() else "") + " |")
     conds: dict[str, dict] = {}
