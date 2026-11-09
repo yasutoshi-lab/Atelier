@@ -635,6 +635,8 @@ EDIT_METHODS = [
     ("全体を編集", "whole"),
     ("赤い印で囲んだ場所だけ編集", "mark"),
 ]
+# 「編集」タブの元画像と編集結果の高さ（2 つを同じ大きさで並べる）
+EDIT_AREA_HEIGHT = 640
 EDIT_NOTE = (
     "<small>生成した画像を指示で編集する（サーバーの再起動は要らない）。元画像は「生成」「履歴」タブの「この画像を編集」で送るか、ここにアップロードする。"
     "場所を指定するときは、画像の上に赤いブラシで編集したい場所を丸く囲み、「赤い印で囲んだ場所だけ編集」を選ぶ（印を描き込んだ画像を送る）。"
@@ -982,8 +984,23 @@ def build_ui(session: Session, history_root: Path | None = None) -> gr.Blocks:
             with gr.Tab("編集", id="edit"):
                 gr.Markdown(EDIT_NOTE)
                 edit_source = gr.State(None)  # 元画像のパス（送ってきたとき）
-                with gr.Row():
+                # 指示と設定を上に置き、その下に元画像と編集結果を同じ大きさで横に並べる
+                with gr.Row(equal_height=True):
+                    with gr.Column(scale=1, min_width=240):
+                        edit_method = gr.Radio(EDIT_METHODS, value="whole", label="編集する場所", elem_id="edit-method")
                     with gr.Column(scale=3):
+                        edit_prompt = gr.Textbox(
+                            label="編集の指示（英語）",
+                            lines=3,
+                            placeholder="Change the color of the circled mug to green.",
+                            elem_id="edit-prompt",
+                        )
+                edit_preview = gr.Markdown(elem_id="edit-preview")
+                with gr.Row():
+                    edit_run = gr.Button("編集", variant="primary", elem_id="edit-run")
+                    edit_stop = gr.Button("中止", variant="stop", elem_id="edit-stop")
+                with gr.Row(equal_height=True):
+                    with gr.Column(scale=1, min_width=320):
                         edit_canvas = gr.ImageEditor(
                             label="元画像（赤いブラシで編集したい場所を描く）",
                             type="pil",
@@ -994,22 +1011,22 @@ def build_ui(session: Session, history_root: Path | None = None) -> gr.Blocks:
                             eraser=gr.Eraser(default_size=24),
                             transforms=(),
                             layers=False,
-                            height=640,
+                            height=EDIT_AREA_HEIGHT,
                             elem_id="edit-canvas",
                         )
-                    with gr.Column(scale=2):
-                        edit_method = gr.Radio(EDIT_METHODS, value="whole", label="編集する場所", elem_id="edit-method")
-                        edit_prompt = gr.Textbox(
-                            label="編集の指示（英語）",
-                            lines=3,
-                            placeholder="Change the color of the circled mug to green.",
-                            elem_id="edit-prompt",
+                    with gr.Column(scale=1, min_width=320):
+                        edit_gallery = gr.Gallery(
+                            label="編集結果",
+                            columns=2,
+                            height=EDIT_AREA_HEIGHT,
+                            object_fit="contain",
+                            interactive=False,  # 結果の表示専用（アップロードの欄にしない）
+                            elem_id="edit-gallery",
                         )
-                        edit_preview = gr.Markdown(elem_id="edit-preview")
-                        with gr.Row():
-                            edit_run = gr.Button("編集", variant="primary", elem_id="edit-run")
-                            edit_stop = gr.Button("中止", variant="stop", elem_id="edit-stop")
-                        edit_gallery = gr.Gallery(label="編集結果", columns=2, height=420, object_fit="contain", elem_id="edit-gallery")
+                with gr.Row():
+                    with gr.Column(scale=1, min_width=320):
+                        pass
+                    with gr.Column(scale=1, min_width=320):
                         edit_status = gr.Markdown(elem_id="edit-status")
                         edit_again = gr.Button("選んだ結果（選ばなければ最新）を元画像にして続けて編集する", elem_id="edit-again")
             with gr.Tab("画像の説明", id="describe"):
