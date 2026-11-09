@@ -27,6 +27,11 @@ OFFLOAD_ORDER = ["none", "te-layer", "full-layer"]
 THUMB = 256
 
 
+def qlabel(run: dict) -> str:
+    """表に出す量子化の名前。公式の Turbo 版の完全精度は「BF16（公式）」。"""
+    return "BF16（公式）" if run.get("source") == "official" else run["quant"]
+
+
 def rank(run: dict) -> tuple[int, int]:
     return QUANT_ORDER.index(run["quant"]), OFFLOAD_ORDER.index(run["offload"])
 
@@ -109,7 +114,7 @@ def sheet(raw: Path, runs: list[dict], key: str, dest: Path) -> bool:
         d.text((lw + ci * THUMB + 6, 4), label, fill="black")
     for ri, run in enumerate(rows):
         y = pad + ri * (th + pad)
-        d.text((6, y + th // 2 - 6), f"{run['quant']}\n{run['offload']}", fill="black")
+        d.text((6, y + th // 2 - 6), f"{run['quant']}{' (official)' if run.get('source') == 'official' else ''}\n{run['offload']}", fill="black")
         recs = {(x["prompt"], x["seed"]): x for x in run["conditions"][key]["records"]}
         for ci in range(cols):
             x0 = lw + ci * THUMB
@@ -189,7 +194,15 @@ def summary_md(res: dict, env: dict) -> str:
     for key, c in res["conditions"].items():
         size = next((x["scores"][key]["size"] for x in res["runs"] if key in x["scores"]), c["size"])
         lines.append(f"| {c['label']} | {size} | {c['steps']} | {c['cfg']:g} | {len(c['prompts']) * len(c['seeds'])} |")
-    lines += ["", f"画質（PSNR・SSIM）の基準は **{res['reference']['quant']}・{res['reference']['offload']}**。"
+    ref = res["reference"] or {}
+    bf = res.get("bf16") or {}
+    if ref.get("quant") == "BF16":
+        ref_text = (f"完全精度（公式の `{bf.get('repo')}`（リビジョン `{(bf.get('revision') or '')[:7]}`）の DiT、BF16）・{ref.get('offload')}。"
+                    "DiT だけを差し替え、text encoder・VAE・scheduler は GGUF と同じベースモデルのものを使う")
+    else:
+        why = f"完全精度（公式の BF16）は測っていない（{bf['blocked']}）。" if bf.get("blocked") else ""
+        ref_text = f"{ref.get('quant')}・{ref.get('offload')}。{why}"
+    lines += ["", f"画質（PSNR・SSIM）の基準は **{ref_text}**。"
               "同じプロンプト・シードの画像と比べた平均で、基準と同じ画像になったものは PSNR を出さない。", ""]
     for key, c in res["conditions"].items():
         lines += [f"## {c['label']}", "",
@@ -198,13 +211,13 @@ def summary_md(res: dict, env: dict) -> str:
         for run in res["runs"]:
             a = run["scores"].get(key)
             if a is None:
-                lines.append(f"| {run['quant']} | {run['offload']} | 起動失敗 | | | | | | | | | |")
+                lines.append(f"| {qlabel(run)} | {run['offload']} | 起動失敗 | | | | | | | | | |")
                 continue
             psnr = "基準" if run is res["_ref_run"] else (fmt(a["psnr"], " dB") if a["psnr"] is not None else ("同一" if a["quality_pairs"] else "—"))
             ssim = "基準" if run is res["_ref_run"] else fmt(a["ssim"])
             span = "—" if a["sec_min"] is None else f"{a['sec_min']}〜{a['sec_max']} 秒"
             lines.append(
-                f"| {run['quant']} | {run['offload']} | {fmt(a['sec_mean'], ' 秒')} | {span} | "
+                f"| {qlabel(run)} | {run['offload']} | {fmt(a['sec_mean'], ' 秒')} | {span} | "
                 f"{fmt(a['step_sec_mean'], ' 秒')} | {fmt(a['images_per_min'])} | {fmt(run['first_latency_sec'], ' 秒') if key == 't2i' else '—'} | "
                 f"{fmt(a['vram_peak_smi_mib'])} MiB | {fmt(a['ram_peak_mib'])} MiB | {psnr} | {ssim} | {a['failed']}/{a['n']} |")
         if (Path(res["_out"]) / f"sheet_{key}.jpg").exists():
@@ -224,7 +237,7 @@ def summary_md(res: dict, env: dict) -> str:
     ]
     if res["skipped"]:
         lines += ["## 測らなかった組み合わせ", ""]
-        lines += [f"- {s['quant']}・{s['offload']}: {s['reason']}" for s in res["skipped"]]
+        lines += [f"- {qlabel(s)}・{s['offload']}: {s['reason']}" for s in res["skipped"]]
         lines.append("")
     return "\n".join(lines)
 
@@ -238,15 +251,19 @@ def main() -> None:
     a = p.parse_args()
     plan = json.loads((a.out / "plan.json").read_text())
     env = json.loads((a.out / "env.json").read_text())
-    runs, skipped = [], list(plan["skipped"])
-    for item in plan["runs"]:
+    # 完全精度（公式の Turbo 版の BF16）は plan_bf16.json（GGUF を測り終えてから決める。無ければ測っていない）
+    bplan = json.loads((a.out / "plan_bf16.json").read_text()) if (a.out / "plan_bf16.json").exists() else None
+    runs, skipped = [], list(plan["skipped"]) + (bplan["skipped"] if bplan else [])
+    for item in plan["runs"] + (bplan["runs"] if bplan else []):
         f = a.raw / f"{item['quant']}_{item['offload']}.json"
         if f.exists():
-            runs.append(json.loads(f.read_text()))
+            runs.append({**json.loads(f.read_text()), **({"source": item["source"]} if item.get("source") else {})})
         else:
-            skipped.append({**item, "reason": "GGUF が未取得" if not item.get("downloaded") else "計測していない（中断）"})
+            missing = "公式の BF16 の DiT が未取得" if item.get("source") == "official" else "GGUF が未取得"
+            skipped.append({**item, "reason": missing if not item.get("downloaded") else "計測していない（中断）"})
     runs.sort(key=rank)
-    measured = [x for x in runs if x["conditions"]]
+    # 基準は、1 枚でも生成できた中で最も精度の高い組み合わせ
+    measured = [x for x in runs if any(r.get("ok") for c in x["conditions"].values() for r in c["records"])]
     ref_run = measured[0] if measured else None
     conds = sorted({k for x in runs for k in x["conditions"]}, key=list(CONDITIONS).index)
     for run in runs:
@@ -258,6 +275,7 @@ def main() -> None:
         "revision": plan["revision"],
         "conditions": {k: {kk: v for kk, v in CONDITIONS[k].items()} for k in conds},
         "reference": {"quant": ref_run["quant"], "offload": ref_run["offload"]} if ref_run else None,
+        "bf16": {"repo": bplan["repo"], "revision": bplan["revision"], "blocked": bplan.get("blocked")} if bplan else None,
         "runs": [{kk: v for kk, v in x.items() if kk != "conditions"} for x in runs],
         "skipped": skipped,
     }

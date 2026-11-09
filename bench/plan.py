@@ -3,7 +3,11 @@
 ``scripts/autoconfig.py`` の見積もりで「収まる」と判定した組み合わせを、すべて対象にする。
 GGUF を取得済みかどうかも付ける（取得は ``bench/run.sh`` が ``scripts/download.sh`` で行う）。
 
+完全精度（BF16）は、公式の Qwen/Qwen-Image-2.1-Turbo の DiT で、GGUF を測り終えてから別に決める（``--bf16``）。
+Q8_0 で VRAM 不足（OOM）が 1 件でもあれば、それより大きい BF16 も収まらないので、取得も計測もしない。
+
 使い方: plan.py [--model turbo] [--quants Q8_0,Q4_0] [--offloads te-layer,full-layer] [--json]
+       plan.py --bf16 --raw <生データ> [--offloads ...] [--json]   # GGUF の結果を見て、BF16 を測る組み合わせを決める
 """
 
 from __future__ import annotations
@@ -18,6 +22,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 
 import autoconfig  # noqa: E402
+import fetch_bf16  # noqa: E402
 
 GIB = 1024**3
 CPU_NOISE = re.compile(r"\(r\)|\(tm\)|@.*$|\b\d+(st|nd|rd|th) gen\b|\bintel\b|\bcore\b|\bamd\b|\bprocessor\b|\bcpu\b|"
@@ -121,6 +126,44 @@ def plan(model: str | None, quants: list[str] | None, offloads: list[str] | None
     return {"model": m.key, "repo": m.repo, "revision": m.revision, "runs": runs, "skipped": skipped}
 
 
+def q8_blocker(raw: Path) -> str | None:
+    """Q8_0 の結果に、BF16 を測らない理由（VRAM 不足など）があれば返す。測ってよければ None。"""
+    files = sorted(raw.glob("Q8_0_*.json"))
+    if not files:
+        return "Q8_0 を測っていない（Q8_0 が収まらない端末では、BF16 も収まらない）"
+    for f in files:
+        run = json.loads(f.read_text())
+        label = f"Q8_0・{run['offload']}"
+        if run.get("state") != "ready":
+            return f"{label} のサーバーが起動できなかった（{run.get('error') or run.get('state')}）"
+        for key, c in run["conditions"].items():
+            errs = [c.get("warmup_error") or ""] + [r.get("error") or "" for r in c["records"]]
+            if any(r.get("oom") for r in c["records"]) or any("out of memory" in e.lower() for e in errs):
+                return f"{label} の {key} で VRAM 不足（OOM）があった"
+    return None
+
+
+def bf16_plan(raw: Path, offloads: list[str] | None) -> dict:
+    """公式の Turbo 版の BF16 を測る組み合わせ。Q8_0 に OOM があれば空にし、理由を blocked に入れる。"""
+    machine = autoconfig.detect_or_exit()
+    res = {"model": "turbo", "repo": fetch_bf16.REPO, "revision": fetch_bf16.REVISION, "runs": [], "skipped": [],
+           "blocked": q8_blocker(raw)}
+    have = fetch_bf16.local_dir() is not None
+    for mode in autoconfig.MODES:
+        if offloads and mode not in offloads:
+            continue
+        vram, ram = autoconfig.estimate(fetch_bf16.SIZE, mode)
+        item = {"quant": "BF16", "offload": mode, "source": "official",
+                "est_vram_gib": round(vram / GIB, 1), "est_ram_gib": round(ram / GIB, 1)}
+        if res["blocked"]:
+            res["skipped"].append({**item, "reason": res["blocked"]})
+        elif vram > machine.vram_bytes or ram > machine.ram_bytes:
+            res["skipped"].append({**item, "reason": "見積もりが VRAM か RAM に収まらない"})
+        else:
+            res["runs"].append({**item, "downloaded": have})
+    return res
+
+
 def main() -> None:
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--model", default=None, help="turbo（既定）か uc")
@@ -128,16 +171,25 @@ def main() -> None:
     p.add_argument("--offloads", default=None, help="オフロード方式を絞る（カンマ区切り）")
     p.add_argument("--json", action="store_true", help="JSON で出力する")
     p.add_argument("--hw-name", action="store_true", help="ハードウェアから作った端末の呼び名だけを出す（CPU_RAM_GPU_CUDA）")
+    p.add_argument("--bf16", action="store_true", help="公式の Turbo 版の BF16 を測る組み合わせを決める（--raw が要る）")
+    p.add_argument("--raw", type=Path, default=None, help="GGUF の生データのディレクトリ（--bf16 のとき）")
     a = p.parse_args()
     if a.hw_name:
         print(hw_name())
         return
     split = lambda s: [x.strip() for x in s.split(",") if x.strip()] if s else None  # noqa: E731
-    res = plan(a.model, split(a.quants), split(a.offloads))
+    if a.bf16:
+        if a.raw is None:
+            p.error("--bf16 には --raw が要ります")
+        res = bf16_plan(a.raw, split(a.offloads))
+    else:
+        res = plan(a.model, split(a.quants), split(a.offloads))
     if a.json:
         print(json.dumps(res, ensure_ascii=False, indent=1))
         return
     print(f"モデル: {res['model']}（{res['repo']}@{res['revision'][:7]}）")
+    if res.get("blocked"):
+        print(f"  BF16 は測らない: {res['blocked']}")
     for r in res["runs"]:
         mark = "取得済" if r["downloaded"] else "未取得"
         print(f"  測る  {r['quant']:<7}{r['offload']:<11} VRAM {r['est_vram_gib']:>5} GiB  RAM {r['est_ram_gib']:>5} GiB  {mark}")

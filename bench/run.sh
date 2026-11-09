@@ -9,12 +9,16 @@
 #   --quants LIST        量子化を絞る（例: Q8_0,Q4_0）。既定は収まるものすべて
 #   --offloads LIST      オフロード方式を絞る（例: full-layer）
 #   --date YYYYMMDD      結果のディレクトリの日付（既定は今日）。同じ日付で流し直すと、測定済みの組み合わせは飛ばす
-#   --no-download        足りない GGUF を取得しない（未取得の組み合わせは飛ばして記録する）
+#   --no-download        足りない GGUF・公式の BF16 を取得しない（未取得の組み合わせは飛ばして記録する）
+#   --no-bf16            完全精度（公式の Qwen/Qwen-Image-2.1-Turbo の BF16）を測らない
 #   --job MODE           計測の動かし方。system は scripts/run_job.sh（sudo systemd-run）、user はユーザーの systemd の
 #                        一時的なサービス（sudo 不要）、none はこのシェルで直接（メモリ上限なし）。既定は sudo が使えれば system、
 #                        使えなければ user
 #   --no-job             --job none と同じ
 #   --port PORT          計測用サーバーのポート（既定 8091）
+#
+# 完全精度（BF16）は、GGUF を測り終えてから、公式の Qwen/Qwen-Image-2.1-Turbo の DiT（約 14.2 GB）で測り、画質の基準にする。
+# Q8_0 で VRAM 不足（OOM）が 1 件でもあれば、BF16 は取得も計測もしない（Q8_0 より大きいので収まらない）。
 #
 # メモリ上限は、計測の直前に空いている RAM に合わせて決める（MemoryMax = min(48G, MemAvailable − 4G)、
 # MemoryHigh = MemoryMax − 4G、スワップ 0）。環境変数 MEM_HIGH・MEM_MAX・MEM_SWAP_MAX で上書きできる。
@@ -23,7 +27,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-NAME="" CONDITIONS="t2i,ref" QUANTS="" OFFLOADS="" DATE=$(date +%Y%m%d) DOWNLOAD=1 JOB=auto PORT=8091
+NAME="" CONDITIONS="t2i,ref" QUANTS="" OFFLOADS="" DATE=$(date +%Y%m%d) DOWNLOAD=1 JOB=auto PORT=8091 BF16=1
 die() { echo "エラー: $*" >&2; exit 1; }
 while [[ $# -gt 0 ]]; do
   case $1 in
@@ -33,10 +37,11 @@ while [[ $# -gt 0 ]]; do
     --offloads) OFFLOADS=$2; shift 2 ;;
     --date) DATE=$2; shift 2 ;;
     --no-download) DOWNLOAD=0; shift ;;
+    --no-bf16) BF16=0; shift ;;
     --job) JOB=$2; shift 2 ;;
     --no-job) JOB=none; shift ;;
     --port) PORT=$2; shift 2 ;;
-    -h|--help) sed -n '2,22p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    -h|--help) sed -n '2,26p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
     *) die "未知の引数: $1（--help で使い方）" ;;
   esac
 done
@@ -91,42 +96,77 @@ if [[ -n $MISSING ]]; then
   fi
 fi
 
-MEASURE=("$PY" bench/measure.py --plan "$PWD/$OUT/plan.json" --raw "$PWD/$RAW" --conditions "$CONDITIONS" --port "$PORT")
 AVAIL_GIB=$(awk '/^MemAvailable:/{printf "%d", $2/1024/1024}' /proc/meminfo)
 MAX=$(( AVAIL_GIB - 4 < 48 ? AVAIL_GIB - 4 : 48 ))
 export MEM_MAX=${MEM_MAX:-${MAX}G} MEM_HIGH=${MEM_HIGH:-$(( MAX - 4 ))G} MEM_SWAP_MAX=${MEM_SWAP_MAX:-0}
 UNIT=qwen-bench-$NAME
-if [[ $JOB == none ]]; then
-  echo "== 計測（このシェルで直接。メモリ上限なし）"
-  "${MEASURE[@]}" 2>&1 | tee -a "$RAW/measure.log"
-elif [[ $JOB == user ]]; then
-  # sudo が使えない端末向け。ユーザーの systemd の一時的なサービスとして、同じメモリ上限を付けて動かし、終わるまで待つ。
-  # スコープ（--scope）は、端末によってはいまのプロセスを移せずに失敗する（Permission denied）ので使わない。
-  # サービスはこのシェルの環境変数を引き継がないので、計測に関わるものだけを渡す
-  systemctl --user reset-failed "$UNIT.service" 2>/dev/null || true
-  ENVS=(--setenv=HF_HUB_OFFLINE=1)
-  while IFS= read -r v; do ENVS+=(--setenv="$v"); done < <(env | grep -E '^(PATH|HOME|LANG|CUDA_[A-Z_]+|HF_[A-Z_]+|QWEN_[A-Z_]+|TRITON_[A-Z_]+)=')
-  echo "== 計測（ユーザーのサービス $UNIT.service、MemoryHigh=$MEM_HIGH MemoryMax=$MEM_MAX MemorySwapMax=$MEM_SWAP_MAX）"
-  trap 'echo; echo "止めるには systemctl --user stop $UNIT.service。再開は同じ --date で bench/run.sh"; exit 130' INT
-  systemd-run --user --wait --pipe --quiet --unit="$UNIT" -p WorkingDirectory="$PWD" -p MemoryHigh="$MEM_HIGH" \
-    -p MemoryMax="$MEM_MAX" -p MemorySwapMax="$MEM_SWAP_MAX" "${ENVS[@]}" "${MEASURE[@]}" 2>&1 | tee -a "$RAW/measure.log" || true
-  trap - INT
-  grep -q '^MEASURE_DONE' "$RAW/measure.log" || die "計測が最後まで終わりませんでした（ログ: $RAW/measure.log）。同じ --date で流し直すと、続きから測ります"
-else
-  systemctl is-active -q "$UNIT" && die "ユニット $UNIT がすでに動いています（止めるには sudo systemctl stop $UNIT）"
-  sudo systemctl reset-failed "$UNIT" 2>/dev/null || true
-  echo "== 計測（ユニット $UNIT、MemoryHigh=$MEM_HIGH MemoryMax=$MEM_MAX MemorySwapMax=$MEM_SWAP_MAX）"
-  START=$(scripts/run_job.sh "$UNIT" "${MEASURE[@]}")
-  echo "$START"
-  LOG=${START##*log=}
-  trap 'echo; echo "計測はユニット $UNIT で続いています。止めるには sudo systemctl stop $UNIT。再開は同じ --date で bench/run.sh"; exit 130' INT
-  sleep 1
-  tail -n +1 -F "$LOG" 2>/dev/null & TAIL=$!
-  while systemctl is-active -q "$UNIT"; do sleep 5; done
-  sleep 1; kill "$TAIL" 2>/dev/null || true
-  trap - INT
-  cp "$LOG" "$RAW/measure.log"
-  grep -q '^MEASURE_DONE' "$LOG" || die "計測が最後まで終わりませんでした（ログ: $LOG）。同じ --date で流し直すと、続きから測ります"
+
+# plan.json（GGUF）や plan_bf16.json（公式の BF16）の組み合わせを測る。ログは $RAW/measure.log に足していく
+measure() {
+  local plan=$1 from log
+  local cmd=("$PY" bench/measure.py --plan "$PWD/$plan" --raw "$PWD/$RAW" --conditions "$CONDITIONS" --port "$PORT")
+  from=$(( $(wc -l < "$RAW/measure.log" 2>/dev/null || echo 0) + 1 ))
+  if [[ $JOB == none ]]; then
+    echo "== 計測 $plan（このシェルで直接。メモリ上限なし）"
+    "${cmd[@]}" 2>&1 | tee -a "$RAW/measure.log"
+  elif [[ $JOB == user ]]; then
+    # sudo が使えない端末向け。ユーザーの systemd の一時的なサービスとして、同じメモリ上限を付けて動かし、終わるまで待つ。
+    # スコープ（--scope）は、端末によってはいまのプロセスを移せずに失敗する（Permission denied）ので使わない。
+    # サービスはこのシェルの環境変数を引き継がないので、計測に関わるものだけを渡す
+    systemctl --user reset-failed "$UNIT.service" 2>/dev/null || true
+    local envs=(--setenv=HF_HUB_OFFLINE=1)
+    while IFS= read -r v; do envs+=(--setenv="$v"); done < <(env | grep -E '^(PATH|HOME|LANG|CUDA_[A-Z_]+|HF_[A-Z_]+|QWEN_[A-Z_]+|TRITON_[A-Z_]+)=')
+    echo "== 計測 $plan（ユーザーのサービス $UNIT.service、MemoryHigh=$MEM_HIGH MemoryMax=$MEM_MAX MemorySwapMax=$MEM_SWAP_MAX）"
+    trap 'echo; echo "止めるには systemctl --user stop $UNIT.service。再開は同じ --date で bench/run.sh"; exit 130' INT
+    systemd-run --user --wait --pipe --quiet --unit="$UNIT" -p WorkingDirectory="$PWD" -p MemoryHigh="$MEM_HIGH" \
+      -p MemoryMax="$MEM_MAX" -p MemorySwapMax="$MEM_SWAP_MAX" "${envs[@]}" "${cmd[@]}" 2>&1 | tee -a "$RAW/measure.log" || true
+    trap - INT
+  else
+    systemctl is-active -q "$UNIT" && die "ユニット $UNIT がすでに動いています（止めるには sudo systemctl stop $UNIT）"
+    sudo systemctl reset-failed "$UNIT" 2>/dev/null || true
+    echo "== 計測 $plan（ユニット $UNIT、MemoryHigh=$MEM_HIGH MemoryMax=$MEM_MAX MemorySwapMax=$MEM_SWAP_MAX）"
+    local start
+    start=$(scripts/run_job.sh "$UNIT" "${cmd[@]}")
+    echo "$start"
+    log=${start##*log=}
+    trap 'echo; echo "計測はユニット $UNIT で続いています。止めるには sudo systemctl stop $UNIT。再開は同じ --date で bench/run.sh"; exit 130' INT
+    sleep 1
+    tail -n +1 -F "$log" 2>/dev/null & local tailpid=$!
+    while systemctl is-active -q "$UNIT"; do sleep 5; done
+    sleep 1; kill "$tailpid" 2>/dev/null || true
+    trap - INT
+    cat "$log" >> "$RAW/measure.log"
+  fi
+  tail -n +"$from" "$RAW/measure.log" | grep -q '^MEASURE_DONE' \
+    || die "計測が最後まで終わりませんでした（ログ: $RAW/measure.log）。同じ --date で流し直すと、続きから測ります"
+}
+
+measure "$OUT/plan.json"
+
+# 完全精度（BF16）: 公式の Qwen/Qwen-Image-2.1-Turbo の DiT で測り、画質の基準にする。
+# GGUF を測り終えてから決める。Q8_0 で VRAM 不足が 1 件でもあれば、取得も計測もしない（plan.py --bf16）
+if [[ $BF16 == 1 && ( -z $QUANTS || ,$QUANTS, == *,BF16,* ) ]]; then
+  echo "== 完全精度（公式の Turbo 版の BF16）"
+  bplan() { "$PY" bench/plan.py --bf16 --raw "$RAW" ${OFFLOADS:+--offloads "$OFFLOADS"} "$@"; }
+  bplan
+  bplan --json > "$OUT/plan_bf16.json"
+  if "$PY" -I -c 'import json,sys; p=json.load(open(sys.argv[1])); sys.exit(0 if p["runs"] and not all(r["downloaded"] for r in p["runs"]) else 1)' "$OUT/plan_bf16.json"; then
+    if [[ $DOWNLOAD == 1 ]]; then
+      for try in $(seq 1 "${DOWNLOAD_RETRIES:-5}"); do
+        echo "== 取得: 公式の Turbo 版の DiT（BF16、約 14.2 GB）（$try 回目）"
+        xet=(); (( try > 1 )) && xet=(HF_HUB_DISABLE_XET=1)
+        env "${xet[@]}" "$PY" bench/fetch_bf16.py && break
+        (( try == ${DOWNLOAD_RETRIES:-5} )) && die "公式の BF16 の DiT を取得できませんでした。同じ --date で流し直すと、続きから取得します"
+        sleep 30
+      done
+      bplan --json > "$OUT/plan_bf16.json"
+    else
+      echo "公式の BF16 の DiT が未取得なので、測らずに飛ばします（--no-download）"
+    fi
+  fi
+  if "$PY" -I -c 'import json,sys; p=json.load(open(sys.argv[1])); sys.exit(0 if any(r["downloaded"] for r in p["runs"]) else 1)' "$OUT/plan_bf16.json"; then
+    measure "$OUT/plan_bf16.json"
+  fi
 fi
 
 echo "== 集計"
