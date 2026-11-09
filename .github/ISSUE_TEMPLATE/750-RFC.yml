@@ -1,0 +1,52 @@
+name: 💬 Request for comments (RFC).
+description: 構成や設計の大きな変更について意見を求める
+title: "[RFC]: "
+labels: ["RFC"]
+
+body:
+- type: markdown
+  attributes:
+    value: >
+      #### 過去の [RFC](https://github.com/yasutoshi-lab/Qwen-Image-2.1-Verification/issues?q=label%3ARFC+sort%3Aupdated-desc) も参考にしてください。
+- type: textarea
+  attributes:
+    label: Motivation.
+    description: >
+      この RFC の動機を書いてください。
+  validations:
+    required: true
+- type: textarea
+  attributes:
+    label: Proposed Change.
+    description: >
+      提案する変更を書いてください。
+  validations:
+    required: true
+- type: textarea
+  attributes:
+    label: Feedback Period.
+    description: >
+      意見を受け付ける期間を書いてください。通常は 1 週間以上です。
+  validations:
+    required: false
+- type: textarea
+  attributes:
+    label: CC List.
+    description: >
+      意見をもらいたい人を書いてください。
+  validations:
+    required: false
+- type: textarea
+  attributes:
+    label: Any Other Things.
+    description: >
+      そのほかに伝えたいことを書いてください。
+  validations:
+    required: false
+- type: checkboxes
+  id: askllm
+  attributes:
+    label: Before submitting a new issue...
+    options:
+      - label: 関連する issue を検索し、[README](https://github.com/yasutoshi-lab/Qwen-Image-2.1-Verification/blob/main/README.md) と `doc/`（特に [導入とトラブル対処](https://github.com/yasutoshi-lab/Qwen-Image-2.1-Verification/blob/main/doc/setup.md#うまく動かないとき)）を確認しました。
+        required: true

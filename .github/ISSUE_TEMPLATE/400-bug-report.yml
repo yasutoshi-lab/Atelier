@@ -1,0 +1,89 @@
+name: 🐛 Bug report
+description: 不具合を見つけたときに報告する
+title: "[Bug]: "
+labels: ["bug"]
+
+body:
+- type: markdown
+  attributes:
+    value: >
+      #### 起票する前に、[既存・過去の issue](https://github.com/yasutoshi-lab/Qwen-Image-2.1-Verification/issues?q=is%3Aissue+sort%3Acreated-desc+) で同じ問題が扱われていないか確かめてください。
+- type: markdown
+  attributes:
+    value: |
+      ⚠️ **SECURITY WARNING:** 貼り付ける内容に、次の情報が含まれていないか確かめてください。
+      - API トークン・キー（Hugging Face のトークンなど）、パスワード・認証情報（`--auth-file` の中身を含む）
+      - 社内の URL・IP アドレス・エンドポイント
+      - 個人情報（顧客・従業員の氏名、住所、電話番号、メールアドレスなど）
+      - 社外秘・取扱注意の資料、未発表の製品情報・価格・契約条件、取引先との契約書・NDA 関連の資料
+
+      含まれる場合は `<YOUR_TOKEN_HERE>`、「A 社」「担当者 X」などに置き換えてください。
+- type: textarea
+  attributes:
+    label: Your current environment
+    description: |
+      次を実行し、出力を下に貼ってください。
+      ```sh
+      scripts/collect_env.sh
+      ```
+      OS・GPU・ドライバ・パッケージの版・コミット・`scripts/autoconfig.py` の選択結果が出ます。ホスト名は出さず、ホームディレクトリは `~` に置き換えます。
+      `.venv` を作る前（`scripts/setup.sh` が失敗した場合など）でも動きます。
+    value: |
+      <details>
+      <summary>The output of <code>scripts/collect_env.sh</code></summary>
+
+      ```text
+      ここに scripts/collect_env.sh の出力を貼る
+      ```
+
+      </details>
+  validations:
+    required: true
+- type: textarea
+  attributes:
+    label: 🐛 Describe the bug
+    description: |
+      何が起きたかを、簡潔にはっきり書いてください。
+
+      できるだけ短い再現手順を添えてください。こちらでそのまま実行して同じ結果になるよう、サーバーの起動コマンド（量子化・オフロード方式の指定を含む）と、
+      生成のコマンド（プロンプト・参考画像の枚数と大きさ・サイズ・ステップ数・CFG・シード）を書いてください。例：
+
+      ```sh
+      QWEN_QUANT=Q5_K_M QWEN_OFFLOAD=full-layer scripts/serve.sh 8091
+      .venv/bin/python scripts/cli.py "A ceramic teapot on a wooden table" --seed 0 -n 1
+      ```
+
+      期待した結果と、実際に起きた結果を書いてください。エラーが出た場合は、トレースバックを**省略せずに**貼ってください。
+      サーバーのログは `logs/` にあります（`logs/serve-<日時>.log`、`logs/qwen-serve-<日時>.log`、`logs/qwen-webui-<日時>.log`）。
+      長い場合は `<details>` で折りたたんでください。
+
+      詳しいログが必要な場合は、`export VLLM_LOGGING_LEVEL=DEBUG` を付けてサーバーを起動し直してください。
+      生成物がおかしい場合は、出力画像を添えてください。
+    placeholder: |
+      何が起きたかの説明
+
+      ```sh
+      # 再現手順
+      ```
+
+      ```
+      エラーメッセージ（トレースバックとログを省略せずに）
+      ```
+  validations:
+    required: true
+- type: markdown
+  attributes:
+    value: |
+      ⚠️ このリポジトリの問題か、上流の問題かを切り分けてください。
+
+      - `plugin/` のパッチを外す・オフロード方式を `none` / `te-layer` に変えるなどで挙動が変わる場合は、その結果も書いてください。
+      - パッチと関係なく vLLM-Omni・vLLM 本体で再現する場合は、上流（[vllm-project/vllm-omni](https://github.com/vllm-project/vllm-omni/issues)・[vllm-project/vllm](https://github.com/vllm-project/vllm/issues)）への報告も検討してください。
+
+      Thanks for reporting 🙏!
+- type: checkboxes
+  id: askllm
+  attributes:
+    label: Before submitting a new issue...
+    options:
+      - label: 関連する issue を検索し、[README](https://github.com/yasutoshi-lab/Qwen-Image-2.1-Verification/blob/main/README.md) と `doc/`（特に [導入とトラブル対処](https://github.com/yasutoshi-lab/Qwen-Image-2.1-Verification/blob/main/doc/setup.md#うまく動かないとき)）を確認しました。
+        required: true
