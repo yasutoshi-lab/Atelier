@@ -1,0 +1,67 @@
+name: ⚡ Discussion on the performance
+description: 生成時間・VRAM・RAM など、性能の改善案や劣化を報告・議論する
+title: "[Performance]: "
+labels: ["performance"]
+
+body:
+- type: markdown
+  attributes:
+    value: >
+      #### 起票する前に、[既存・過去の issue](https://github.com/yasutoshi-lab/Qwen-Image-2.1-Verification/issues?q=is%3Aissue+sort%3Acreated-desc+) で同じ問題が扱われていないか確かめてください。
+- type: textarea
+  attributes:
+    label: Proposal to improve performance
+    description: >
+      性能をどう改善するかの案を書いてください。
+  validations:
+    required: false
+- type: textarea
+  attributes:
+    label: Report of performance regression
+    description: |
+      どのコミット・設定の間で、どの指標がどれだけ変わったかを書いてください。測った条件を揃えて比べてください。
+      - モデル（Turbo / UC）・量子化・オフロード方式
+      - サイズ・ステップ数・CFG・参考画像の有無と枚数・生成枚数
+      - 1 枚あたりの生成時間、VRAM のピーク（`nvidia-smi`）、RAM の使用量、サーバーのロード時間
+      これまでの実測は `doc/how-it-works.md` と `doc/turbo-compare.md` にあります。
+  validations:
+    required: false
+- type: textarea
+  attributes:
+    label: Misc discussion on performance
+    description: >
+      性能に関するそのほかの話題を書いてください。
+  validations:
+    required: false
+- type: textarea
+  attributes:
+    label: Your current environment (if you think it is necessary)
+    description: |
+      次を実行し、出力を下に貼ってください。
+      ```sh
+      scripts/collect_env.sh
+      ```
+      OS・GPU・ドライバ・パッケージの版・コミット・`scripts/autoconfig.py` の選択結果が出ます。ホスト名は出さず、ホームディレクトリは `~` に置き換えます。
+      `.venv` を作る前（`scripts/setup.sh` が失敗した場合など）でも動きます。
+    value: |
+      <details>
+      <summary>The output of <code>scripts/collect_env.sh</code></summary>
+
+      ```text
+      ここに scripts/collect_env.sh の出力を貼る
+      ```
+
+      </details>
+  validations:
+    required: false
+- type: markdown
+  attributes:
+    value: >
+      Thanks for contributing 🎉!
+- type: checkboxes
+  id: askllm
+  attributes:
+    label: Before submitting a new issue...
+    options:
+      - label: 関連する issue を検索し、[README](https://github.com/yasutoshi-lab/Qwen-Image-2.1-Verification/blob/main/README.md) と `doc/`（特に [導入とトラブル対処](https://github.com/yasutoshi-lab/Qwen-Image-2.1-Verification/blob/main/doc/setup.md#うまく動かないとき)）を確認しました。
+        required: true
