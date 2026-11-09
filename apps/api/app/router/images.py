@@ -1,26 +1,46 @@
-"""画像（Phase 3 の最小限: アップロード・1 件の情報・実体・縮小版）。
+"""画像とライブラリ（設計 5.5 節・7 節）。自分の画像だけを返す（他人の画像・消した画像は 404）。
 
-一覧・検索・削除・お気に入り・系譜は Phase 4。自分の画像だけを返す（他人の画像は 404）。
+POST   /api/images/upload          アップロード（1〜4 枚）
+GET    /api/images                 ライブラリの一覧（検索・絞り込み・カーソル）
+GET    /api/images/{id}            詳細（参考画像・印・説明文つき）
+PATCH  /api/images/{id}            お気に入り {"favorite": true}
+DELETE /api/images/{id}            論理削除（204）
+GET    /api/images/{id}/lineage    編集の系譜（親と子）
+GET    /api/images/{id}/file       実体（?download=1 で保存）
+GET    /api/images/{id}/thumb      縮小版
 """
 
 import asyncio
 import uuid
+from datetime import UTC, date, datetime, timedelta
 from typing import Annotated
 
-from fastapi import APIRouter, File, Request, UploadFile
+from fastapi import APIRouter, File, Query, Request, Response, UploadFile
 from fastapi.responses import FileResponse
 from pydantic import BaseModel
-from qwen_image_core import MAX_REF_IMAGES
+from qwen_image_core import MAX_REF_IMAGES, parse_size
 
 from app.core.deps import CurrentUser, DbSession
 from app.core.errors import ApiError
+from app.db.enums import ImageKind
 from app.files.store import (
     MAX_UPLOAD_BYTES,
     FileStore,
     media_type,
     thumb_media_type,
 )
-from app.service.images import ImageOut, get_own_image, save_upload
+from app.service.images import ImageOut, get_own_image, save_upload, utcnow
+from app.service.library import (
+    LISTABLE_KINDS,
+    ImageDetail,
+    ImageFilter,
+    ImageList,
+    LineageOut,
+    decode_cursor,
+    image_detail,
+    lineage,
+    list_images,
+)
 
 router = APIRouter(prefix="/api/images", tags=["images"])
 
@@ -71,9 +91,117 @@ async def upload(
     return UploadOut(images=[ImageOut.of(i) for i in out])
 
 
+def _invalid(field: str, message: str) -> ApiError:
+    return ApiError(
+        422, "invalid", message, extra={"fields": [{"loc": [field], "message": message}]}
+    )
+
+
+def _parse_when(value: str, field: str, *, end: bool) -> datetime:
+    """`YYYY-MM-DD`（UTC の日付。to はその日を含む）か ISO 8601 の日時（時差なしは UTC）。"""
+    value = value.strip()
+    try:
+        if len(value) == 10:
+            d = date.fromisoformat(value)
+            at = datetime(d.year, d.month, d.day, tzinfo=UTC)
+            return at + timedelta(days=1) if end else at
+        at = datetime.fromisoformat(value.replace("Z", "+00:00"))
+    except ValueError:
+        raise _invalid(field, f"{field} は YYYY-MM-DD か ISO 8601 の日時です") from None
+    return at if at.tzinfo else at.replace(tzinfo=UTC)
+
+
+@router.get("")
+async def list_library(
+    user: CurrentUser,
+    db: DbSession,
+    q: Annotated[str | None, Query(max_length=200, description="プロンプトの部分一致")] = None,
+    kind: Annotated[
+        str | None, Query(description="カンマ区切り（generated,edited,uploaded）。既定は生成と編集")
+    ] = None,
+    from_: Annotated[str | None, Query(alias="from")] = None,
+    to: str | None = None,
+    size: str | None = None,
+    favorite: bool | None = None,
+    cursor: str | None = None,
+    limit: Annotated[int, Query(ge=1, le=100)] = 40,
+) -> ImageList:
+    """ライブラリの一覧（新しい順）。続きは `next_cursor` を `cursor` に渡す。
+
+    - `q`: `prompt`（送った英語）か `prompt_ja`（元の日本語）の部分一致（大文字小文字を区別しない）
+    - `from` / `to`: `YYYY-MM-DD`（UTC。to はその日を含む）か ISO 8601 の日時（to は含まない）。
+      日本時間の日付で絞るなら `2026-11-10T00:00:00+09:00` の形で送る
+    - `size`: `1024x1024` の形。`favorite`: true / false
+    - 印（mark）は出さない。アップロードは `kind=uploaded` を指定したときだけ
+    """
+    f = ImageFilter(limit=limit, favorite=favorite)
+    if q and q.strip():
+        f.q = q.strip()
+    if kind:
+        try:
+            kinds = [ImageKind(k.strip()) for k in kind.split(",") if k.strip()]
+        except ValueError:
+            raise _invalid("kind", f"kind が正しくありません: {kind}") from None
+        if any(k not in LISTABLE_KINDS for k in kinds):
+            raise _invalid("kind", "kind は generated・edited・uploaded です")
+        if kinds:
+            f.kinds = kinds
+    if from_:
+        f.from_at = _parse_when(from_, "from", end=False)
+    if to:
+        f.to_at = _parse_when(to, "to", end=True)
+    if size and size.strip():
+        try:
+            w, h = parse_size(size.strip().lower())
+        except ValueError as e:
+            raise _invalid("size", str(e)) from None
+        f.size = f"{w}x{h}"
+    if cursor:
+        try:
+            f.cursor = decode_cursor(cursor)
+        except ValueError:
+            raise _invalid("cursor", "cursor が正しくありません") from None
+    return await list_images(db, user, f)
+
+
 @router.get("/{image_id}")
-async def get_image(image_id: uuid.UUID, user: CurrentUser, db: DbSession) -> ImageOut:
-    return ImageOut.of(await get_own_image(db, user, image_id))
+async def get_image(image_id: uuid.UUID, user: CurrentUser, db: DbSession) -> ImageDetail:
+    """1 件の詳細。ImageOut に `ref_image_ids`（渡した順）・`mark_image_id`（印で編集した結果）・
+    `descriptions`（説明文。新しい順）を足したもの。"""
+    return await image_detail(db, await get_own_image(db, user, image_id))
+
+
+class ImagePatch(BaseModel):
+    favorite: bool
+
+
+@router.patch("/{image_id}")
+async def patch_image(
+    image_id: uuid.UUID, body: ImagePatch, user: CurrentUser, db: DbSession
+) -> ImageOut:
+    """お気に入りの切り替え。"""
+    image = await get_own_image(db, user, image_id)
+    image.favorite = body.favorite
+    await db.flush()
+    await db.refresh(image)
+    return ImageOut.of(image)
+
+
+@router.delete("/{image_id}", status_code=204)
+async def delete_image(image_id: uuid.UUID, user: CurrentUser, db: DbSession) -> Response:
+    """論理削除（`deleted_at`）。以後は一覧・詳細・実体のどれも 404。
+
+    ファイルは残す（消すのは M2）。"""
+    image = await get_own_image(db, user, image_id)
+    image.deleted_at = utcnow()
+    await db.flush()
+    return Response(status_code=204)
+
+
+@router.get("/{image_id}/lineage")
+async def get_lineage(image_id: uuid.UUID, user: CurrentUser, db: DbSession) -> LineageOut:
+    """編集の系譜: 親（この画像の編集の元）と子（この画像を元にした編集。古い順）。"""
+    return await lineage(db, user, await get_own_image(db, user, image_id))
 
 
 @router.get("/{image_id}/file")

@@ -8,6 +8,7 @@ pnpm --dir apps/web lint
 pnpm --dir apps/web typecheck  # next typegen && tsc
 pnpm --dir apps/web test       # vitest（jsdom）。監視は test:watch
 pnpm --dir apps/web build
+pnpm --dir apps/web test:e2e   # e2e（認証 run.mjs・生成 run-generate.mjs・ライブラリ run-library.mjs）。ポートは E2E_*_PORT で変える
 ```
 
 ## 構成
@@ -24,6 +25,7 @@ src/
 ├── components/
 │   ├── ui/                  共通の部品（index.ts から import）
 │   ├── shell/               (app) の枠: AppShell・Rail・TabBar・nav.ts（画面の一覧と画面名）・HeaderActions
+│   ├── media/               編集・説明・ライブラリで共用（LibraryPicker・Sheet・翻訳・アップロード・ジョブ 1 件の追跡・useIsMobile）
 │   └── header/              ヘッダーに差し込む部品（担当が分かれる。下の表）
 ├── lib/
 │   ├── api.ts               ブラウザから Backend を呼ぶ（ApiError、401 でログインへ）

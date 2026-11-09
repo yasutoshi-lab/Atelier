@@ -1,8 +1,9 @@
-"""画像の保存・読み出し・JSON の形（Phase 3 の分。ライブラリの一覧・検索・削除は Phase 4）。"""
+"""画像の保存・読み出し・JSON の形。ライブラリの一覧・検索・系譜は `app/service/library.py`。"""
 
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import uuid
 from collections.abc import Sequence
 from datetime import UTC, datetime
@@ -41,6 +42,10 @@ class ImageOut(BaseModel):
     size: str | None
     steps: int | None
     cfg_scale: float | None
+    # 編集の結果だけ（whole / mark と、利用者の指示。送ったプロンプトは prompt）
+    edit_method: str | None = None
+    edit_instruction: str | None = None
+    # 編集の元（系譜）
     parent_image_id: uuid.UUID | None
     favorite: bool
     created_at: datetime
@@ -67,6 +72,8 @@ class ImageOut(BaseModel):
             size=image.size,
             steps=image.steps,
             cfg_scale=image.cfg_scale,
+            edit_method=image.edit_method,
+            edit_instruction=image.edit_instruction,
             parent_image_id=image.parent_image_id,
             favorite=image.favorite,
             created_at=image.created_at,
@@ -164,6 +171,32 @@ async def save_upload(db: AsyncSession, store: FileStore, user: User, data: byte
             raise
         existing.deleted_at = None
         return existing
+    return image
+
+
+async def save_mark(
+    db: AsyncSession, store: FileStore, user: User, png: bytes, width: int, height: int
+) -> Image:
+    """編集の印（`app.service.edit.normalize_mark` の結果）を data/marks/ と images（kind=mark）に
+    置く。job_id はジョブを作ってから呼び出し側が入れる。flush まで行う。"""
+    image_id = new_id()
+    rel = store.mark_rel(image_id)
+    await asyncio.to_thread(store.write, rel, png)
+    thumb = await asyncio.to_thread(store.save_thumb, image_id, png)
+    image = Image(
+        id=image_id,
+        user_id=user.id,
+        kind=ImageKind.MARK,
+        path=rel,
+        thumb_path=thumb,
+        sha256=hashlib.sha256(png).hexdigest(),
+        width=width,
+        height=height,
+        format="png",
+        bytes=len(png),
+    )
+    db.add(image)
+    await db.flush()
     return image
 
 

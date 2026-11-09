@@ -16,7 +16,6 @@ import { jobEvents, jobFromEvent, useJobEvents, waitForJob } from "@/lib/events"
 import { DEFAULT_SECONDS_PER_IMAGE, fileUrl, formatAbout, jobStartIn, modelDefaults } from "@/lib/jobs";
 import {
   addRecent,
-  DEFAULT_FORM,
   loadForm,
   loadRecent,
   saveForm,
@@ -39,6 +38,7 @@ import { OptionsSheet } from "./OptionsSheet";
 import { RefImages } from "./RefImages";
 import { ResultPane } from "./ResultPane";
 import { useRefImages } from "./useRefImages";
+import { generateDefaults, isFirstGenerate } from "../settings/_lib/settings";
 
 const SERVER_STATUS_KEY = "/api/server/status";
 
@@ -100,7 +100,8 @@ function GenerateForm() {
   const promptRef = useRef<HTMLTextAreaElement>(null);
 
   const [form, setForm] = useState<GenerateFormState>(() => {
-    const saved = loadForm();
+    // 初めて開いたときは、設定の「生成の既定値」（縦横比・枚数）から始める
+    const saved = isFirstGenerate() ? { ...loadForm(), ...generateDefaults() } : loadForm();
     const jobParam = search.get("job");
     return jobParam ? { ...saved, currentJobId: jobParam } : saved;
   });
@@ -561,8 +562,7 @@ function GenerateForm() {
         onChange={patch}
         onReset={() =>
           patch({
-            aspect: DEFAULT_FORM.aspect,
-            n: DEFAULT_FORM.n,
+            ...generateDefaults(),
             seed: "",
             steps: "",
             cfg: "",

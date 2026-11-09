@@ -1,10 +1,13 @@
-"""ジョブ（設計 5.3 節・7 節）。生成と翻訳の受付・自分のジョブ・待ち行列・SSE。
+"""ジョブ（設計 5.3 節・7 節）。生成・編集・説明・翻訳の受付・自分のジョブ・待ち行列・SSE。
 
-受付の口（generate・translate・retry）は `{"job": JobOut, "queue": {"position", "eta_seconds"}}`
-を返す（201）。同じ利用者の queued＋running が MAX_QUEUED_PER_USER（5）件あれば 429 queue_full。
+受付の口（generate・edit・describe・translate・retry）は
+`{"job": JobOut, "queue": {"position", "eta_seconds"}, "warnings": [{"kind", "message"}]}`
+を返す（201。warnings は編集の注意だけで、ほかは空）。
+同じ利用者の queued＋running が MAX_QUEUED_PER_USER（5）件あれば 429 queue_full。
 受け付けたら commit してから `job`・`queue` のイベントを出し、実行係を起こす。
 """
 
+import asyncio
 import base64
 import json
 import uuid
@@ -20,6 +23,8 @@ from qwen_image_core import (
     MAX_REF_IMAGES,
     SEED_MAX,
     auto_size,
+    build_prompt,
+    edit_size,
     parse_size,
 )
 from sqlalchemy import and_, or_, select, update
@@ -28,14 +33,23 @@ from sse_starlette import EventSourceResponse, ServerSentEvent
 
 from app.core.deps import AppSettings, CurrentUser, DbSession
 from app.core.errors import ApiError
-from app.db.enums import ACTIVE_JOB_STATUSES, JobKind, JobStatus
+from app.db.enums import ACTIVE_JOB_STATUSES, ImageKind, JobKind, JobStatus
 from app.db.models import Job
 from app.db.session import get_database
 from app.router.images import get_store, read_upload
-from app.service.images import get_own_images, save_upload
+from app.service.edit import (
+    EditInputError,
+    check_instruction,
+    check_method,
+    edit_warnings,
+    has_strokes,
+    normalize_mark,
+)
+from app.service.images import get_own_image, get_own_images, save_mark, save_upload
 from app.service.jobs import (
     JobAccepted,
     JobOut,
+    JobWarning,
     QueueOut,
     broadcast,
     create_job,
@@ -59,6 +73,11 @@ MAX_PROMPT = 4000
 MAX_STEPS = 200
 MAX_CFG = 20.0
 SSE_PING_SECONDS = 15
+# 説明文（vLLM 側の plugin/qwen21_gguf_patch/describe.py と同じ既定と上限）
+DESCRIBE_DEFAULT_PROMPT = "この画像を詳しく説明してください。"
+DESCRIBE_DEFAULT_MAX_TOKENS = 512
+DESCRIBE_MAX_TOKENS = 4096
+MAX_TEMPERATURE = 2.0
 
 
 def _invalid(field: str, message: str) -> ApiError:
@@ -66,14 +85,21 @@ def _invalid(field: str, message: str) -> ApiError:
     return ApiError(422, "invalid", message, extra={"fields": fields})
 
 
-async def _accept(request: Request, db: AsyncSession, job: Job) -> JobAccepted:
+def _edit_error(e: EditInputError) -> ApiError:
+    fields = [{"loc": [e.field], "message": e.message}]
+    return ApiError(422, e.kind, e.message, extra={"fields": fields})
+
+
+async def _accept(
+    request: Request, db: AsyncSession, job: Job, warnings: list[JobWarning] | None = None
+) -> JobAccepted:
     """commit → イベント → 実行係を起こす → 応答。"""
     await db.commit()
     snapshot = await broadcast(db, request.app.state.events, [job])
     wake_worker(request.app)
     out = await job_out(db, job, snapshot)
     queue = out.queue or await estimate_new(db, job, snapshot)
-    return JobAccepted(job=out, queue=queue)
+    return JobAccepted(job=out, queue=queue, warnings=warnings or [])
 
 
 # ---------------------------------------------------------------- 受付
@@ -154,6 +180,150 @@ async def generate(
     return await _accept(request, db, job)
 
 
+@router.post("/edit", status_code=201)
+async def edit(
+    request: Request,
+    user: CurrentUser,
+    db: DbSession,
+    settings: AppSettings,
+    source_image_id: Annotated[uuid.UUID, Form()],
+    instruction: Annotated[str, Form()],
+    method: Annotated[str, Form()] = "whole",
+    instruction_ja: Annotated[str | None, Form()] = None,
+    mark: Annotated[UploadFile | None, File()] = None,
+    steps: Annotated[int | None, Form(ge=1, le=MAX_STEPS)] = None,
+    cfg_scale: Annotated[float | None, Form(ge=0, le=MAX_CFG)] = None,
+    seed: Annotated[int | None, Form(ge=0, le=SEED_MAX)] = None,
+) -> JobAccepted:
+    """編集を受け付ける（multipart/form-data）。
+
+    手順は `scripts/imageedit.py` の prepare_edit と同じ。
+
+    - `source_image_id`: 自分の画像（生成・編集・アップロード）。アップロードした画像を元に
+      するときは先に `POST /api/images/upload` で id を得る。他人の・消した画像は 404
+    - `method`: `whole`（全体）/ `mark`（赤い印で囲んだ場所だけ）
+    - `instruction`: 送る指示（英語）。`instruction_ja` は訳す前の日本語（記録と検索用）
+    - `mark`: ストロークだけの透過 PNG（method=mark のとき必須）。描いた画素（alpha>0）が印。
+      色は赤に揃え、元画像の大きさに直して images（kind=mark）に残す（`job.mark_image_id`）。
+      縦横比は元画像と同じにする（2% までのずれは許す）
+    - 送るプロンプトは `build_prompt`（mark なら指示の後ろに定型文）で `job.params.prompt`。
+      出力サイズは `edit_size`（元画像の縦横比・約 1.5 MP まで）で `job.params.size`
+    - `steps`・`cfg_scale` を省けばモデルの既定値。`seed` を省けばランダム
+    - 応答の `warnings`: `mark_not_circled`（mark なのに指示が circle / circled で物を
+      指していない）・`mark_ignored`（whole なのに印が描いてある）
+    """
+    try:
+        method = check_method(method)
+        instruction = check_instruction(instruction)
+    except EditInputError as e:
+        raise _edit_error(e) from None
+    if len(instruction) > MAX_PROMPT:
+        raise _invalid("instruction", f"指示は {MAX_PROMPT} 文字までです")
+
+    source = await get_own_image(db, user, source_image_id)
+    if source.kind == ImageKind.MARK:
+        raise _invalid("source_image_id", "印の画像は編集の元にできません")
+    await ensure_capacity(db, user, settings)
+
+    source_size = (source.width, source.height)
+    mark_data = (
+        await read_upload(mark) if mark is not None and (mark.filename or mark.size) else None
+    )
+    mark_image = None
+    ignored_mark = False
+    if method == "mark":
+        if mark_data is None:
+            raise _edit_error(
+                EditInputError(
+                    "mark",
+                    "赤い印で指定するときは、画像の上に編集したい場所を赤いブラシで囲んでください",
+                    "empty_mark",
+                )
+            )
+        try:
+            png = await asyncio.to_thread(normalize_mark, mark_data, source_size)
+        except EditInputError as e:
+            raise _edit_error(e) from None
+        mark_image = await save_mark(db, get_store(request), user, png, *source_size)
+    elif mark_data is not None:
+        ignored_mark = await asyncio.to_thread(has_strokes, mark_data, source_size)
+
+    defaults = model_defaults(current_model(settings.VLLM_INFO_FILE, settings.VLLM_URL))
+    params = {
+        "prompt": build_prompt(method, instruction),
+        "method": method,
+        "instruction": instruction,
+        "instruction_ja": (instruction_ja or "").strip() or None,
+        "size": edit_size(*source_size),
+        "n": 1,
+        "steps": steps if steps is not None else defaults.steps,
+        "cfg_scale": cfg_scale if cfg_scale is not None else defaults.cfg_scale,
+        "seed": seed,
+    }
+    job = await create_job(
+        db,
+        user,
+        kind=JobKind.EDIT,
+        params=params,
+        source_image_id=source.id,
+        mark_image_id=mark_image.id if mark_image else None,
+    )
+    if mark_image is not None:
+        mark_image.job_id = job.id
+        await db.flush()
+    warnings = [
+        JobWarning(kind=w.kind, message=w.message)
+        for w in edit_warnings(method, instruction, ignored_mark=ignored_mark)
+    ]
+    return await _accept(request, db, job, warnings)
+
+
+@router.post("/describe", status_code=201)
+async def describe(
+    request: Request,
+    user: CurrentUser,
+    db: DbSession,
+    settings: AppSettings,
+    prompt: Annotated[str | None, Form()] = None,
+    max_tokens: Annotated[int, Form(ge=1, le=DESCRIBE_MAX_TOKENS)] = DESCRIBE_DEFAULT_MAX_TOKENS,
+    temperature: Annotated[float, Form(ge=0, le=MAX_TEMPERATURE)] = 0.0,
+    image_ids: Annotated[list[uuid.UUID] | None, Form(alias="image_ids[]")] = None,
+    images: Annotated[list[UploadFile] | None, File(alias="images[]")] = None,
+) -> JobAccepted:
+    """説明文を受け付ける（multipart/form-data）。
+
+    - 画像は `image_ids[]`（自分の画像）と `images[]`（ファイル。images の uploaded に保存）で
+      合わせて 1〜4 枚。並びは ids → ファイル。2 枚以上は**まとめて 1 つの説明文**（比較など）
+    - `prompt` の既定「この画像を詳しく説明してください。」、`max_tokens` 512（〜4096）、
+      `temperature` 0（〜2）
+    - 結果は `job.result`（`text`・`truncated`・`usage`・`description_ids`）と、descriptions
+      （渡した画像ごとに 1 行。同じ文）。`truncated` は usage.completion_tokens >= max_tokens
+    - 送る画像は 1024×1024 相当まで縮める（vLLM 側と同じ）
+    """
+    ids = list(image_ids or [])
+    files = [f for f in (images or []) if f.filename or f.size]
+    if not ids and not files:
+        raise _invalid("images", "画像を 1 枚以上指定してください")
+    if len(ids) + len(files) > MAX_REF_IMAGES:
+        raise _invalid("images", f"画像は {MAX_REF_IMAGES} 枚までです")
+    prompt = (prompt or "").strip() or DESCRIBE_DEFAULT_PROMPT
+    if len(prompt) > MAX_PROMPT:
+        raise _invalid("prompt", f"指示は {MAX_PROMPT} 文字までです")
+
+    await ensure_capacity(db, user, settings)
+    refs = await get_own_images(db, user, ids)
+    if files:
+        store = get_store(request)
+        for f in files:
+            refs.append(await save_upload(db, store, user, await read_upload(f)))
+        await db.flush()
+    params = {"prompt": prompt, "max_tokens": max_tokens, "temperature": temperature}
+    job = await create_job(
+        db, user, kind=JobKind.DESCRIBE, params=params, ref_image_ids=[r.id for r in refs]
+    )
+    return await _accept(request, db, job)
+
+
 class TranslateIn(BaseModel):
     text: str = Field(min_length=1, max_length=MAX_PROMPT)
     target: Literal["en", "ja"]
@@ -184,6 +354,11 @@ async def retry(
         raise ApiError(409, "not_retryable", "失敗か取り消したジョブだけやり直せます")
     await ensure_capacity(db, user, settings)
     refs = await get_own_images(db, user, list(old.ref_image_ids or []))
+    if old.source_image_id is not None:
+        # 編集の元を消していれば 404（印は元のジョブのものを使い回す）
+        await get_own_image(db, user, old.source_image_id)
+    elif old.kind == JobKind.EDIT:
+        raise ApiError.not_found("編集の元画像が見つかりません")
     job = await create_job(
         db,
         user,
@@ -191,6 +366,8 @@ async def retry(
         params=dict(old.params or {}),
         ref_image_ids=[r.id for r in refs],
         total=old.progress_total,
+        source_image_id=old.source_image_id,
+        mark_image_id=old.mark_image_id,
     )
     return await _accept(request, db, job)
 

@@ -5,11 +5,13 @@
     GET  /v1/models                 {"data": [{"id": "Qwen/Qwen-Image-2.1"}]}
     POST /v1/images/generations     JSON。小さい PNG（シードで色が変わる）を b64_json で返す
     POST /v1/images/edits           multipart（`image[]`）。同上
-    POST /v1/images/describe        multipart。{"text", "usage", "seconds"}
+    POST /v1/images/describe        multipart。{"text", "usage", "seconds"}。completion_tokens は
+                                    `describe_tokens`（既定 5）と max_tokens の小さいほう
     POST /v1/text/translate         JSON {text, target}。{"text": "[en] …", "usage", "seconds"}
 
 PNG の大きさは要求の size の 1/64（1024x1024 → 16x16。縦横比は保つ）。
-受けた要求は記録する（パス・JSON かフォームの値・`image[]` の順番と SHA-256・時刻）。
+受けた要求は記録する（パス・JSON かフォームの値・`image[]` の順番と SHA-256・大きさ・時刻）。
+`image[]` の中身は `state.blobs[sha256]`（バイト列。JSON には出さない）に残る。
 同時に処理している数の最大（`max_in_flight`）も数える（1 件ずつ送られているかを確かめる）。
 
 ## 振る舞いを変える
@@ -17,8 +19,8 @@ PNG の大きさは要求の size の 1/64（1024x1024 → 16x16。縦横比は�
 - 環境変数（単独で起動するとき）: `MOCK_VLLM_DELAY`（秒。画像・説明・翻訳の 1 件ごとに待つ）、
   `MOCK_VLLM_FAIL`（HTTP の状態。`507` で VRAM 不足 = CUDA out of memory を返す。
   画像の口だけ）
-- 動いている最中に: `POST /_mock/config` に `{"delay": 0.5, "fail": 507, "health_status": 503}`
-  （送った鍵だけ変わる。`fail: null` で戻す）
+- 動いている最中に: `POST /_mock/config` に `{"delay": 0.5, "fail": 507, "health_status": 503,
+  "describe_text": "…", "describe_tokens": 512}`（送った鍵だけ変わる。`fail: null` で戻す）
 - 記録: `GET /_mock/requests`（一覧と max_in_flight）、`DELETE /_mock/requests`
   （記録を消し、設定を起動時の値に戻す）
 
@@ -67,7 +69,12 @@ class MockState:
     delay: float = 0.0
     fail: int | None = None
     health_status: int = 200
+    # 説明文の応答（None なら "mock description of N image(s)"・completion_tokens 5）
+    describe_text: str | None = None
+    describe_tokens: int | None = None
     requests: list[dict[str, Any]] = field(default_factory=list)
+    # 受けた image[] の中身（sha256 → bytes）
+    blobs: dict[str, bytes] = field(default_factory=dict)
     in_flight: int = 0
     max_in_flight: int = 0
     lock: threading.Lock = field(default_factory=threading.Lock)
@@ -96,7 +103,10 @@ class MockState:
             self.delay = self.base_delay
             self.fail = self.base_fail
             self.health_status = 200
+            self.describe_text = None
+            self.describe_tokens = None
             self.requests.clear()
+            self.blobs.clear()
             self.in_flight = 0
             self.max_in_flight = 0
 
@@ -166,12 +176,22 @@ def create_mock_app(state: MockState | None = None) -> Starlette:
         for key, value in form.multi_items():
             if key == "image[]" and not isinstance(value, str):
                 data = await value.read()
+                sha = hashlib.sha256(data).hexdigest()
+                try:
+                    with Image.open(io.BytesIO(data)) as im:
+                        width, height = im.size
+                except Exception:  # noqa: BLE001  画像でなくても記録はする
+                    width = height = None
+                with state.lock:
+                    state.blobs[sha] = data
                 images.append(
                     {
                         "filename": value.filename,
                         "content_type": value.content_type,
-                        "sha256": hashlib.sha256(data).hexdigest(),
+                        "sha256": sha,
                         "bytes": len(data),
+                        "width": width,
+                        "height": height,
                     }
                 )
             elif isinstance(value, str):
@@ -214,10 +234,14 @@ def create_mock_app(state: MockState | None = None) -> Starlette:
         fields, images = await _form(request)
         entry = {"path": request.url.path, "form": fields, "images": images, "at": time.time()}
         await _busy(entry)
-        text = f"mock description of {len(images)} image(s)"
-        return JSONResponse(
-            {"text": text, "usage": {"prompt_tokens": 10, "completion_tokens": 5}, "seconds": 0.01}
-        )
+        text = state.describe_text or f"mock description of {len(images)} image(s)"
+        tokens = state.describe_tokens if state.describe_tokens is not None else 5
+        try:
+            tokens = min(tokens, int(fields.get("max_tokens", tokens)))
+        except ValueError:
+            pass
+        usage = {"prompt_tokens": 10, "completion_tokens": tokens, "total_tokens": 10 + tokens}
+        return JSONResponse({"text": text, "usage": usage, "seconds": 0.01})
 
     async def translate(request: Request) -> Response:
         body = await request.json()
@@ -246,8 +270,19 @@ def create_mock_app(state: MockState | None = None) -> Starlette:
                 state.fail = int(body["fail"]) if body["fail"] else None
             if "health_status" in body:
                 state.health_status = int(body["health_status"])
+            if "describe_text" in body:
+                state.describe_text = body["describe_text"] or None
+            if "describe_tokens" in body:
+                v = body["describe_tokens"]
+                state.describe_tokens = int(v) if v is not None else None
             return JSONResponse(
-                {"delay": state.delay, "fail": state.fail, "health_status": state.health_status}
+                {
+                    "delay": state.delay,
+                    "fail": state.fail,
+                    "health_status": state.health_status,
+                    "describe_text": state.describe_text,
+                    "describe_tokens": state.describe_tokens,
+                }
             )
 
     app = Starlette(

@@ -1,0 +1,196 @@
+// ライブラリから「この条件で生成画面を開く」「編集」「説明文」が通る（実装計画 Phase 4 の完了条件）。
+// 起こし方は e2e/run-library.mjs（モック vLLM・Backend・next dev・db。ログインは tests/seed_session.py の Cookie）。
+// E2E_SCREENSHOTS=<dir> なら編集・説明・ライブラリを PC 1440・モバイル 390 で撮る。
+
+import { expect, test, type APIRequestContext, type BrowserContext, type Page } from "@playwright/test";
+
+const SESSION = process.env.E2E_SESSION ?? "";
+const SHOTS = process.env.E2E_SCREENSHOTS ?? "";
+
+test.skip(!SESSION, "E2E_SESSION（tests.seed_session の出力）が要る。node e2e/run-library.mjs から流す");
+
+async function login(context: BrowserContext, baseURL: string) {
+  await context.addCookies([{ name: "atelier_session", value: SESSION, url: baseURL, httpOnly: true, sameSite: "Lax" }]);
+}
+
+type JobJson = { id: string; status: string; images: Array<{ id: string }>; result: { text?: string } | null };
+
+async function waitJob(request: APIRequestContext, id: string): Promise<JobJson> {
+  let job: JobJson | null = null;
+  await expect
+    .poll(
+      async () => {
+        const res = await request.get(`/api/jobs/${id}`);
+        job = (await res.json()) as JobJson;
+        return job.status;
+      },
+      { timeout: 60_000 },
+    )
+    .toBe("done");
+  return job!;
+}
+
+/** API で 1 枚生成しておく（ライブラリの元）。プロンプトは日本語の元つき */
+async function generateOne(page: Page, prompt: string, promptJa: string): Promise<{ jobId: string; imageId: string }> {
+  const res = await page.request.post("/api/jobs/generate", {
+    multipart: { prompt, prompt_ja: promptJa, size: "896x1152", n: "1", seed: "418522073" },
+    // Backend は送り元のオリジンを確かめる（app/core/csrf.py）
+    headers: { Origin: new URL(process.env.E2E_BASE_URL ?? "http://localhost:3103").origin },
+  });
+  expect(res.status()).toBe(201);
+  const { job } = (await res.json()) as { job: JobJson };
+  const done = await waitJob(page.request, job.id);
+  return { jobId: job.id, imageId: done.images[0].id };
+}
+
+/** キャンバスに円を描く（マウス） */
+async function drawCircle(page: Page) {
+  const canvas = page.getByTestId("mark-canvas");
+  const box = (await canvas.locator("canvas").boundingBox())!;
+  const cx = box.x + box.width / 2;
+  const cy = box.y + box.height / 2;
+  const r = Math.min(box.width, box.height) / 4;
+  await page.mouse.move(cx + r, cy);
+  await page.mouse.down();
+  for (let i = 1; i <= 24; i++) {
+    const a = (i / 24) * Math.PI * 2;
+    await page.mouse.move(cx + r * Math.cos(a), cy + r * Math.sin(a));
+  }
+  await page.mouse.up();
+}
+
+test.describe.configure({ mode: "serial" });
+
+test("ライブラリから生成画面・編集・説明文へ", async ({ page, context, baseURL }) => {
+  await login(context, baseURL!);
+  await page.setViewportSize({ width: 1440, height: 960 });
+  const stamp = Date.now();
+  const prompt = `e2e library: a rainy back alley ${stamp}`;
+  const promptJa = `雨上がりの路地 ${stamp}`;
+  const { jobId, imageId } = await generateOne(page, prompt, promptJa);
+
+  // ── ライブラリ: 日本語で探して選ぶ ──
+  await page.goto("/library");
+  const item = page.locator(`[data-testid="library-item"][data-image-id="${imageId}"]`);
+  await expect(item).toBeVisible();
+  await page.getByRole("searchbox", { name: /プロンプトで探す/ }).fill(`雨上がりの路地 ${stamp}`);
+  await expect(page).toHaveURL(/q=/);
+  await expect(page.getByTestId("library-item")).toHaveCount(1);
+  await item.click();
+  const detail = page.getByTestId("library-detail");
+  await expect(detail).toHaveAttribute("data-image-id", imageId);
+  await expect(detail).toContainText(promptJa);
+  await expect(detail).toContainText(prompt);
+  await expect(detail).toContainText("418522073");
+
+  // お気に入り → 絞り込みに出る
+  await detail.getByRole("button", { name: "お気に入り" }).click();
+  await expect(detail.getByRole("button", { name: "お気に入り" })).toHaveAttribute("aria-pressed", "true");
+  await page.locator("header").getByRole("button", { name: "お気に入り", exact: true }).click();
+  await expect(page).toHaveURL(/favorite=1/);
+  await expect(item).toBeVisible();
+
+  if (SHOTS) await page.screenshot({ path: `${SHOTS}/pc-library.png` });
+
+  // ── 「この条件で生成画面を開く」 → 生成画面に条件が入る ──
+  await detail.getByRole("link", { name: "この条件で生成画面を開く" }).click();
+  await expect(page).toHaveURL((u) => u.pathname === "/");
+  await expect(page.getByRole("textbox", { name: "プロンプト" })).toHaveValue(prompt);
+  // ?from= は読み終えたら外れる
+  await expect(page).toHaveURL((u) => !u.search.includes("from="));
+  expect(jobId).toBeTruthy();
+
+  // ── 「編集」 → 印を描いて送る ──
+  await page.goto(`/library?image=${imageId}`);
+  await page.getByTestId("library-detail").getByRole("link", { name: "編集", exact: true }).click();
+  await expect(page).toHaveURL(new RegExp(`/edit\\?image=${imageId}`));
+  await expect(page.getByTestId("mark-canvas").locator("img")).toBeVisible();
+
+  const instruction = page.getByRole("textbox", { name: "指示" });
+  await page.getByRole("button", { name: "印で囲んだ場所" }).click();
+  await instruction.fill("Change the umbrella to a red umbrella.");
+  // 印を描かずに送ると、欄のそばに出る
+  await page.getByRole("button", { name: /^編集する/ }).click();
+  await expect(page.getByText("編集したい場所を、画像の上に赤い印で囲んでください。")).toBeVisible();
+  // circled が無いと注意。送るプロンプトには定型文
+  await expect(page.getByTestId("mark-hint")).toBeVisible();
+  await instruction.fill("Change the circled umbrella to a red umbrella.");
+  await expect(page.getByTestId("mark-hint")).toHaveCount(0);
+  await expect(page.getByTestId("send-prompt")).toContainText("Remove the red circle. Keep everything else unchanged.");
+
+  await drawCircle(page);
+  if (SHOTS) await page.screenshot({ path: `${SHOTS}/pc-edit.png` });
+
+  const editReq = page.waitForResponse((r) => r.url().endsWith("/api/jobs/edit") && r.request().method() === "POST");
+  await page.getByRole("button", { name: /^編集する/ }).click();
+  const editRes = await editReq;
+  expect(editRes.status()).toBe(201);
+  const edited = (await editRes.json()) as { job: JobJson & { mark_image_id?: string; params: { prompt: string } } };
+  expect(edited.job.params.prompt).toBe("Change the circled umbrella to a red umbrella. Remove the red circle. Keep everything else unchanged.");
+  expect(edited.job.mark_image_id).toBeTruthy();
+
+  // 結果: 元画像と並べて出し、系譜は 生成 → 編集 1
+  await expect(page.getByTestId("edit-result")).toBeVisible({ timeout: 60_000 });
+  await expect(page.getByRole("button", { name: "同じ指示でもう一度" })).toBeVisible();
+  await expect(page.getByTestId("lineage-item")).toHaveCount(2);
+  await page.getByRole("button", { name: "印を見せる" }).click();
+  await expect(page.getByTestId("mark-overlay")).toBeVisible();
+  if (SHOTS) await page.screenshot({ path: `${SHOTS}/pc-edit-result.png` });
+  const resultJob = await waitJob(page.request, edited.job.id);
+  const editedId = resultJob.images[0].id;
+
+  // ライブラリで編集の結果を開くと、元画像（系譜）が辿れる
+  await page.getByRole("link", { name: "ライブラリで開く" }).click();
+  await expect(page.getByTestId("library-detail")).toHaveAttribute("data-image-id", editedId);
+  await expect(page.getByTestId("library-detail")).toContainText("印で囲んだ場所");
+  await page.getByTestId("library-detail").getByRole("button", { name: /生成 ·/ }).first().click();
+  await expect(page.getByTestId("library-detail")).toHaveAttribute("data-image-id", imageId);
+
+  // ── 「説明文」 → 説明文を作る ──
+  await page.getByTestId("library-detail").getByRole("link", { name: "説明文", exact: true }).click();
+  await expect(page).toHaveURL((u) => u.pathname === "/describe");
+  await expect(page.getByRole("img", { name: "画像 1", exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "一文で要約する" }).click();
+  await expect(page.getByRole("textbox", { name: "指示" })).toHaveValue("この画像を一文で要約してください。");
+  await page.getByRole("button", { name: /^説明文を作る/ }).click();
+  await expect(page.getByTestId("describe-text")).toContainText("mock description of 1 image(s)", { timeout: 60_000 });
+  await expect(page.getByRole("button", { name: "生成のプロンプトに入れる" })).toBeVisible();
+  if (SHOTS) await page.screenshot({ path: `${SHOTS}/pc-describe.png` });
+
+  // 説明文は画像に紐づいて残る
+  await page.goto(`/library?image=${imageId}`);
+  await expect(page.getByTestId("library-detail")).toContainText("mock description of 1 image(s)");
+
+  // ── 削除（確認つき） ──
+  await page.goto(`/library?image=${editedId}`);
+  await page.getByTestId("library-detail").getByRole("button", { name: "削除" }).click();
+  await page.getByRole("dialog", { name: "この画像を削除しますか" }).getByRole("button", { name: "削除する" }).click();
+  await expect(page.locator(`[data-testid="library-item"][data-image-id="${editedId}"]`)).toHaveCount(0);
+  expect((await page.request.get(`/api/images/${editedId}`)).status()).toBe(404);
+});
+
+test("モバイル 390: ライブラリ・編集・説明", async ({ browser, baseURL }) => {
+  const context = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 });
+  await login(context, baseURL!);
+  const page = await context.newPage();
+  const stamp = Date.now();
+  const { imageId } = await generateOne(page, `e2e mobile ${stamp}`, `モバイル ${stamp}`);
+
+  await page.goto("/library");
+  await expect(page.locator(`[data-testid="library-item"][data-image-id="${imageId}"]`)).toBeVisible();
+  if (SHOTS) await page.screenshot({ path: `${SHOTS}/mobile-library.png` });
+  await page.locator(`[data-testid="library-item"][data-image-id="${imageId}"]`).click();
+  const detail = page.getByTestId("library-detail");
+  await expect(detail).toBeVisible();
+  if (SHOTS) await page.screenshot({ path: `${SHOTS}/mobile-library-detail.png` });
+  await detail.getByRole("link", { name: "編集", exact: true }).click();
+  await expect(page).toHaveURL(/\/edit\?image=/);
+  await expect(page.getByTestId("mark-canvas").locator("img")).toBeVisible();
+  if (SHOTS) await page.screenshot({ path: `${SHOTS}/mobile-edit.png` });
+
+  await page.goto(`/describe?image=${imageId}`);
+  await page.getByRole("button", { name: /^説明文を作る/ }).click();
+  await expect(page.getByTestId("describe-text")).toBeVisible({ timeout: 60_000 });
+  if (SHOTS) await page.screenshot({ path: `${SHOTS}/mobile-describe.png` });
+  await context.close();
+});

@@ -25,7 +25,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import Settings
 from app.core.errors import ApiError
-from app.db.enums import ACTIVE_JOB_STATUSES, JobErrorKind, JobKind, JobStatus
+from app.db.enums import ACTIVE_JOB_STATUSES, ImageKind, JobErrorKind, JobKind, JobStatus
 from app.db.models import Image, Job, User
 from app.service.images import ImageOut
 from app.worker.events import EventBus
@@ -71,6 +71,9 @@ class JobOut(BaseModel):
     status: JobStatus
     params: dict[str, Any]
     ref_image_ids: list[uuid.UUID]
+    # 編集だけ: 元画像と印（images.kind=mark）
+    source_image_id: uuid.UUID | None = None
+    mark_image_id: uuid.UUID | None = None
     progress: Progress
     cancel_requested: bool
     error: JobError | None
@@ -92,6 +95,8 @@ class JobOut(BaseModel):
             status=job.status,
             params=job.params or {},
             ref_image_ids=list(job.ref_image_ids or []),
+            source_image_id=job.source_image_id,
+            mark_image_id=job.mark_image_id,
             progress=Progress(done=job.progress_done, total=job.progress_total),
             cancel_requested=job.cancel_requested_at is not None,
             error=JobError(kind=job.error_kind, message=job.error_message)
@@ -129,11 +134,19 @@ class QueueOut(BaseModel):
     items: list[QueueItem]
 
 
+class JobWarning(BaseModel):
+    """受け付けたが、書き方などに注意がある（編集の `mark_not_circled`・`mark_ignored`）。"""
+
+    kind: str
+    message: str
+
+
 class JobAccepted(BaseModel):
-    """ジョブを作る口（generate・translate・retry）の応答。"""
+    """ジョブを作る口（generate・edit・describe・translate・retry）の応答。"""
 
     job: JobOut
     queue: QueuePosition
+    warnings: list[JobWarning] = []
 
 
 # ---------------------------------------------------------------- 目安の時間
@@ -283,7 +296,12 @@ async def images_by_job(db: AsyncSession, job_ids: Iterable[uuid.UUID]) -> dict[
     out: dict[uuid.UUID, list[Image]] = {i: [] for i in ids}
     if not ids:
         return out
-    rows = await db.scalars(select(Image).where(Image.job_id.in_(ids), Image.deleted_at.is_(None)))
+    # 編集の印（kind=mark）は結果ではないので出さない（job.mark_image_id で見る）
+    rows = await db.scalars(
+        select(Image).where(
+            Image.job_id.in_(ids), Image.deleted_at.is_(None), Image.kind != ImageKind.MARK
+        )
+    )
     for img in rows:
         out[img.job_id].append(img)  # type: ignore[index]
     return out
@@ -342,8 +360,12 @@ async def create_job(
     params: dict[str, Any],
     ref_image_ids: Sequence[uuid.UUID] = (),
     total: int = 1,
+    source_image_id: uuid.UUID | None = None,
+    mark_image_id: uuid.UUID | None = None,
 ) -> Job:
     job = Job(
+        source_image_id=source_image_id,
+        mark_image_id=mark_image_id,
         user_id=user.id,
         kind=kind,
         status=JobStatus.QUEUED,

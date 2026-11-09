@@ -1,0 +1,568 @@
+/*
+ * 画像の説明（/describe）。mocks/pc/03_describe.html・mobile/06_describe.html。
+ * PC: 左に条件（画像・よく使う指示・指示・最大トークン数と temperature。下端に「説明文を作る」）、右に説明文。
+ * モバイル: 上に説明文、下に条件のカード（画像・指示のチップ・指示・条件の行）、ボタンは画面の下に残す。
+ */
+
+.screen {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(var(--panel-w-min), var(--panel-w-max)) minmax(0, 1fr);
+}
+
+.panel {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  border-right: 1px solid var(--line);
+}
+
+.panelBody {
+  flex: 1;
+  padding: 22px 22px 8px;
+}
+
+.card {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}
+
+.labelRow {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 8px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--ink2);
+}
+
+.labelRow :global(.mono) {
+  font-size: 11px;
+  font-weight: 400;
+}
+
+.hint {
+  margin: 8px 0 0;
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.linkButton {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ink2);
+  font: inherit;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+.errorText {
+  margin: 6px 0 0;
+  font-size: 11px;
+  color: var(--err);
+}
+
+.disabled {
+  opacity: 0.5;
+  pointer-events: none;
+}
+
+/* ── 画像 ── */
+.images {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.imageItem,
+.imageAdd,
+.imageSlot {
+  position: relative;
+  aspect-ratio: 1;
+  border-radius: var(--r-image);
+}
+
+.imageItem {
+  overflow: hidden;
+  background: var(--s2);
+}
+
+.imageThumb {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.imageRemove {
+  position: absolute;
+  right: 4px;
+  top: 4px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border: 0;
+  border-radius: 50%;
+  background: rgba(14, 15, 17, 0.75);
+  color: var(--ink);
+  cursor: pointer;
+}
+
+.imageRemove:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: 1px;
+}
+
+.imageAdd {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px dashed var(--line2);
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.imageAdd:hover {
+  color: var(--ink);
+  background: var(--s1);
+}
+
+.imageAdd:has(+ input:focus-visible) {
+  outline: var(--focus-ring);
+  outline-offset: var(--focus-offset);
+}
+
+.imageSlot {
+  background: var(--s1);
+}
+
+/* ── よく使う指示 ── */
+.presets {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.preset {
+  min-height: 40px;
+  padding: 8px 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-control);
+  background: transparent;
+  color: var(--ink2);
+  font: inherit;
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.preset:hover {
+  background: var(--s1);
+}
+
+.preset:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: var(--focus-offset);
+}
+
+.preset[aria-pressed="true"] {
+  border-color: var(--line2);
+  background: var(--s2);
+  color: var(--ink);
+}
+
+.prompt {
+  min-height: 84px;
+}
+
+.params {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+  padding-top: 18px;
+  border-top: 1px solid var(--line);
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--ink2);
+}
+
+.mobileRow {
+  display: none;
+}
+
+/* ── 送信 ── */
+.submitBar {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 16px 22px 20px;
+  border-top: 1px solid var(--line);
+  background: var(--bg);
+}
+
+.estimate {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.notice {
+  font-size: 12px;
+}
+
+/* ── 説明文 ── */
+.results {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  padding: 22px 28px 32px;
+}
+
+.status {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.statusLine {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+  font-size: 13px;
+}
+
+.statusLine :global(.mono) {
+  font-size: 11px;
+}
+
+.pushRight {
+  margin-left: auto;
+}
+
+.dotOk {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--ok);
+}
+
+.output {
+  width: 100%;
+  max-width: 720px;
+  margin: 40px auto 0;
+}
+
+.outputHead {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 22px;
+}
+
+.outputThumbs {
+  display: flex;
+  gap: 6px;
+}
+
+.outputThumb {
+  display: block;
+  width: 48px;
+  height: 64px;
+  border-radius: 8px;
+  object-fit: cover;
+  background: var(--s2);
+}
+
+.outputTitle {
+  font-size: 13px;
+}
+
+.text {
+  margin: 0;
+  font-size: 16px;
+  line-height: 2;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.writing {
+  font-size: 14px;
+}
+
+.outputActions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 22px;
+  padding-top: 18px;
+  border-top: 1px solid var(--line);
+}
+
+.outputNote {
+  margin-left: auto;
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.warnText {
+  margin: 20px 0 0;
+  font-size: 12px;
+  color: var(--warn);
+}
+
+.empty {
+  margin: auto;
+  max-width: 420px;
+  text-align: center;
+}
+
+.empty p {
+  margin: 6px 0;
+}
+
+.emptyTitle {
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.pcOnly {
+  display: block;
+}
+
+.pcOnlyInline {
+  display: inline;
+}
+
+@media (max-width: 767px) {
+  .screen {
+    display: flex;
+    flex-direction: column;
+    min-height: 100%;
+    flex: 1 0 auto;
+  }
+
+  .panel {
+    display: contents;
+  }
+
+  .results {
+    order: 1;
+    padding: 14px 16px 0;
+  }
+
+  .panelBody {
+    order: 2;
+    flex: none;
+    padding: 16px;
+  }
+
+  .submitBar {
+    order: 3;
+    position: sticky;
+    bottom: 0;
+    z-index: 2;
+    margin-top: auto;
+    gap: 8px;
+    padding: 10px 16px 12px;
+  }
+
+  .estimate {
+    font-size: 11px;
+  }
+
+  .pcOnly,
+  .pcOnlyInline {
+    display: none;
+  }
+
+  .card {
+    gap: 0;
+    border: 1px solid var(--line2);
+    border-radius: 12px;
+    background: var(--s1);
+    overflow: hidden;
+  }
+
+  .imagesBlock {
+    display: grid;
+    grid-template-columns: 64px minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 8px 10px;
+    padding: 10px 14px;
+  }
+
+  .imagesBlock .labelRow {
+    display: contents;
+  }
+
+  .imagesBlock .labelRow > :first-child {
+    grid-column: 1;
+    grid-row: 1;
+    color: var(--muted);
+    font-weight: 400;
+  }
+
+  .imagesBlock .labelRow > :last-child {
+    grid-column: 3;
+    grid-row: 1;
+  }
+
+  .images {
+    grid-column: 2;
+    grid-row: 1;
+    display: flex;
+    gap: 8px;
+  }
+
+  .imageItem,
+  .imageAdd {
+    width: 40px;
+    height: 40px;
+    flex: none;
+  }
+
+  .imageSlot {
+    display: none;
+  }
+
+  .imageRemove {
+    width: 18px;
+    height: 18px;
+    right: 2px;
+    top: 2px;
+  }
+
+  .imagesBlock .hint,
+  .imagesBlock .errorText {
+    grid-column: 1 / -1;
+    margin: 0;
+  }
+
+  .presetsBlock {
+    padding: 10px 0 0 14px;
+    border-top: 1px solid var(--line);
+  }
+
+  .presets {
+    flex-direction: row;
+    overflow-x: auto;
+    scrollbar-width: none;
+    padding-right: 14px;
+  }
+
+  .preset {
+    flex: none;
+    min-height: 34px;
+    padding: 0 14px;
+    border-radius: 17px;
+    white-space: nowrap;
+  }
+
+  .preset[aria-pressed="true"] {
+    border-color: var(--ink);
+    background: var(--ink);
+    color: var(--bg);
+  }
+
+  .promptBlock {
+    padding: 4px 0;
+  }
+
+  .prompt {
+    min-height: 0;
+    height: 96px;
+    border: 0;
+    background: transparent;
+    font-size: var(--fs-prompt-mobile);
+    resize: none;
+  }
+
+  .mobileRow {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    width: 100%;
+    min-height: 52px;
+    padding: 6px 14px;
+    border: 0;
+    border-top: 1px solid var(--line);
+    background: transparent;
+    color: var(--ink);
+    font: inherit;
+    font-size: 12px;
+    text-align: left;
+    cursor: pointer;
+  }
+
+  .mobileRow:focus-visible {
+    outline: var(--focus-ring);
+    outline-offset: -2px;
+  }
+
+  .mobileRowLabel {
+    flex: none;
+    width: 64px;
+    color: var(--muted);
+  }
+
+  .chevron {
+    margin-left: auto;
+    color: var(--muted);
+  }
+
+  .params {
+    padding-top: 0;
+    border-top: 0;
+  }
+
+  .output {
+    margin-top: 12px;
+  }
+
+  .outputHead {
+    float: left;
+    margin: 4px 12px 8px 0;
+  }
+
+  .outputThumb {
+    width: 64px;
+    height: 84px;
+  }
+
+  .outputTitle {
+    display: none;
+  }
+
+  .text {
+    font-size: 15px;
+    line-height: 1.8;
+  }
+
+  .outputActions {
+    clear: both;
+    border-top: 0;
+    padding-top: 0;
+    margin-top: 14px;
+  }
+
+  .empty {
+    padding: 24px 0 8px;
+  }
+}

@@ -117,6 +117,36 @@ def make_thumb(data: bytes) -> bytes:
     return buf.getvalue()
 
 
+# 説明文に渡す画像の上限の画素数（vLLM 側の plugin/qwen21_gguf_patch/describe.py の
+# MAX_PIXELS と同じ。
+# Qwen3-VL は画素数に比例して視覚トークンが増えるので 1024×1024 相当に抑える）
+DESCRIBE_MAX_PIXELS = 1024 * 1024
+
+
+def shrink_for_describe(data: bytes) -> tuple[bytes, str, int, int]:
+    """説明文に渡す画像を 1024×1024 相当まで縮める（大きくなければそのまま）。
+
+    縮め方は vLLM 側（describe.py の `_load_image`）と同じ: 縦横比を保ち LANCZOS。
+    縮めたものは PNG にする。
+
+    Returns:
+        (中身, 拡張子, 幅, 高さ)。
+    """
+    with Image.open(io.BytesIO(data)) as im:
+        fmt = (im.format or "").lower()
+        w, h = im.size
+        if w * h <= DESCRIBE_MAX_PIXELS:
+            return data, EXTS.get(fmt, ".png"), w, h
+        scale = (DESCRIBE_MAX_PIXELS / (w * h)) ** 0.5
+        size = (max(1, round(w * scale)), max(1, round(h * scale)))
+        im.load()
+        src = im if im.mode in ("RGB", "RGBA", "L", "LA") else im.convert("RGBA")
+        out = src.resize(size, Image.Resampling.LANCZOS)
+    buf = io.BytesIO()
+    out.save(buf, format="PNG")
+    return buf.getvalue(), ".png", size[0], size[1]
+
+
 class FileStore:
     """DATA_DIR の下の読み書き。"""
 

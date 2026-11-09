@@ -16,6 +16,11 @@ export const ERROR_MESSAGES = {
   // Phase 3（ジョブ）
   queue_full: "待ち行列にあなたのジョブが 5 件あります。どれかが終わってから送ってください。",
   too_large: "画像が大きすぎます。1 枚 20 MB までにしてください。",
+  // Phase 4（編集・説明・ライブラリ）
+  invalid_image: "画像を読めませんでした。PNG・JPEG・WEBP・HEIC の画像を選んでください。",
+  too_many_images: "画像は 4 枚までです。",
+  empty_mark: "印で指定するときは、編集したい場所を赤い印で囲んでください。",
+  mark_mismatch: "印の大きさが元画像と合いません。元画像を選び直して、印を描き直してください。",
   unknown: "予期しない理由で失敗しました。時間をおいてやり直し、続くときは管理者に連絡してください。",
   // Phase 2（認証。apps/api/app/router/auth.py・me.py・admin.py の kind）
   not_registered: "この GitHub アカウントは、このサーバーの利用者として登録されていません。管理者に連絡してください。",

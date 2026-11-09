@@ -5,6 +5,10 @@
   並列にはしない（GPU 1 枚・vLLM は --max-num-seqs 1）
 - generate の n 枚は 1 枚ずつ n 回送る。1 枚ごとに画像を data/ と images に保存し、
   progress_done を進め、`job` と `queue` のイベントを出す
+- edit は元画像と印から送る画像とプロンプトを作り（`app.service.edit.compose_edit`。
+  scripts/imageedit.py の prepare_edit と同じ手順）、edits へ 1 枚送る。結果は images
+  （kind=edited・parent_image_id=元画像）
+- describe は画像を 1024² 相当に縮めて describe へ送り、descriptions に画像ごとに 1 行残す
 - 取り消し: 実行中のジョブは cancel_requested_at を見て、いまの 1 枚が終わった時点で
   cancelled にする（queued の取り消しはルートが即時に行う）
 - 新しいジョブはルートが `wake()` で知らせる。知らせが無くても POLL_SECONDS ごとに見る
@@ -25,18 +29,20 @@ import asyncio
 import logging
 import uuid
 from collections.abc import Callable
+from pathlib import Path
 from typing import Any
 
 from fastapi import FastAPI
-from qwen_image_core import pick_seed
+from qwen_image_core import RefImage, pick_seed
 from sqlalchemy import select, update
 
 from app.config import Settings
 from app.db.base import new_id
 from app.db.enums import ImageKind, JobErrorKind, JobKind, JobStatus
-from app.db.models import Image, ImageRef, Job, Translation
+from app.db.models import Description, Image, ImageRef, Job, Translation
 from app.db.session import Database
-from app.files.store import FileStore, inspect_image
+from app.files.store import FileStore, inspect_image, shrink_for_describe
+from app.service.edit import EditInputError, EditPayload, compose_edit
 from app.service.images import get_own_images_for, to_ref_images
 from app.service.jobs import broadcast, utcnow
 from app.worker.events import EventBus
@@ -184,6 +190,10 @@ class JobWorker:
         try:
             if job.kind == JobKind.GENERATE:
                 await self._generate(job)
+            elif job.kind == JobKind.EDIT:
+                await self._edit(job)
+            elif job.kind == JobKind.DESCRIBE:
+                await self._describe(job)
             elif job.kind == JobKind.TRANSLATE:
                 await self._translate(job)
             else:
@@ -291,6 +301,9 @@ class JobWorker:
         seconds: float,
         vllm_seconds: float,
         peak: float | None,
+        *,
+        kind: ImageKind = ImageKind.GENERATED,
+        fields: dict[str, Any] | None = None,
     ) -> None:
         try:
             info = await asyncio.to_thread(inspect_image, png)
@@ -308,7 +321,7 @@ class JobWorker:
                     id=image_id,
                     user_id=job.user_id,
                     job_id=job.id,
-                    kind=ImageKind.GENERATED,
+                    kind=kind,
                     path=rel,
                     thumb_path=thumb,
                     sha256=info.sha256,
@@ -319,12 +332,16 @@ class JobWorker:
                     seed=seed,
                     index_in_job=index,
                     seconds=round(seconds, 3),
-                    prompt=p.get("prompt"),
-                    prompt_ja=p.get("prompt_ja"),
-                    negative_prompt=p.get("negative_prompt"),
-                    size=p.get("size"),
-                    steps=p.get("steps"),
-                    cfg_scale=p.get("cfg_scale"),
+                    **{
+                        "prompt": p.get("prompt"),
+                        "prompt_ja": p.get("prompt_ja"),
+                        "negative_prompt": p.get("negative_prompt"),
+                        "size": p.get("size"),
+                        "steps": p.get("steps"),
+                        "cfg_scale": p.get("cfg_scale"),
+                        # edit は送ったプロンプト・指示・元画像などで上書きする
+                        **(fields or {}),
+                    },
                 )
             )
             await s.flush()
@@ -344,6 +361,115 @@ class JobWorker:
         job.progress_done = row.progress_done
         job.result = row.result
         job.updated_at = row.updated_at
+
+    # ------------------------------------------------------------ edit
+
+    async def _edit(self, job: Job) -> None:
+        p: dict[str, Any] = job.params
+        if job.source_image_id is None:
+            raise VllmError(JobErrorKind.INVALID, "編集の元画像がありません")
+        ids = [job.source_image_id, *([job.mark_image_id] if job.mark_image_id else [])]
+        try:
+            async with self.database.session() as s:
+                rows = await get_own_images_for(s, job.user_id, ids)
+            source_data = await asyncio.to_thread(self.store.read, rows[0].path)
+            mark_data = (
+                await asyncio.to_thread(self.store.read, rows[1].path)
+                if job.mark_image_id
+                else None
+            )
+        except (LookupError, OSError, ValueError) as e:
+            raise VllmError(JobErrorKind.INVALID, f"編集の元画像・印を読めません: {e}") from e
+        try:
+            payload: EditPayload = await asyncio.to_thread(
+                compose_edit, source_data, mark_data, p["method"], p["instruction"]
+            )
+        except EditInputError as e:
+            raise VllmError(JobErrorKind.INVALID, e.message) from e
+        if await self._is_cancel_requested(job.id):
+            raise JobCancelled
+        seed = pick_seed(p.get("seed"), 0)
+        res = await self._client().generate_image(
+            payload.prompt,
+            size=payload.size,
+            seed=seed,
+            steps=p["steps"],
+            cfg_scale=p["cfg_scale"],
+            negative_prompt=None,
+            images=[payload.ref()],
+        )
+        peak = res.metrics.get("peak_memory_mb")
+        await self._save_generated(
+            job,
+            0,
+            seed,
+            res.png,
+            res.seconds,
+            res.seconds,
+            peak if isinstance(peak, int | float) else None,
+            kind=ImageKind.EDITED,
+            fields={
+                "prompt": payload.prompt,
+                "prompt_ja": p.get("instruction_ja"),
+                "size": payload.size,
+                "edit_method": p["method"],
+                "edit_instruction": p["instruction"],
+                "parent_image_id": job.source_image_id,
+            },
+        )
+
+    # ------------------------------------------------------------ describe
+
+    async def _describe(self, job: Job) -> None:
+        p: dict[str, Any] = job.params
+        image_ids = list(job.ref_image_ids or [])
+        try:
+            async with self.database.session() as s:
+                rows = await get_own_images_for(s, job.user_id, image_ids)
+            refs = await asyncio.to_thread(_describe_refs, self.store, rows)
+        except (LookupError, OSError, ValueError) as e:
+            raise VllmError(JobErrorKind.INVALID, f"画像を読めません: {e}") from e
+        if not refs:
+            raise VllmError(JobErrorKind.INVALID, "画像がありません")
+        max_tokens = int(p["max_tokens"])
+        res = await self._client().describe(
+            refs, p["prompt"], max_tokens=max_tokens, temperature=float(p["temperature"])
+        )
+        usage = res.get("usage") if isinstance(res.get("usage"), dict) else None
+        completion = (usage or {}).get("completion_tokens")
+        truncated = isinstance(completion, int) and completion >= max_tokens
+        async with self.database.session() as s, s.begin():
+            descs = [
+                Description(
+                    image_id=iid,
+                    job_id=job.id,
+                    prompt=p["prompt"],
+                    text=res["text"],
+                    max_tokens=max_tokens,
+                    temperature=float(p["temperature"]),
+                    truncated=truncated,
+                    usage=usage,
+                )
+                for iid in image_ids
+            ]
+            s.add_all(descs)
+            await s.flush()
+            row = await s.get(Job, job.id, with_for_update=True)
+            assert row is not None
+            row.progress_done = 1
+            row.result = {
+                "text": res["text"],
+                "truncated": truncated,
+                "usage": usage,
+                "prompt": p["prompt"],
+                "max_tokens": max_tokens,
+                "temperature": float(p["temperature"]),
+                "image_ids": [str(i) for i in image_ids],
+                "description_ids": [str(d.id) for d in descs],
+                "sent_sizes": [f"{r.width}x{r.height}" for r in refs],
+                "vllm_seconds": res.get("seconds"),
+            }
+            await s.flush()
 
     # ------------------------------------------------------------ translate
 
@@ -373,6 +499,15 @@ class JobWorker:
                 "vllm_seconds": res.get("seconds"),
             }
             await s.flush()
+
+
+def _describe_refs(store: FileStore, images: list[Image]) -> list[RefImage]:
+    """説明文に送る画像（1024² 相当まで縮める。同期。to_thread で呼ぶ）。"""
+    refs = []
+    for img in images:
+        data, ext, w, h = shrink_for_describe(store.read(img.path))
+        refs.append(RefImage(Path(img.path), data, img.sha256, w, h, ext))
+    return refs
 
 
 # ---------------------------------------------------------------- アプリとの接続
