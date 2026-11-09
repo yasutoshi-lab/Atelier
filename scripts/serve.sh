@@ -9,6 +9,7 @@
 # キャッシュの refs/main が書き換わる（#6）。別の GGUF を使うときは環境変数 GGUF にパスを指定する。
 # 完全精度（BF16）の DiT を使うときは、GGUF の代わりに環境変数 QWEN_TRANSFORMER_DIR に diffusers 形式の transformer の
 # ディレクトリ（公式の Qwen/Qwen-Image-2.1-Turbo の transformer/）を指定し、QWEN_OFFLOAD も指定する（bench/ の計測用）。
+# 起動した構成（モデル・量子化・オフロード方式・PID・ポート）は logs/server.json に書く（Web UI が読む）。
 # 使い方: scripts/serve.sh [PORT]   既定 8091
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -64,4 +65,14 @@ if [[ -z ${TRITON_PTXAS_BLACKWELL_PATH:-} ]]; then
     echo "[serve] driver CUDA ${DRIVER_CUDA_MAJOR}.x: TRITON_PTXAS_BLACKWELL_PATH=${TRITON_PTXAS_BLACKWELL_PATH}" >&2
   fi
 fi
+# 起動したサーバーの構成を logs/server.json に残す（Web UI が状態の表示とステップ数・CFG の初期値に使う）。
+# exec で vLLM に置き換わっても PID は変わらないので、$$ がサーバーの PID になる
+mkdir -p logs
+.venv/bin/python - "$$" "$PORT" "$MODEL" "$QUANT" "$OFFLOAD" "${GGUF:-$QWEN_TRANSFORMER_DIR}" <<'PY'
+import json, sys, time
+pid, port, model, quant, offload, weights = sys.argv[1:7]
+info = {"pid": int(pid), "port": int(port), "model": model, "quant": quant, "offload": offload,
+        "weights": weights, "started": time.strftime("%Y-%m-%d %H:%M:%S")}
+json.dump(info, open("logs/server.json", "w"), ensure_ascii=False, indent=1)
+PY
 exec .venv/bin/vllm serve "$BASE" --omni --served-model-name Qwen/Qwen-Image-2.1 "${ARGS[@]}"

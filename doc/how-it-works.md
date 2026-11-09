@@ -31,7 +31,7 @@ GGUF の配布元 `abenzerps/Qwen-Image-2.1-Uncensored-Quantized` は、2026-11-
 2026-11-08 から、既定のモデルを Turbo 版（`abenzerps/Qwen-Image-2.1-Turbo-Quantized` のリビジョン `24d33ddeffd21374e8b04a84f93eb73a645fc74e`）にした。
 8 ステップ・CFG 1.0 で仕上がり、UC 版の 50 ステップ・CFG 4.0 より 1 枚の時間がずっと短い（[比較](turbo-compare.md)）。
 Turbo 版も同じ理由でリビジョンに固定し、キャッシュ内のパスで渡す。Turbo 版の GGUF は BF16 が配布されていないので、量子化は Q8_0〜Q4_0 の 5 種類。
-UC 版は `QWEN_MODEL=uc`（Web UI では「モデル」）で選べる。この節より後の実測は、断りが無いかぎり UC 版の値。
+UC 版は `QWEN_MODEL=uc` を付けてサーバーを起動すれば使える。この節より後の実測は、断りが無いかぎり UC 版の値。
 
 ## 量子化とオフロード方式の自動選択
 

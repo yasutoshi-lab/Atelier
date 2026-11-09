@@ -4,6 +4,7 @@
 # 既定の full-layer は約 30 GiB 使う。32G では te-layer の Q8_0 でもスワップに入って遅くなった）。
 # 上限は環境変数で変えられる: MEM_HIGH・MEM_MAX・MEM_SWAP_MAX（既定 infinity。0 にするとスワップを使わず、超えたら kill される）
 # QWEN_MODEL・QWEN_QUANT・QWEN_OFFLOAD・QWEN_PREFIX_KV を付けて呼ぶと、ジョブにも渡す（serve.sh・download.sh 用）
+# PATH も渡す（./setup.sh が uv を使うため。systemd の既定の PATH には ~/.local/bin が無い）
 # 使い方: scripts/run_job.sh <ジョブ名> <コマンド...>
 #   例: scripts/run_job.sh qwen-gen .venv/bin/python scripts/generate.py --prompt-file prompts/sample.txt
 # ログ: logs/<ジョブ名>-<時刻>.log  / 状態確認: systemctl status <ジョブ名>
@@ -15,7 +16,7 @@ sudo systemd-run --uid="$(id -u)" --gid="$(id -g)" --unit="$NAME" \
   -p MemoryHigh="${MEM_HIGH:-44G}" -p MemoryMax="${MEM_MAX:-48G}" -p MemorySwapMax="${MEM_SWAP_MAX:-infinity}" \
   -p WorkingDirectory="$PWD" \
   -p StandardOutput="append:$PWD/$LOG" -p StandardError="append:$PWD/$LOG" \
-  --setenv=HOME="$HOME" --setenv=HF_HUB_OFFLINE=1 ${QWEN_OFFLOAD:+--setenv=QWEN_OFFLOAD=$QWEN_OFFLOAD} ${QWEN_QUANT:+--setenv=QWEN_QUANT=$QWEN_QUANT} \
+  --setenv=HOME="$HOME" --setenv=PATH="$PATH" --setenv=HF_HUB_OFFLINE=1 ${QWEN_OFFLOAD:+--setenv=QWEN_OFFLOAD=$QWEN_OFFLOAD} ${QWEN_QUANT:+--setenv=QWEN_QUANT=$QWEN_QUANT} \
   ${QWEN_PREFIX_KV:+--setenv=QWEN_PREFIX_KV=$QWEN_PREFIX_KV} ${QWEN_MODEL:+--setenv=QWEN_MODEL=$QWEN_MODEL} \
   "$@"
 echo "unit=$NAME log=$LOG"

@@ -27,6 +27,7 @@
     python3 scripts/autoconfig.py --json     # JSON で出力
     python3 scripts/autoconfig.py --env      # シェル用（MODEL=... QUANT=... GGUF_FILE=... GGUF_PATH=... OFFLOAD=...）
     python3 scripts/autoconfig.py --local    # 取得済み（HF キャッシュにある）量子化の中から選ぶ
+    python3 scripts/autoconfig.py --plan     # 選んだ組み合わせで取得が要るもの・容量・空きディスク（シェル用）
 
 環境変数 ``QWEN_QUANT`` / ``QWEN_OFFLOAD`` を設定すると、自動選択より優先する。
 
@@ -496,6 +497,74 @@ def detect_or_exit() -> Machine:
         sys.exit(f"エラー: {e}")
 
 
+BASE_REPO = "Qwen/Qwen-Image-2.1"
+# ベースモデルから取得するもの（BF16 の DiT と画像を除く）。HF API で大きさを取れないときの目安（text encoder・VAE・設定類）
+BASE_IGNORE = ["transformer/*.safetensors", "assets/*"]
+BASE_BYTES_FALLBACK = TE_TOTAL + VAE + 50 * MIB
+
+
+def base_is_local() -> bool:
+    """ベースモデル（text encoder・VAE など）を取得済みか（``serve.sh`` と同じ条件で HF キャッシュを見る）。"""
+    try:
+        from huggingface_hub import snapshot_download
+
+        snapshot_download(BASE_REPO, ignore_patterns=BASE_IGNORE, local_files_only=True)
+    except Exception:  # noqa: BLE001  未取得・不完全なキャッシュはどれも「要取得」
+        return False
+    return True
+
+
+def base_bytes() -> int:
+    """ベースモデルの取得する分の大きさ。HF API で数え、取れなければ目安を返す。"""
+    import fnmatch
+
+    try:
+        from huggingface_hub import HfApi
+
+        info = HfApi().model_info(BASE_REPO, files_metadata=True, timeout=15)
+        return sum(
+            f.size or 0
+            for f in info.siblings or []
+            if not any(fnmatch.fnmatch(f.rfilename, pat) for pat in BASE_IGNORE)
+        )
+    except Exception:  # noqa: BLE001  オフラインなど
+        return BASE_BYTES_FALLBACK
+
+
+def hf_cache_dir() -> Path:
+    """HF キャッシュの場所（``HF_HUB_CACHE``・``HF_HOME`` を反映）。"""
+    from huggingface_hub import constants
+
+    return Path(constants.HF_HUB_CACHE)
+
+
+def download_plan(pick: Candidate, model: Model) -> dict[str, int | str]:
+    """選んだ組み合わせで、取得が要るものとその大きさ、キャッシュの置き場所の空きを返す。
+
+    Args:
+        pick: 選んだ組み合わせ。
+        model: そのモデル。
+
+    Returns:
+        dict: ``gguf_needed``・``gguf_bytes``・``base_needed``・``base_bytes``・``free_bytes``・``cache_dir``。
+    """
+    gguf_needed = local_gguf(pick.gguf_file, model.key) is None
+    gguf_size = next(size for q, f, size in model.quants if f == pick.gguf_file)
+    base_needed = not base_is_local()
+    cache = hf_cache_dir()
+    probe = cache
+    while not probe.exists() and probe != probe.parent:
+        probe = probe.parent
+    return {
+        "gguf_needed": int(gguf_needed),
+        "gguf_bytes": gguf_size if gguf_needed else 0,
+        "base_needed": int(base_needed),
+        "base_bytes": base_bytes() if base_needed else 0,
+        "free_bytes": shutil.disk_usage(probe).free,
+        "cache_dir": str(cache),
+    }
+
+
 def main() -> None:
     """検出結果と選択を表示する。
 
@@ -515,12 +584,20 @@ def main() -> None:
     g = p.add_mutually_exclusive_group()
     g.add_argument("--json", action="store_true", help="JSON で出力する")
     g.add_argument("--env", action="store_true", help="シェルで eval できる形で出力する")
+    g.add_argument("--plan", action="store_true", help="取得が要るもの・大きさ・空きディスクを、シェルで eval できる形で出力する")
     args = p.parse_args()
 
     machine = detect_or_exit()
     pick = choose(machine, args.quant, args.offload, local_only=args.local, model=args.model)
     model = MODELS[pick.model]
     path = local_gguf(pick.gguf_file, pick.model)
+    if args.plan:
+        for k, v in download_plan(pick, model).items():
+            print(f"PLAN_{k.upper()}={shlex.quote(str(v))}")
+        print(f"PLAN_QUANT={pick.quant}")
+        print(f"PLAN_OFFLOAD={pick.offload}")
+        print(f"PLAN_GGUF_FILE={pick.gguf_file}")
+        return
     if args.env:
         print(f"MODEL={model.key}")
         print(f"GGUF_REPO={model.repo}")

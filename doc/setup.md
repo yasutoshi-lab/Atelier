@@ -1,5 +1,33 @@
 # 導入とトラブル対処
 
+## setup.sh で導入から起動までまとめて行う
+
+リポジトリ直下の `./setup.sh` を 1 回流すと、次の 4 段を順に進める。
+
+| 段 | 中身 | 2 回目以降 |
+|---|---|---|
+| 1. `.venv` の構築 | `scripts/setup.sh`。ドライバに合う vLLM・PyTorch のビルドを選んで入れる（[下記](#setupsh-が選ぶビルド)） | 同じビルド・同じ依存（`requirements.txt`・`plugin/pyproject.toml`）なら飛ばす |
+| 2. モデルの選択 | `scripts/autoconfig.py`。端末の VRAM・RAM から量子化・オフロード方式を選び、見積もりの表を出す | 毎回出す |
+| 3. 取得 | `scripts/download.sh`。選んだ GGUF とベースモデルを HF キャッシュへ。取得する前に、要る容量・空き・所要時間の目安を出して確認する | 取得済みなら飛ばす |
+| 4. サーバーの起動 | `scripts/serve.sh`。既定はこの端末で動かし続け、Ctrl-C で止まる | 同じポートでサーバーが動いていれば起動しない |
+
+```bash
+./setup.sh                  # 全部
+./setup.sh --yes            # 取得の確認を省く（端末から流さないとき・自動化するときは必須）
+./setup.sh --background     # サーバーを裏で起動し、受付できるまで待って終わる（ログは logs/serve-<日時>.log。止めるときは表示される kill を使う）
+./setup.sh --no-serve       # 取得まで
+./setup.sh --no-download    # 取得しない（取得済みのモデルで起動する）
+./setup.sh --detect         # 端末の判別と、選ぶモデルを表示するだけ（.venv が無ければ判別だけ）
+./setup.sh --port 8092      # サーバーのポート（既定 8091）
+./setup.sh --recreate       # .venv を作り直す（--reinstall・--variant cu129 も scripts/setup.sh に渡す）
+```
+
+- モデル・量子化・オフロード方式は、環境変数 `QWEN_MODEL`・`QWEN_QUANT`・`QWEN_OFFLOAD` で固定できる（`serve.sh` と同じ）
+- 取得の確認は、端末から流したときだけ出す。パイプや systemd など端末の無いところでは、`--yes` を付けないと取得の前で止まる。
+  空きが要る容量＋1 GB に満たないときは、確認の前に止まる
+- Web UI はサーバーを起動しない。サーバーとは別に `.venv/bin/python scripts/webui.py` で起動する
+- 各段は単独でも使える（`scripts/setup.sh`・`python3 scripts/autoconfig.py`・`scripts/download.sh`・`scripts/serve.sh`）
+
 ## setup.sh が選ぶビルド
 
 vLLM と PyTorch は CUDA のバージョンごとに別のビルドが配布されている。`setup.sh` はドライバが対応する CUDA のバージョンを読み、
@@ -70,11 +98,12 @@ UC 版は `QWEN_MODEL=uc scripts/download.sh` で、リビジョン `7959e65` �
 
 GNOME などのデスクトップ環境では、メモリが逼迫すると systemd-oomd がデスクトップのセッションごとプロセスを止めることがある。
 `scripts/run_job.sh` は、ジョブを `sudo systemd-run` でログインセッションの外に起動し、メモリ上限（`MemoryHigh=44G`・`MemoryMax=48G`）を付ける。
-上限値は RAM 64 GB の環境に合わせてある。既定の full-layer はプロセスと共有メモリで約 30 GiB 使い、32G 程度の上限では余裕が少ない（32G では te-layer の Q8_0 でもスワップに入って遅くなった）。環境変数 `MEM_HIGH`・`MEM_MAX`・`MEM_SWAP_MAX`（既定は `infinity`。`0` にするとスワップを使わず、上限を超えたら止められる）で変えられる。モデル・量子化・オフロード方式、参考画像の K/V の持ち方は `QWEN_MODEL`・`QWEN_QUANT`・`QWEN_OFFLOAD`・`QWEN_PREFIX_KV` を付ければジョブへ渡す（ほかの環境変数は渡さない）。sudo の権限が要る。
+上限値は RAM 64 GB の環境に合わせてある。既定の full-layer はプロセスと共有メモリで約 30 GiB 使い、32G 程度の上限では余裕が少ない（32G では te-layer の Q8_0 でもスワップに入って遅くなった）。環境変数 `MEM_HIGH`・`MEM_MAX`・`MEM_SWAP_MAX`（既定は `infinity`。`0` にするとスワップを使わず、上限を超えたら止められる）で変えられる。モデル・量子化・オフロード方式、参考画像の K/V の持ち方は `QWEN_MODEL`・`QWEN_QUANT`・`QWEN_OFFLOAD`・`QWEN_PREFIX_KV` を付ければジョブへ渡す（ほかの環境変数は `HOME`・`PATH` だけ渡す。ジョブには `HF_HUB_OFFLINE=1` を付けるが、`./setup.sh` は取得の段だけ外す）。sudo の権限が要る。
 
 ```bash
 scripts/run_job.sh qwen-serve scripts/serve.sh 8091   # 既定の Q5_K_M・full-layer。ログは logs/qwen-serve-<日時>.log
-scripts/run_job.sh qwen-webui .venv/bin/python scripts/webui.py --start-server   # Web UI とサーバーをまとめて起動する
+scripts/run_job.sh qwen-serve ./setup.sh --yes        # 構築・取得からまとめて（--background は付けない。ジョブが終わると裏のサーバーも止められるため）
+scripts/run_job.sh qwen-webui .venv/bin/python scripts/webui.py   # Web UI（サーバーとは別のジョブ）
 QWEN_OFFLOAD=te-layer QWEN_QUANT=Q8_0 scripts/run_job.sh qwen-serve scripts/serve.sh 8091   # text-to-image だけで速さを優先するとき
 QWEN_PREFIX_KV=fp8 scripts/run_job.sh qwen-serve scripts/serve.sh 8091   # 参考画像を 3 枚使うとき
 sudo systemctl stop qwen-serve                        # 止める
@@ -84,8 +113,9 @@ sudo systemctl stop qwen-serve                        # 止める
 
 ```
 .
+├── setup.sh            # 入口。.venv の構築 → モデルの選択 → 取得 → サーバーの起動を 1 回で行う
 ├── scripts/
-│   ├── setup.sh        # .venv の構築（ドライバに合うビルドを選ぶ）
+│   ├── setup.sh        # .venv の構築（ドライバに合うビルドを選ぶ。./setup.sh の 1 段目）
 │   ├── autoconfig.py   # CPU・RAM・VRAM の検出と、量子化・オフロード方式の自動選択
 │   ├── collect_env.sh  # issue に貼る環境情報の収集
 │   ├── download.sh     # HF キャッシュへの取得と SHA256 照合
@@ -95,7 +125,7 @@ sudo systemctl stop qwen-serve                        # 止める
 │   ├── translate.py    # プロンプトを日本語↔英語に翻訳する CLI（/v1/text/translate）
 │   ├── webui.py        # Web UI（Gradio）。サーバーの起動・停止もできる
 │   ├── imageedit.py    # webui.py の「編集」タブ用。送る画像（印・マスク）とプロンプトを作る
-│   ├── server_manager.py # webui.py から serve.sh を起動・停止する処理
+│   ├── server_info.py  # webui.py の状態表示用。logs/server.json と /health からサーバーの状態・構成を読む
 │   ├── outputs_browser.py # webui.py の「履歴」タブ用。outputs/ の画像と history.jsonl を読む
 │   ├── imagegen.py     # cli.py と webui.py が共有する API 呼び出し・保存処理
 │   ├── request.py      # API へ 1 回だけ送るクライアント

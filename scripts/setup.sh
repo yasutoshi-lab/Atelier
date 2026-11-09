@@ -17,7 +17,11 @@
 #   scripts/setup.sh --detect        # 判別結果だけ表示して終了
 #   scripts/setup.sh --variant cu129 # 版を手動で指定
 #   scripts/setup.sh --recreate      # .venv を作り直す
+#   scripts/setup.sh --reinstall     # .venv は残し、インストールと確認をやり直す
 #   scripts/setup.sh --dry-run       # 依存解決だけ行い、インストールしない
+#
+# 既存の .venv が同じ版・同じ依存（requirements.txt・plugin/pyproject.toml・vLLM の指定）で作られていれば、
+# インストールと確認を飛ばしてすぐ終わる（./setup.sh を 2 回目以降に流したとき）。
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -30,13 +34,15 @@ VARIANT=""
 DETECT_ONLY=0
 RECREATE=0
 DRY_RUN=0
+REINSTALL=0
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --variant) VARIANT=$2; shift 2 ;;
     --detect) DETECT_ONLY=1; shift ;;
     --recreate) RECREATE=1; shift ;;
     --dry-run) DRY_RUN=1; shift ;;
-    -h|--help) sed -n '2,22p' "$0"; exit 0 ;;
+    --reinstall) REINSTALL=1; shift ;;
+    -h|--help) sed -n '2,26p' "$0"; exit 0 ;;
     *) echo "不明な引数: $1" >&2; exit 2 ;;
   esac
 done
@@ -115,6 +121,15 @@ if [[ -d $VENV && $RECREATE -eq 0 && $DRY_RUN -eq 0 && -f $PROFILE ]]; then
     RECREATE=1
   fi
 fi
+# 依存の指定が前回と同じなら、インストールと確認を飛ばす
+INSTALL_KEY=$(cat requirements.txt plugin/pyproject.toml <(printf '%s\n' "$VARIANT" "$VLLM_SPEC") | sha256sum | cut -c1-16)
+if [[ -d $VENV && -f $PROFILE && $RECREATE -eq 0 && $REINSTALL -eq 0 && $DRY_RUN -eq 0 ]]; then
+  OLD_KEY=$(python3 -c "import json;print(json.load(open('$PROFILE')).get('install_key',''))" 2>/dev/null || true)
+  if [[ "$OLD_KEY" == "$INSTALL_KEY" ]]; then
+    echo "== .venv は構築済み（$VARIANT・依存も前回と同じ）なので、そのまま使う（やり直すときは --reinstall）"
+    exit 0
+  fi
+fi
 if [[ $DRY_RUN -eq 0 ]]; then
   [[ $RECREATE -eq 1 ]] && rm -rf "$VENV"
   [[ -d $VENV ]] || uv venv --python "$PYTHON_VERSION" "$VENV"
@@ -134,10 +149,10 @@ fi
 "${INSTALL[@]}"
 
 # ---- 確認と記録 -----------------------------------------------------------
-"$VENV/bin/python" - "$VARIANT" "$DRIVER" "$DRIVER_CUDA" <<'EOF'
+"$VENV/bin/python" - "$VARIANT" "$DRIVER" "$DRIVER_CUDA" "$INSTALL_KEY" <<'EOF'
 import json, platform, socket, sys
 import torch, vllm, vllm_omni, vllm_gguf_plugin  # noqa: F401
-variant, driver, driver_cuda = sys.argv[1:4]
+variant, driver, driver_cuda, install_key = sys.argv[1:5]
 assert torch.cuda.is_available(), "torch から GPU が見えません"
 torch.ones(1024, 1024, device="cuda", dtype=torch.bfloat16).matmul(torch.ones(1024, 1024, device="cuda", dtype=torch.bfloat16))
 torch.cuda.synchronize()
@@ -152,6 +167,7 @@ profile = {
     "torch_cuda": torch.version.cuda,
     "vllm": vllm.__version__,
     "vllm_omni": vllm_omni.__version__,
+    "install_key": install_key,  # 依存の指定のハッシュ。同じなら次回はインストールを飛ばす
 }
 json.dump(profile, open(".venv/device-profile.json", "w"), ensure_ascii=False, indent=2)
 print("== 確認 OK")
