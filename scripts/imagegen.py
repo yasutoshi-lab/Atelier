@@ -5,6 +5,7 @@ PNG を ``<連番>_seed<シード>.png`` で保存して条件を ``history.json
 参考画像が無ければ ``POST /v1/images/generations``（JSON）、あれば ``POST /v1/images/edits``（multipart/form-data）へ送る。
 参考画像は PNG・JPEG・WebP ならそのまま送り、iPhone の HEIC などそれ以外の形式と、EXIF に回転の指定がある写真は、
 回転を反映して JPEG（透過があれば PNG）に変換してから送る。
+画像の説明文（image-to-text）は ``POST /v1/images/describe`` へ同じ multipart/form-data で送る（``describe.py``・Web UI）。
 
 Shared client helpers for the text-to-image and image-conditioned APIs of a running vLLM-Omni server.
 """
@@ -330,8 +331,42 @@ def request_image(
     return base64.b64decode(resp["data"][0]["b64_json"]), sec
 
 
+def request_description(
+    url: str,
+    images: list[RefImage],
+    prompt: str,
+    *,
+    max_tokens: int,
+    temperature: float,
+    timeout: float,
+) -> dict:
+    """画像の説明文を作らせる（``POST /v1/images/describe``）。
+
+    Args:
+        url: サーバーの URL。
+        images: 説明させる画像（最大 ``MAX_REF_IMAGES`` 枚）。
+        prompt: 指示文。空ならサーバー側の既定（「この画像を詳しく説明してください。」）。
+        max_tokens: 生成する最大トークン数。
+        temperature: 0 なら毎回同じ文、正なら揺らぎのある文になる。
+        timeout: 1 リクエストのタイムアウト秒数。
+
+    Returns:
+        dict: ``text``（説明文）・``usage``（トークン数）・``seconds``（サーバー側の生成時間）。
+
+    Raises:
+        urllib.error.HTTPError: サーバーがエラーを返した場合。
+        urllib.error.URLError: 接続に失敗した場合。
+        TimeoutError: 応答が ``timeout`` 秒以内に返らなかった場合。
+    """
+    fields = {"prompt": prompt, "max_tokens": max_tokens, "temperature": temperature}
+    data, content_type = _multipart(fields, images)
+    req = urllib.request.Request(f"{url}/v1/images/describe", data=data, headers={"Content-Type": content_type})
+    with urllib.request.urlopen(req, timeout=timeout) as r:
+        return json.load(r)
+
+
 def _multipart(fields: dict, images: list[RefImage]) -> tuple[bytes, str]:
-    """``/v1/images/edits`` 用の multipart/form-data 本文を作る。
+    """``/v1/images/edits``・``/v1/images/describe`` 用の multipart/form-data 本文を作る。
 
     Args:
         fields: フォームの値（文字列にして送る）。

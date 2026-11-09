@@ -1,7 +1,7 @@
 # Qwen-Image-2.1 GGUF on vLLM-Omni
 
 画像生成モデル Qwen-Image-2.1 の GGUF 版を、NVIDIA GPU 1 枚で vLLM-Omni 0.32.0 に載せて動かすための環境一式。
-OpenAI 互換 API・対話 CLI・Web UI・バッチ生成のスクリプトを含む。
+OpenAI 互換 API・対話 CLI・Web UI・バッチ生成のスクリプトを含む。同じサーバーで画像の説明文（image-to-text）も作れる。
 
 DiT の GGUF は、既定で Turbo 版（`abenzerps/Qwen-Image-2.1-Turbo-Quantized` のリビジョン `24d33dd`）を使う（2026-11-08 から）。
 少ないステップ向けに調整された版で、8 ステップ・CFG 1.0 で仕上がる（text-to-image・1024×1024・Q8_0 で 1 枚 13 秒）。
@@ -51,6 +51,13 @@ scripts/serve.sh 8091               # サーバーを起動する（ロードに
 
 ```bash
 .venv/bin/python scripts/cli.py --image photo.png "Turn this into a snowy winter scene at night" --negative-prompt " "
+```
+
+同じサーバーのまま、画像の説明文も作れる（image-to-text。text encoder の Qwen3-VL を使い回すので読み込み直しは要らないが、
+既定の構成で 1 秒に 3 トークンほどと遅い。[使い方](doc/usage.md#画像の説明文を作るimage-to-text)）。
+
+```bash
+.venv/bin/python scripts/describe.py photo.png -p "この画像を詳しく説明してください。"
 ```
 
 ブラウザから使うときは Web UI を立ち上げ、起動時に出る `http://<この端末の IP>:7860` を開く。同じ LAN の別の PC からも開ける。
