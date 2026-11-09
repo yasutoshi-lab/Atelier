@@ -34,7 +34,7 @@ abenzerps が配布する 2 つの GGUF を、同じ条件・同じプロンプ�
 再現手順:
 
 ```bash
-MEM_HIGH=44G MEM_MAX=48G MEM_SWAP_MAX=0 scripts/run_job.sh qwen-turbo-cmp scripts/turbo_compare/run.sh outputs/turbo-compare
+MEM_HIGH=44G MEM_MAX=48G MEM_SWAP_MAX=0 scripts/run_job.sh qwen-turbo-cmp bench/turbo_compare/run.sh outputs/turbo-compare
 ```
 
 画像は `outputs/turbo-compare/`、並べた画像と数値は `outputs/turbo-compare/compare/` に出る。
@@ -90,7 +90,7 @@ MEM_HIGH=44G MEM_MAX=48G MEM_SWAP_MAX=0 scripts/run_job.sh qwen-turbo-cmp script
 
 ## 記録
 
-計測の生データと、並べた画像は [`results/turbo-compare-20261105/`](results/turbo-compare-20261105/) に置いた。
+計測の生データと、並べた画像は [`bench/archive/turbo-compare-20261105/`](../bench/archive/turbo-compare-20261105/) に置いた。
 
 - `uc.json`・`turbo.json`: 1 枚ごとの成否・所要時間・ノイズ除去の時間・VRAM ピーク・空きメモリの最小値・スワップの最大値
 - `metrics.json`: 組ごとの PSNR・SSIM・平均差・構図の差・明暗の差と、速度の集計
@@ -100,8 +100,8 @@ MEM_HIGH=44G MEM_MAX=48G MEM_SWAP_MAX=0 scripts/run_job.sh qwen-turbo-cmp script
 
 | 条件 | リンゴ | カフェ | 水彩 | 肖像 |
 |---|---|---|---|---|
-| 8 ステップ・CFG 1.0 | ![](results/turbo-compare-20261105/pair_s8_cfg1_p0.jpg) | ![](results/turbo-compare-20261105/pair_s8_cfg1_p1.jpg) | ![](results/turbo-compare-20261105/pair_s8_cfg1_p2.jpg) | ![](results/turbo-compare-20261105/pair_s8_cfg1_p3.jpg) |
-| 50 ステップ・CFG 4.0 | ![](results/turbo-compare-20261105/pair_s50_cfg4_p0.jpg) | ![](results/turbo-compare-20261105/pair_s50_cfg4_p1.jpg) | ![](results/turbo-compare-20261105/pair_s50_cfg4_p2.jpg) | ![](results/turbo-compare-20261105/pair_s50_cfg4_p3.jpg) |
+| 8 ステップ・CFG 1.0 | ![](../bench/archive/turbo-compare-20261105/pair_s8_cfg1_p0.jpg) | ![](../bench/archive/turbo-compare-20261105/pair_s8_cfg1_p1.jpg) | ![](../bench/archive/turbo-compare-20261105/pair_s8_cfg1_p2.jpg) | ![](../bench/archive/turbo-compare-20261105/pair_s8_cfg1_p3.jpg) |
+| 50 ステップ・CFG 4.0 | ![](../bench/archive/turbo-compare-20261105/pair_s50_cfg4_p0.jpg) | ![](../bench/archive/turbo-compare-20261105/pair_s50_cfg4_p1.jpg) | ![](../bench/archive/turbo-compare-20261105/pair_s50_cfg4_p2.jpg) | ![](../bench/archive/turbo-compare-20261105/pair_s50_cfg4_p3.jpg) |
 
 ## 重みの違い
 

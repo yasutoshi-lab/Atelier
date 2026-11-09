@@ -273,6 +273,7 @@ def request_image(
     negative_prompt: str | None,
     timeout: float,
     images: list[RefImage] | None = None,
+    metrics: dict | None = None,
 ) -> tuple[bytes, float]:
     """1 枚生成して PNG のバイト列を返す。
 
@@ -288,6 +289,7 @@ def request_image(
         negative_prompt: ネガティブプロンプト。空や None なら送らない。
         timeout: 1 リクエストのタイムアウト秒数。
         images: 参考画像（最大 ``MAX_REF_IMAGES`` 枚）。None や空なら text-to-image。
+        metrics: 渡すと、サーバーが返す ``metrics``（``peak_memory_mb`` など）をこの dict に書き込む。
 
     Returns:
         tuple[bytes, float]: PNG データと所要秒数。
@@ -322,7 +324,10 @@ def request_image(
     t0 = time.perf_counter()
     with urllib.request.urlopen(req, timeout=timeout) as r:
         resp = json.load(r)
-    return base64.b64decode(resp["data"][0]["b64_json"]), time.perf_counter() - t0
+    sec = time.perf_counter() - t0
+    if metrics is not None:
+        metrics.update(resp.get("metrics") or {})
+    return base64.b64decode(resp["data"][0]["b64_json"]), sec
 
 
 def _multipart(fields: dict, images: list[RefImage]) -> tuple[bytes, str]:

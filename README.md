@@ -77,6 +77,7 @@ GPU やドライバが見つからない端末、収まる組み合わせが無�
 - [使い方](doc/usage.md) — API（curl・OpenAI SDK）、対話 CLI、Web UI、参考画像からの生成、オフライン生成、パラメータ
 - [仕組み](doc/how-it-works.md) — 量子化とオフロード方式の自動選択、パッチの内容、実測、検証の範囲
 - [UC 版と Turbo 版の比較](doc/turbo-compare.md) — 同じ条件・プロンプト・シードでの生成物と生成速度の違い（Q8_0）、既定の構成（Turbo 版）での参考画像 1〜3 枚の検証
+- [端末ごとの生成速度](doc/benchmarks.md) — 端末ごとに、収まる量子化×オフロード方式をすべて測った生成時間・メモリ・画質（測り方は [bench/README.md](bench/README.md)）
 - [導入とトラブル対処](doc/setup.md) — `setup.sh` が選ぶビルド、エラーごとの対処、ディレクトリ構成
 
 ## ライセンス
