@@ -6,7 +6,7 @@
 import { useState } from "react";
 import { Badge, Button, ButtonLink, cx } from "@/components/ui";
 import { useNow } from "@/lib/clock";
-import { errorMessage, jobErrorShort } from "@/lib/errors";
+import { errorMessage, jobErrorShort, needsNewConditions } from "@/lib/errors";
 import {
   elapsedSeconds,
   formatClock,
@@ -128,7 +128,7 @@ function Actions({
       </ButtonLink>
     );
   }
-  if (job.status === "failed" && job.kind === "generate" && (job.error?.kind === "vram" || job.error?.kind === "invalid")) {
+  if (job.status === "failed" && job.kind === "generate" && needsNewConditions(job.error?.kind)) {
     return (
       <ButtonLink size={size} href={`/?from=${encodeURIComponent(job.id)}`}>
         {compact ? "やり直す" : "条件を直してやり直す"}
@@ -222,7 +222,7 @@ export function JobRows({ jobs, positions, busyId, onAct }: JobRowsProps) {
           const extra =
             job.status === "running" ? ` · ${d.text}` : job.status === "done" && job.seconds != null ? ` · ${formatSeconds(job.seconds)}` : "";
           return (
-            <li key={job.id} className={styles.listItem} data-status={job.status}>
+            <li key={job.id} className={styles.listItem} data-testid="job-item" data-job-id={job.id} data-status={job.status}>
               <Thumb job={job} />
               <div className={styles.listText}>
                 <div>{jobTitle(job)}</div>

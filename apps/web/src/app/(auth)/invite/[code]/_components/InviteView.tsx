@@ -4,7 +4,7 @@ import { useState } from "react";
 import useSWR from "swr";
 import { Avatar, ButtonLink, Notice, Spinner } from "@/components/ui";
 import { ApiError } from "@/lib/api";
-import { describeError } from "@/lib/errors";
+import { describeError, errorMessage } from "@/lib/errors";
 import type { InviteInfo } from "@/lib/types";
 import { formatDate } from "@/app/(app)/account/_lib/datetime";
 import { AccessNote, AuthHead, authStyles as s, GitHubButton } from "../../../_components/AuthUi";
@@ -44,9 +44,7 @@ export function InviteView({ code }: { code: string }) {
       <div className={`${s.column} ${s.wide}`}>
         {head}
         {invalid ? (
-          <Notice tone="err" title="この招待リンクは使えません">
-            期限が切れたか、使える回数の上限に達しています。招待した人に、新しいリンクを頼んでください。
-          </Notice>
+          <Notice tone="err">{errorMessage("invite_invalid")}</Notice>
         ) : (
           <Notice tone="err">{describeError(error)}</Notice>
         )}

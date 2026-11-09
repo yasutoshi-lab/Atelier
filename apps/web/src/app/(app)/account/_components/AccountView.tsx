@@ -175,7 +175,7 @@ function Profile({ me, onNotice }: { me: Me; onNotice: (f: Flash) => void }) {
       await mutate(ME_KEY);
       onNotice({ tone: "ok", text: "表示名を保存しました。" });
     } catch (err) {
-      if (err instanceof ApiError && err.kind === "invalid") setError("表示名を確かめてください。");
+      if (err instanceof ApiError && err.kind === "invalid") setError(errorMessage("invalid", "display_name"));
       else onNotice({ tone: "err", text: describeError(err) });
     } finally {
       setBusy(null);

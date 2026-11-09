@@ -33,6 +33,7 @@
 }
 
 .railLink {
+  position: relative;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -147,6 +148,7 @@
 }
 
 .tab {
+  position: relative;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -216,5 +218,89 @@
     padding: 2px 4px max(12px, env(safe-area-inset-bottom));
     border-top: 1px solid var(--line);
     background: var(--rail);
+  }
+}
+
+/* 画面の外で終わったジョブの知らせ（JobNotifier）。PC は右下、モバイルはタブバーの上 */
+.badge {
+  position: absolute;
+  top: 2px;
+  right: 8px;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  border-radius: 8px;
+  background: var(--accent);
+  color: var(--bg);
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 16px;
+  text-align: center;
+}
+
+.toasts {
+  position: fixed;
+  right: 16px;
+  bottom: 16px;
+  z-index: 50;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-width: min(420px, calc(100vw - 32px));
+  pointer-events: none;
+}
+
+.toasts > div {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.toast {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+  padding: 10px 14px;
+  border: 1px solid var(--line2);
+  border-radius: 10px;
+  background: var(--s2);
+  color: var(--ink);
+  font-size: 13px;
+  box-shadow: 0 12px 30px -12px rgba(0, 0, 0, 0.8);
+  pointer-events: auto;
+}
+
+.toastErr {
+  border-color: rgba(240, 122, 110, 0.45);
+}
+
+.toastLink {
+  display: inline-flex;
+  align-items: center;
+  min-height: 24px;
+  color: var(--accent);
+}
+
+.toastLink:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: var(--focus-offset);
+}
+
+@media (max-width: 767px) {
+  .badge {
+    right: calc(50% - 26px);
+  }
+
+  .toasts {
+    right: 12px;
+    left: 12px;
+    bottom: calc(72px + env(safe-area-inset-bottom));
+    max-width: none;
+  }
+
+  .toastLink {
+    min-height: 44px;
   }
 }

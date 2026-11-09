@@ -48,6 +48,12 @@ describe("入力の保持（localStorage）", () => {
     expect(form.refIds).toEqual(["a", "b", "c", "d"]);
   });
 
+  it("幅・高さ・5 枚以上の枚数も保つ（文字列でなければ空）", () => {
+    saveForm({ ...DEFAULT_FORM, width: "1536", height: "640", count: "8" });
+    expect(loadForm()).toMatchObject({ width: "1536", height: "640", count: "8" });
+    expect(sanitizeForm({ width: 1536, height: null, count: 8 })).toMatchObject({ width: "", height: "", count: "" });
+  });
+
   it("localStorage が使えなくても投げない", () => {
     const broken = {
       getItem: () => {

@@ -109,3 +109,9 @@ SESSION_SECRET=e2e-secret-0123456789abcdef0123456789 VLLM_URL=http://127.0.0.1:8
 - モック vLLM の説明文は `POST /_mock/config` の `describe_text`・`describe_tokens`
   （completion_tokens。max_tokens と小さいほう）で変えられる。`image[]` の中身は
   `state.blobs[sha256]`、大きさは記録の `width`・`height`
+
+## 使用量（Phase 6）
+
+`GET /api/me` の `usage.today`・`usage.week` と管理者の一覧の `usage_today` は `app/service/usage.py`。
+生成・編集の画像の枚数（削除済みも数える）を、日本時間の 0:00（今日）・月曜 0:00（今週）から数える。
+上限（`daily_limit`・`weekly_limit`）による受付の制限は M2。

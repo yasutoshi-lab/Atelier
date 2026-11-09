@@ -11,7 +11,7 @@ import { useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExtern
 import useSWR from "swr";
 import { Button, ButtonHint, cx, Notice, Spinner, TextArea } from "@/components/ui";
 import { api, ApiError } from "@/lib/api";
-import { describeError, errorMessage } from "@/lib/errors";
+import { describeError, errorMessage, needsNewConditions } from "@/lib/errors";
 import { jobEvents, jobFromEvent, useJobEvents, waitForJob } from "@/lib/events";
 import { DEFAULT_SECONDS_PER_IMAGE, fileUrl, formatAbout, jobStartIn, modelDefaults } from "@/lib/jobs";
 import {
@@ -27,6 +27,9 @@ import {
   buildGenerateBody,
   MAX_REF_IMAGES,
   refLimitHint,
+  customSize,
+  effectiveCount,
+  fieldsFromParams,
   resolveSize,
   validateForm,
   type FormErrors,
@@ -67,6 +70,8 @@ const FIELD_BY_LOC: Record<string, keyof FormErrors> = {
   cfg_scale: "cfg",
   ref_images: "refs",
   "ref_images[]": "refs",
+  size: "width",
+  n: "count",
 };
 
 function fieldErrors(err: ApiError): FormErrors {
@@ -183,7 +188,7 @@ function GenerateForm() {
               prompt: String(p.prompt ?? ""),
               promptJa: p.prompt_ja ? String(p.prompt_ja) : null,
               undoPrompt: null,
-              n: Math.min(4, Math.max(1, Number(p.n ?? job.progress?.total ?? 1))),
+              ...fieldsFromParams(p.size, p.n ?? job.progress?.total ?? 1),
               seed: p.seed != null ? String(p.seed) : "",
               steps: p.steps != null ? String(p.steps) : "",
               cfg: p.cfg_scale != null ? String(p.cfg_scale) : "",
@@ -234,7 +239,7 @@ function GenerateForm() {
 
   useEffect(() => () => translateAbort.current?.abort(), []);
 
-  const { size, dims } = resolveSize(form.aspect, refs.items);
+  const { size, dims } = resolveSize(form.aspect, refs.items, customSize(form));
   const queueItems = events.queue?.items ?? [];
   // 送る前の「開始まで」は行列が空になるまでの目安。待っている自分のジョブには、その前の分だけ
   const startIn = events.queue ? events.queue.eta_seconds : null;
@@ -255,7 +260,7 @@ function GenerateForm() {
     setErrors(errs);
     if (Object.keys(errs).length) {
       if (errs.prompt) promptRef.current?.focus();
-      else if (errs.seed || errs.steps || errs.cfg) setSheetOpen(true);
+      else if (errs.seed || errs.steps || errs.cfg || errs.width || errs.height || errs.count) setSheetOpen(true);
       return;
     }
     setSubmitting(true);
@@ -376,7 +381,7 @@ function GenerateForm() {
   async function retry() {
     if (!currentJob) return;
     const kind = currentJob.error?.kind;
-    if (currentJob.status === "failed" && (kind === "vram" || kind === "invalid")) {
+    if (currentJob.status === "failed" && kind && needsNewConditions(kind)) {
       // 条件を直す必要がある。欄の値はそのままなので、送り直すだけにしない
       promptRef.current?.focus();
       setNotice(errorMessage(kind));
@@ -402,8 +407,13 @@ function GenerateForm() {
   }
 
   const promptLen = [...form.prompt].length;
-  const estimate = `${form.n} 枚 · 目安 ${formatAbout(form.n * perImage)}`;
-  const startText = startIn == null ? "" : startIn > 0 ? `開始まで ${formatAbout(startIn)}` : "すぐに始まります";
+  const count = effectiveCount(form);
+  const estimate = `${count} 枚 · 目安 ${formatAbout(count * perImage)}`;
+  // 「この条件で N 枚。いまの待ち行列は M 件。目安 X 秒」（ui-requirements 5.1 節の送る前の確認）
+  const startText =
+    startIn == null
+      ? ""
+      : `待ち行列 ${queueItems.length} 件 · ${startIn > 0 ? `開始まで ${formatAbout(startIn)}` : "すぐに始まります"}`;
   const translateButtons = (
     <>
       <Button variant="ghost" size="sm" disabled={busy} onClick={() => translate("en")}>
@@ -529,7 +539,7 @@ function GenerateForm() {
             </Notice>
           ) : null}
           {server?.state === "stopped" ? (
-            <p className={cx(styles.hint, styles.warnText)}>生成サーバーが停止しています。送ったジョブは再開を待ちます。</p>
+            <p className={cx(styles.hint, styles.warnText)}>生成サーバーが止まっています。送ったジョブは失敗するので、起動後にジョブの画面から「やり直す」で送り直してください。</p>
           ) : null}
           <div className={styles.estimate}>
             <span>{estimate}</span>
@@ -563,6 +573,9 @@ function GenerateForm() {
         onReset={() =>
           patch({
             ...generateDefaults(),
+            width: "",
+            height: "",
+            count: "",
             seed: "",
             steps: "",
             cfg: "",

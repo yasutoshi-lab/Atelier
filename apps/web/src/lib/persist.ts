@@ -19,7 +19,12 @@ export type GenerateFormState = {
   /** 日本語 → 英語で置き換えたときの元の日本語（Backend の prompt_ja に送る） */
   promptJa: string | null;
   aspect: Aspect;
+  /** 幅・高さの直接入力（32 の倍数）。どちらかが空でなければ縦横比のプリセットより優先する */
+  width: string;
+  height: string;
   n: number;
+  /** 5 枚以上の数値入力（詳細）。空でなければ n（1〜4 の選択）より優先する */
+  count: string;
   /** 空ならランダム */
   seed: string;
   /** 空ならサーバーの推奨値 */
@@ -37,7 +42,10 @@ export const DEFAULT_FORM: GenerateFormState = {
   undoPrompt: null,
   promptJa: null,
   aspect: "ref",
+  width: "",
+  height: "",
   n: 1,
+  count: "",
   seed: "",
   steps: "",
   cfg: "",
@@ -67,7 +75,10 @@ export function sanitizeForm(raw: unknown): GenerateFormState {
     undoPrompt: strOrNull(r.undoPrompt),
     promptJa: strOrNull(r.promptJa),
     aspect: ASPECTS.includes(r.aspect as Aspect) ? (r.aspect as Aspect) : DEFAULT_FORM.aspect,
+    width: str(r.width, ""),
+    height: str(r.height, ""),
     n,
+    count: str(r.count, ""),
     seed: str(r.seed, ""),
     steps: str(r.steps, ""),
     cfg: str(r.cfg, ""),

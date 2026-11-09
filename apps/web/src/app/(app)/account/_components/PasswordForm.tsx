@@ -5,7 +5,7 @@
 import { useRef, useState } from "react";
 import { Button, Checkbox, describedBy, Field } from "@/components/ui";
 import { ApiError, api } from "@/lib/api";
-import { describeError } from "@/lib/errors";
+import { describeError, errorMessage } from "@/lib/errors";
 import { PasswordInput } from "@/app/(auth)/_components/AuthUi";
 import { PASSWORD_RULE, validateConfirm, validateNewPassword } from "@/app/(auth)/_lib/auth";
 import styles from "./Account.module.css";
@@ -63,10 +63,10 @@ export function PasswordForm({
       if (done) onDone(hasPassword ? "パスワードを変えました。" : "パスワードを設定しました。");
     } catch (err) {
       if (err instanceof ApiError && (err.kind === "invalid_credentials" || err.status === 401)) {
-        setErrors({ current: "今のパスワードが違います。" });
+        setErrors({ current: describeError(err, "current_password") });
         currentRef.current?.focus();
       } else if (err instanceof ApiError && err.kind === "invalid" && err.fields.some((f) => f.loc.includes("new_password"))) {
-        setErrors({ password: "12 文字以上にしてください。" });
+        setErrors({ password: errorMessage("invalid", "new_password") });
       } else {
         onError(describeError(err));
       }

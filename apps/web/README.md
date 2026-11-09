@@ -8,7 +8,7 @@ pnpm --dir apps/web lint
 pnpm --dir apps/web typecheck  # next typegen && tsc
 pnpm --dir apps/web test       # vitest（jsdom）。監視は test:watch
 pnpm --dir apps/web build
-pnpm --dir apps/web test:e2e   # e2e（認証 run.mjs・生成 run-generate.mjs・ライブラリ run-library.mjs）。ポートは E2E_*_PORT で変える
+pnpm --dir apps/web test:e2e   # e2e（認証 run.mjs・生成 run-generate.mjs・ライブラリ run-library.mjs・モバイルと axe run-polish.mjs）。ポートは E2E_*_PORT で変える
 ```
 
 ## 構成
@@ -95,6 +95,10 @@ mutate(ME_KEY);                          // useMe() を取り直す
 
 - 401 は `/login?next=<今のパス>` へ送る。`/api/auth/*`（ログインの失敗も 401）と `redirectOn401: false` は送らない。
 - Backend の `error.message` は開発者向けなので画面に出さない。文言は `lib/errors.ts`（新しい kind はそこに足す）。
+  画面で kind を見て独自の文を書かない。場面で文を変えるときは `ERROR_IN_CONTEXT` に「場面.kind」で足す。
+  Backend に kind を足したら `lib/errors.test.ts` の `BACKEND_KINDS` にも足す（テストが apps/api を走査して漏れを見つける）
+- モバイルの押せる大きさ（ui-requirements 6.3）: `Button` の md・lg と `Segmented` は 390 幅で 44 px。
+  `e2e/mobile.spec.ts` が主な操作の 44 px と、ほかの押せる部分の 24 px を確かめ、`e2e/a11y.spec.ts` が axe で主要画面を調べる
 - サーバー側（Server Component など）からは `serverApi` / `serverApiOrNull`（`lib/server-api.ts`）。
 
 ## Next.js 16 で気を付けること

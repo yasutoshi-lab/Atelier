@@ -40,8 +40,11 @@ const API_ORIGIN = `http://127.0.0.1:${PORT.api}`;
 const VLLM_URL = `http://127.0.0.1:${PORT.vllm}`;
 const DELAY = env.MOCK_VLLM_DELAY ?? "6";
 const LOGIN = env.E2E_LOGIN ?? "e2e-user";
-// 流す spec（run-library.mjs が e2e/library.spec.ts に変える）
+// 流す spec（run-library.mjs が e2e/library.spec.ts に変える）。空白で区切れば複数
 const SPEC = env.E2E_SPEC ?? "e2e/generate.spec.ts";
+const SPECS = SPEC.split(/\s+/).filter(Boolean);
+// seed_session の役割（run-polish.mjs が管理画面を開くために admin にする）
+const ROLE = env.E2E_ROLE ?? "";
 
 if (PORT.vllm === 8091) {
   console.error("8091 は利用者の実機の vLLM。e2e のモックには別のポートを使ってください");
@@ -218,7 +221,8 @@ async function main() {
   await waitFor("Backend", `${API_ORIGIN}/api/health`);
 
   log(`ログイン済みのセッションを作ります（${LOGIN}）`);
-  const session = run("uv", ["--directory", API_DIR, "run", "python", "-m", "tests.seed_session", "--login", LOGIN], {
+  const seedArgs = ["--login", LOGIN, ...(ROLE ? ["--role", ROLE] : [])];
+  const session = run("uv", ["--directory", API_DIR, "run", "python", "-m", "tests.seed_session", ...seedArgs], {
     cwd: API_DIR,
     extraEnv: apiEnv,
     capture: true,
@@ -231,7 +235,7 @@ async function main() {
   await waitFor("next dev", `${WEB_ORIGIN}/login`, { timeoutMs: 180_000 });
 
   log(`playwright test ${SPEC}`);
-  const res = spawnSync("pnpm", ["exec", "playwright", "test", SPEC, ...playwrightArgs], {
+  const res = spawnSync("pnpm", ["exec", "playwright", "test", ...SPECS, ...playwrightArgs], {
     cwd: WEB_DIR,
     env: { ...env, E2E_BASE_URL: WEB_ORIGIN, E2E_SESSION: session },
     stdio: "inherit",

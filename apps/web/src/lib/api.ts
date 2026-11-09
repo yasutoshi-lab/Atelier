@@ -106,7 +106,7 @@ export async function api<T = unknown>(path: string, options: ApiOptions = {}): 
   try {
     res = await fetch(path, { ...rest, headers: h, body: payload, credentials: "same-origin" });
   } catch {
-    throw new ApiError(0, "unknown", "サーバーにつながりませんでした");
+    throw new ApiError(0, "network", "サーバーにつながりませんでした");
   }
 
   if (!res.ok) {

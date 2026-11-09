@@ -174,7 +174,7 @@ function EditForm() {
         for (const f of e.fields) {
           const loc = String(f.loc[0] ?? "");
           if (loc === "instruction") out.instruction = errorMessage("invalid");
-          if (loc === "mark") out.mark = errorMessage(e.kind === "mark_mismatch" ? "mark_mismatch" : "empty_mark");
+          if (loc === "mark") out.mark = errorMessage(e.kind === "invalid" ? "empty_mark" : e.kind);
         }
         setErrors(out);
       }

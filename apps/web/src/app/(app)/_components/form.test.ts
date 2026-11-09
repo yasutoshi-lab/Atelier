@@ -1,6 +1,16 @@
 import { describe, expect, it } from "vitest";
 import { DEFAULT_FORM } from "@/lib/persist";
-import { autoSize, buildGenerateBody, hasJapanese, ratioLabel, resolveSize, validateForm } from "./form";
+import {
+  autoSize,
+  buildGenerateBody,
+  customSize,
+  effectiveCount,
+  fieldsFromParams,
+  hasJapanese,
+  ratioLabel,
+  resolveSize,
+  validateForm,
+} from "./form";
 
 const form = (patch = {}) => ({ ...DEFAULT_FORM, prompt: "a cat", ...patch });
 
@@ -79,4 +89,42 @@ describe("buildGenerateBody", () => {
 it("hasJapanese", () => {
   expect(hasJapanese("雨上がり")).toBe(true);
   expect(hasJapanese("rain")).toBe(false);
+});
+
+describe("幅・高さの直接入力と、5 枚以上の枚数（ui-requirements 5.1）", () => {
+  it("32 の倍数で 32〜4096。片方だけは誤り", () => {
+    expect(validateForm(form({ width: "1536", height: "640" }), 0)).toEqual({});
+    expect(validateForm(form({ width: "4096", height: "32" }), 0)).toEqual({});
+    expect(validateForm(form({ width: "1000", height: "640" }), 0).width).toMatch(/32 の倍数.*992/);
+    expect(validateForm(form({ width: "4128", height: "640" }), 0).width).toMatch(/4096/);
+    expect(validateForm(form({ width: "0", height: "640" }), 0).width).toBeTruthy();
+    expect(validateForm(form({ width: "1024", height: "" }), 0)).toEqual({ height: "幅と高さの両方を入れてください。" });
+    expect(validateForm(form({ width: "", height: " " }), 0)).toEqual({});
+  });
+
+  it("直接入れた大きさはプリセット・参考に合わせるより優先する", () => {
+    const custom = customSize(form({ aspect: "16:9", width: "1536", height: "640" }));
+    expect(custom).toEqual([1536, 640]);
+    expect(resolveSize("16:9", [], custom)).toEqual({ size: "1536x640", dims: [1536, 640] });
+    expect(resolveSize("ref", [{ width: 800, height: 600 }], custom).size).toBe("1536x640");
+    expect(customSize(form({ width: "1000", height: "640" }))).toBeNull();
+    expect(resolveSize("16:9", [], null).size).toBe("1344x768");
+  });
+
+  it("枚数は 1〜16。入れていれば 1〜4 の選択より優先して送る", () => {
+    expect(validateForm(form({ count: "16" }), 0)).toEqual({});
+    expect(validateForm(form({ count: "17" }), 0).count).toMatch(/1〜16/);
+    expect(validateForm(form({ count: "2.5" }), 0).count).toBeTruthy();
+    expect(effectiveCount({ n: 2, count: "" })).toBe(2);
+    expect(effectiveCount({ n: 2, count: "8" })).toBe(8);
+    expect(effectiveCount({ n: 2, count: "99" })).toBe(2);
+    expect(buildGenerateBody(form({ n: 3, count: "12" }), "1024x1024", []).get("n")).toBe("12");
+  });
+
+  it("ジョブの条件を欄に戻す: プリセットの大きさはプリセット、ほかは直接入力、5 枚以上は数値入力", () => {
+    expect(fieldsFromParams("896x1152", 2)).toEqual({ aspect: "3:4", width: "", height: "", n: 2, count: "" });
+    expect(fieldsFromParams("1536x640", 8)).toEqual({ aspect: "ref", width: "1536", height: "640", n: 1, count: "8" });
+    expect(fieldsFromParams("auto", 1)).toEqual({ aspect: "ref", width: "", height: "", n: 1, count: "" });
+    expect(fieldsFromParams(undefined, 99).count).toBe("16");
+  });
 });

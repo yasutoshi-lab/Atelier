@@ -62,14 +62,10 @@ export function LoginForm({ next, result, githubLogin }: LoginFormProps) {
       router.refresh();
     } catch (err) {
       // 失敗は 1 種類の文（どちらが違うかは言わない）。止まっていることも返らない（設計 5.4）
-      if (err instanceof ApiError && (err.status === 401 || err.kind === "invalid_credentials")) {
-        setFailure("メールアドレスかパスワードが違います。");
-      } else if (err instanceof ApiError && err.kind === "disabled") {
-        setFailure(errorMessage("disabled"));
-      } else if (err instanceof ApiError && err.kind === "not_registered") {
-        setFailure("このアカウントは、このサーバーの利用者として登録されていません。管理者に連絡してください。");
+      if (err instanceof ApiError && err.status === 401) {
+        setFailure(errorMessage("invalid_credentials"));
       } else {
-        setFailure(describeError(err));
+        setFailure(describeError(err, "login"));
       }
       setPending(false);
     }
