@@ -123,6 +123,9 @@ site-packages は書き換えず、`vllm.general_plugins` のエントリポイ�
   フックのインスタンスの属性で差し替える。抜けるときに属性を消し、始める前に GPU に無かった層を解放するので、画像の生成から見た状態は変わらない
   （[使い方](usage.md#画像の説明文を作るimage-to-text)）
 
+- **プロンプトを翻訳する API（`POST /v1/text/translate`）を足す。** `plugin/qwen21_gguf_patch/translate.py`。画像の説明文と同じく、読み込み済みの text encoder に
+  画像なしの指示文（日本語↔英語の翻訳）で `generate` させる。文章を作る処理（`describe.generate_text`）と API の応答（`describe.rpc_response`）は説明文と共用（[使い方](usage.md#プロンプトを翻訳する日本語英語)）
+
 vLLM-Omni を上げるときは、上流で直っていないか確かめてからこのパッチを外す。
 
 ## full-layer が落ちた原因

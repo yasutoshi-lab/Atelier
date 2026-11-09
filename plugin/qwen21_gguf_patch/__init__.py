@@ -94,9 +94,10 @@ def register() -> None:
         _patch_qwen_image_gguf_adapter()
     except ImportError:
         return
-    from . import describe
+    from . import describe, translate
 
     describe.register()
+    translate.register()
 
 
 # 層単位オフロードで詰め直すときの、各テンソル先頭の境界（バイト）。CUDA の割り当て粒度に合わせる

@@ -12,6 +12,8 @@ UI は vLLM-Omni サーバーとは別のプロセスとして単独で起動し
 「編集」タブでは、生成した画像（「生成」「履歴」タブから送るか、アップロード）を指示で編集する。編集する場所は、
 全体か、赤いブラシで囲んだ範囲で指定し、``POST /v1/images/edits`` へ送る（送る画像とプロンプトは ``imageedit.py`` で作る）。
 生成・説明・編集はどれも同じサーバーのまま使え、サーバーの再起動は要らない。
+「生成」タブのプロンプトと「編集」タブの指示は、ボタンで日本語↔英語に翻訳できる（``POST /v1/text/translate``。
+訳文もサーバーの text encoder が作る）。「翻訳前に戻す」で翻訳する前の文に戻す。
 「履歴」タブでは ``outputs/`` の下の過去の生成画像を一覧し、条件（``history.jsonl``）を見たり、生成フォームへ読み込んだりできる
 （読み取り専用。``--no-history`` で無効にできる）。
 画像は ``outputs/<日時>_webui/`` に ``<連番>_seed<シード>.png`` で保存し、条件を ``history.jsonl`` に追記する。
@@ -61,6 +63,7 @@ from imagegen import (
     parse_size,
     pick_seed,
     request_description,
+    request_translation,
     request_image,
     resolve_size,
     save_image,
@@ -804,6 +807,39 @@ def make_edit(session: Session):
     return edit
 
 
+TRANSLATE_NOTE = (
+    "<small>日本語のプロンプトは英語にすると指示に従いやすい（3 つ並べる・真ん中だけ緑、などが守られやすい）。"
+    "訳文はサーバーの text encoder が作り、引用符（「」『』\"\"）の中は画像に描く文字として訳さない。1 件 10〜20 秒ほど</small>"
+)
+
+
+def make_translate(session: Session):
+    """プロンプトを翻訳する関数（Gradio のイベント）を作る。
+
+    Args:
+        session: サーバーの URL などを持つ。
+
+    Returns:
+        Callable: ``(文, 翻訳先) -> (訳文, 翻訳前の文, 状態表示)``。失敗したら文はそのまま。
+    """
+
+    def translate(text: str, target: str) -> tuple:
+        text = text or ""
+        if not text.strip():
+            return gr.skip(), gr.skip(), "⚠️ 翻訳する文を入れてください"
+        problem = server_problem(session.url)
+        if problem:
+            return gr.skip(), gr.skip(), problem_md(problem)
+        try:
+            r = request_translation(session.url, text, target, timeout=session.timeout)
+        except Exception as e:  # noqa: BLE001  通信・サーバーのエラーは画面に出す
+            return gr.skip(), gr.skip(), f"⚠️ {describe_error(e)}"
+        label = "日本語→英語" if target == "en" else "英語→日本語"
+        return r.get("text", ""), text, f"<small>✅ {label}に翻訳しました（{r.get('seconds', 0):.1f} 秒）。「翻訳前に戻す」で元の文に戻せます</small>"
+
+    return translate
+
+
 def gallery_pick(items: list | None, index: int | None) -> str | None:
     """ギャラリーの値と選んだ位置から、画像のパスを返す。
 
@@ -941,6 +977,12 @@ def build_ui(session: Session, history_root: Path | None = None) -> gr.Blocks:
                 with gr.Row():
                     with gr.Column(scale=2):
                         prompt = gr.Textbox(label="プロンプト", lines=4, placeholder="A ceramic teapot on a wooden table")
+                        with gr.Row():
+                            gen_to_en = gr.Button("英語に翻訳", size="sm", min_width=80, elem_id="gen-to-en")
+                            gen_to_ja = gr.Button("日本語に翻訳", size="sm", min_width=80, elem_id="gen-to-ja")
+                            gen_undo = gr.Button("翻訳前に戻す", size="sm", min_width=80, elem_id="gen-undo")
+                        gen_tr_msg = gr.Markdown(TRANSLATE_NOTE, elem_id="gen-tr-msg")
+                        gen_prev = gr.State(None)  # 翻訳する前のプロンプト
                         refs = gr.State([])  # 参考画像のパス（渡す順）
                         ref_index = gr.State(None)  # ギャラリーで選んでいる位置
                         ref_add = gr.File(
@@ -995,7 +1037,13 @@ def build_ui(session: Session, history_root: Path | None = None) -> gr.Blocks:
                             placeholder="Change the color of the circled mug to green.",
                             elem_id="edit-prompt",
                         )
+                        with gr.Row():
+                            edit_to_en = gr.Button("英語に翻訳", size="sm", min_width=80, elem_id="edit-to-en")
+                            edit_to_ja = gr.Button("日本語に翻訳", size="sm", min_width=80, elem_id="edit-to-ja")
+                            edit_undo = gr.Button("翻訳前に戻す", size="sm", min_width=80, elem_id="edit-undo")
+                        edit_prev = gr.State(None)  # 翻訳する前の指示
                 edit_preview = gr.Markdown(elem_id="edit-preview")
+                edit_tr_msg = gr.Markdown(elem_id="edit-tr-msg")
                 with gr.Row():
                     edit_run = gr.Button("編集", variant="primary", elem_id="edit-run")
                     edit_stop = gr.Button("中止", variant="stop", elem_id="edit-stop")
@@ -1244,6 +1292,21 @@ def build_ui(session: Session, history_root: Path | None = None) -> gr.Blocks:
             concurrency_limit=1,
         )
         edit_stop.click(lambda: STOPPED_MSG, outputs=edit_status, cancels=[edit_event])
+
+        translate = make_translate(session)
+        for box, prev, msg, to_en, to_ja, undo in (
+            (prompt, gen_prev, gen_tr_msg, gen_to_en, gen_to_ja, gen_undo),
+            (edit_prompt, edit_prev, edit_tr_msg, edit_to_en, edit_to_ja, edit_undo),
+        ):
+            # 翻訳もサーバーで 1 件ずつ処理するので、生成・編集と同じ枠で順に動かす
+            to_en.click(lambda t: translate(t, "en"), inputs=box, outputs=[box, prev, msg], concurrency_id="generate")
+            to_ja.click(lambda t: translate(t, "ja"), inputs=box, outputs=[box, prev, msg], concurrency_id="generate")
+            undo.click(
+                lambda p: (p, None, "<small>翻訳前の文に戻しました</small>") if p is not None
+                else (gr.skip(), gr.skip(), "<small>戻す文がありません（まだ翻訳していません）</small>"),
+                inputs=prev,
+                outputs=[box, prev, msg],
+            )
 
         panel = [server_md, srv_log, srv_start, srv_stop]
 

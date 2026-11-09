@@ -204,40 +204,37 @@ def _load_image(data: bytes):
     return img
 
 
-def _worker_describe(
-    self,
-    images: list[bytes],
-    prompt: str,
-    max_tokens: int = DEFAULT_MAX_TOKENS,
+def generate_text(
+    worker,
+    content: list[dict[str, Any]],
+    *,
+    max_tokens: int,
     temperature: float = 0.0,
     top_p: float = 1.0,
     seed: int | None = None,
     resident_layers: int | None = None,
+    label: str = "",
 ) -> dict[str, Any]:
-    """ワーカー上で text encoder の ``generate`` を呼び、画像の説明文を返す。
-
-    ``DiffusionWorker`` のメソッドとして足され、``collective_rpc("qwen21_describe", ...)`` で呼ばれる。
+    """ワーカー上で text encoder の ``generate`` を呼び、文章を返す（説明文・翻訳で共用）。
 
     Args:
-        self: ``DiffusionWorker``。
-        images: 画像ファイルの中身（1 枚以上）。
-        prompt: 指示文。
+        worker: ``DiffusionWorker``。
+        content: チャットの user メッセージの中身（``{"type": "image"|"text", ...}`` の並び）。
         max_tokens: 生成する最大トークン数。
         temperature: 0 なら貪欲法、正ならサンプリング。
         top_p: サンプリング時の top-p。
         seed: サンプリングのシード。
         resident_layers: GPU に置いたままにする層数（-1 で自動、0 で無効）。None なら ``DEFAULT_RESIDENT_LAYERS``。
+        label: ログに出す処理の名前。
 
     Returns:
-        dict: ``text``・``prompt_tokens``・``completion_tokens``・``seconds``・``resident_layers``。失敗時は ``error``。
+        dict: ``text``・``prompt_tokens``・``completion_tokens``・``seconds``・``resident_layers``。失敗時は ``error`` と ``status``。
     """
     import torch
 
     try:
-        pipe = self.model_runner.pipeline
+        pipe = worker.model_runner.pipeline
         te, processor = pipe.text_encoder, pipe.processor
-        pil = [_load_image(b) for b in images]
-        content = [{"type": "image", "image": im} for im in pil] + [{"type": "text", "text": prompt}]
         inputs = processor.apply_chat_template(
             [{"role": "user", "content": content}],
             tokenize=True,
@@ -273,8 +270,8 @@ def _worker_describe(
         new = out[0, n_in:]
         # max_tokens で切れると、複数バイトの文字の途中で終わって置換文字が残るので落とす
         text = processor.decode(new, skip_special_tokens=True).strip().rstrip("\ufffd")
-        _log("%d images, %d -> %d tokens, %.1fs (resident %d layers, setup %.1fs)",
-            len(pil), n_in, new.numel(), seconds, n_resident, setup,
+        _log("%s: %d -> %d tokens, %.1fs (resident %d layers, setup %.1fs)",
+            label or "generate", n_in, new.numel(), seconds, n_resident, setup,
         )
         return {
             "text": text,
@@ -295,6 +292,48 @@ def _worker_describe(
         return {"error": f"{type(e).__name__}: {e}", "status": 500}
     finally:
         torch.cuda.empty_cache()
+
+
+def _worker_describe(
+    self,
+    images: list[bytes],
+    prompt: str,
+    max_tokens: int = DEFAULT_MAX_TOKENS,
+    temperature: float = 0.0,
+    top_p: float = 1.0,
+    seed: int | None = None,
+    resident_layers: int | None = None,
+) -> dict[str, Any]:
+    """ワーカー上で画像の説明文を作る。``collective_rpc("qwen21_describe", ...)`` で呼ばれる。
+
+    Args:
+        self: ``DiffusionWorker``。
+        images: 画像ファイルの中身（1 枚以上）。
+        prompt: 指示文。
+        max_tokens: 生成する最大トークン数。
+        temperature: 0 なら貪欲法、正ならサンプリング。
+        top_p: サンプリング時の top-p。
+        seed: サンプリングのシード。
+        resident_layers: GPU に置いたままにする層数（-1 で自動、0 で無効）。
+
+    Returns:
+        dict: ``generate_text`` の結果。画像が読めなければ ``error``（400）。
+    """
+    try:
+        pil = [_load_image(b) for b in images]
+    except ValueError as e:
+        return {"error": str(e), "status": 400}
+    content = [{"type": "image", "image": im} for im in pil] + [{"type": "text", "text": prompt}]
+    return generate_text(
+        self,
+        content,
+        max_tokens=max_tokens,
+        temperature=temperature,
+        top_p=top_p,
+        seed=seed,
+        resident_layers=resident_layers,
+        label=f"describe ({len(pil)} images)",
+    )
 
 
 def _log_devices(te) -> None:
@@ -391,6 +430,44 @@ async def _parse_request(raw_request) -> dict[str, Any]:
     }
 
 
+async def rpc_response(raw_request, method: str, kwargs: dict[str, Any], extra: dict[str, Any] | None = None):
+    """ワーカーのメソッドを ``collective_rpc`` で呼び、API の応答（JSON）にする（説明文・翻訳で共用）。
+
+    Args:
+        raw_request: FastAPI のリクエスト。
+        method: ワーカーのメソッド名。
+        kwargs: メソッドの引数。
+        extra: 成功時の応答に足す項目。
+
+    Returns:
+        dict | JSONResponse: 成功時は ``text``・``usage``・``seconds``・``resident_layers``、失敗時はエラーの JSON。
+    """
+    from fastapi.responses import JSONResponse
+
+    engine_client = raw_request.app.state.engine_client
+    result = _unwrap_rpc_result(await engine_client.collective_rpc(method, timeout=RPC_TIMEOUT_S, kwargs=kwargs))
+    if not isinstance(result, dict):
+        return JSONResponse(
+            {"error": {"message": f"想定外の結果です: {result!r}"[:500], "type": "server_error"}}, status_code=500
+        )
+    if "error" in result:
+        status = int(result.get("status", 500))
+        kind = "invalid_request_error" if status == 400 else "server_error"
+        return JSONResponse({"error": {"message": result["error"], "type": kind}}, status_code=status)
+    return {
+        "created": int(time.time()),
+        "text": result["text"],
+        "usage": {
+            "prompt_tokens": result["prompt_tokens"],
+            "completion_tokens": result["completion_tokens"],
+            "total_tokens": result["prompt_tokens"] + result["completion_tokens"],
+        },
+        "seconds": round(result["seconds"], 2),
+        "resident_layers": result.get("resident_layers", 0),
+        **(extra or {}),
+    }
+
+
 def _patch_api_router() -> None:
     """OpenAI 互換サーバーのルーターに ``POST /v1/images/describe`` を足す（冪等）。
 
@@ -408,29 +485,7 @@ def _patch_api_router() -> None:
             kwargs = await _parse_request(raw_request)
         except ValueError as e:
             return JSONResponse({"error": {"message": str(e), "type": "invalid_request_error"}}, status_code=400)
-        engine_client = raw_request.app.state.engine_client
-        result = _unwrap_rpc_result(
-            await engine_client.collective_rpc(WORKER_METHOD, timeout=RPC_TIMEOUT_S, kwargs=kwargs)
-        )
-        if not isinstance(result, dict):
-            return JSONResponse(
-                {"error": {"message": f"想定外の結果です: {result!r}"[:500], "type": "server_error"}}, status_code=500
-            )
-        if "error" in result:
-            status = int(result.get("status", 500))
-            kind = "invalid_request_error" if status == 400 else "server_error"
-            return JSONResponse({"error": {"message": result["error"], "type": kind}}, status_code=status)
-        return {
-            "created": int(time.time()),
-            "text": result["text"],
-            "usage": {
-                "prompt_tokens": result["prompt_tokens"],
-                "completion_tokens": result["completion_tokens"],
-                "total_tokens": result["prompt_tokens"] + result["completion_tokens"],
-            },
-            "seconds": round(result["seconds"], 2),
-            "resident_layers": result.get("resident_layers", 0),
-        }
+        return await rpc_response(raw_request, WORKER_METHOD, kwargs)
 
     # ``from __future__ import annotations`` で注釈が文字列になり、FastAPI がローカルの Request を解決できないので実体を入れる
     describe_image.__annotations__["raw_request"] = Request

@@ -92,6 +92,7 @@ sudo systemctl stop qwen-serve                        # 止める
 │   ├── serve.sh        # OpenAI 互換サーバー
 │   ├── cli.py          # 対話 CLI・非対話の連続生成
 │   ├── describe.py     # 画像の説明文を作る CLI（/v1/images/describe）
+│   ├── translate.py    # プロンプトを日本語↔英語に翻訳する CLI（/v1/text/translate）
 │   ├── webui.py        # Web UI（Gradio）。サーバーの起動・停止もできる
 │   ├── imageedit.py    # webui.py の「編集」タブ用。送る画像（印・マスク）とプロンプトを作る
 │   ├── server_manager.py # webui.py から serve.sh を起動・停止する処理
