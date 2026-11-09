@@ -19,7 +19,7 @@
 # メモリ上限は、計測の直前に空いている RAM に合わせて決める（MemoryMax = min(48G, MemAvailable − 4G)、
 # MemoryHigh = MemoryMax − 4G、スワップ 0）。環境変数 MEM_HIGH・MEM_MAX・MEM_SWAP_MAX で上書きできる。
 # GGUF の取得は回線によって途中で止まるので、失敗したら DOWNLOAD_RETRIES 回（既定 5）までやり直す。
-# 2 回目からは xet を使わず HTTP で取る（HF_HUB_DISABLE_XET=1）。
+# 2 回目からは xet を使わず HTTP で取る（HF_HUB_DISABLE_XET=1）。読み取りの待ち時間は HF_HUB_DOWNLOAD_TIMEOUT（既定 120 秒）。
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -77,7 +77,10 @@ if [[ -n $MISSING ]]; then
       for try in $(seq 1 "${DOWNLOAD_RETRIES:-5}"); do
         echo "== 取得: ${qo%%:*}（$try 回目）"
         xet=(); (( try > 1 )) && xet=(HF_HUB_DISABLE_XET=1)
-        env "${xet[@]}" QWEN_QUANT=${qo%%:*} QWEN_OFFLOAD=${qo##*:} scripts/download.sh && break
+        # 遅い回線では 10 秒（huggingface_hub の既定）データが届かないことがあり、読み取りのタイムアウトで失敗して、
+        # 次の回は途中のファイルを使わず最初から取り直してしまう。待ち時間を長くして、1 回の取得で取り切る
+        env "${xet[@]}" HF_HUB_DOWNLOAD_TIMEOUT=${HF_HUB_DOWNLOAD_TIMEOUT:-120} \
+          QWEN_QUANT=${qo%%:*} QWEN_OFFLOAD=${qo##*:} scripts/download.sh && break
         (( try == ${DOWNLOAD_RETRIES:-5} )) && die "${qo%%:*} を取得できませんでした。同じ --date で流し直すと、続きから取得します"
         sleep 30
       done
