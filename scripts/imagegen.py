@@ -6,6 +6,7 @@ PNG を ``<連番>_seed<シード>.png`` で保存して条件を ``history.json
 参考画像は PNG・JPEG・WebP ならそのまま送り、iPhone の HEIC などそれ以外の形式と、EXIF に回転の指定がある写真は、
 回転を反映して JPEG（透過があれば PNG）に変換してから送る。
 画像の説明文（image-to-text）は ``POST /v1/images/describe`` へ同じ multipart/form-data で送る（``describe.py``・Web UI）。
+プロンプトの翻訳（日本語↔英語）は ``POST /v1/text/translate`` へ JSON で送る（``translate.py``・Web UI）。
 
 Shared client helpers for the text-to-image and image-conditioned APIs of a running vLLM-Omni server.
 """
@@ -19,6 +20,7 @@ import json
 import math
 import mimetypes
 import random
+import re
 import time
 import urllib.error
 import urllib.request
@@ -361,6 +363,40 @@ def request_description(
     fields = {"prompt": prompt, "max_tokens": max_tokens, "temperature": temperature}
     data, content_type = _multipart(fields, images)
     req = urllib.request.Request(f"{url}/v1/images/describe", data=data, headers={"Content-Type": content_type})
+    with urllib.request.urlopen(req, timeout=timeout) as r:
+        return json.load(r)
+
+
+JAPANESE_CHARS = re.compile(r"[\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff\uff66-\uff9f]")
+
+
+def has_japanese(text: str) -> bool:
+    """ひらがな・カタカナ・漢字を含むか（翻訳の向きを決めるのに使う）。"""
+    return bool(JAPANESE_CHARS.search(text))
+
+
+def request_translation(url: str, text: str, target: str, *, timeout: float) -> dict:
+    """プロンプトを翻訳させる（``POST /v1/text/translate``）。
+
+    Args:
+        url: サーバーの URL。
+        text: 翻訳する文。
+        target: ``en``（日本語→英語）か ``ja``（英語→日本語）。
+        timeout: タイムアウト秒数。
+
+    Returns:
+        dict: ``text``（訳文）・``usage``（トークン数）・``seconds``（サーバー側の生成時間）。
+
+    Raises:
+        urllib.error.HTTPError: サーバーがエラーを返した場合。
+        urllib.error.URLError: 接続に失敗した場合。
+        TimeoutError: 応答が ``timeout`` 秒以内に返らなかった場合。
+    """
+    req = urllib.request.Request(
+        f"{url}/v1/text/translate",
+        data=json.dumps({"text": text, "target": target}).encode(),
+        headers={"Content-Type": "application/json"},
+    )
     with urllib.request.urlopen(req, timeout=timeout) as r:
         return json.load(r)
 

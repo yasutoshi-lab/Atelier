@@ -1,0 +1,122 @@
+[
+ {
+  "id": "ja1",
+  "target": "en",
+  "text": "夕暮れの京都の路地、石畳と提灯、雨上がりの反射、映画のワンシーンのような構図",
+  "out": "Kyoto's alleyway at dusk, stone pavement and lanterns, reflections after rain, composition like a movie scene",
+  "sec": 6.9,
+  "tok": 24,
+  "inp": 157,
+  "resident": 24
+ },
+ {
+  "id": "ja2",
+  "target": "en",
+  "text": "木のテーブルの上に白いマグカップが3つ並んでいる。真ん中のマグカップだけ緑色。背景は明るいグレーの壁、スタジオ撮影、柔らかい自然光",
+  "out": "Three white mugs are lined up on a wooden table. The middle mug is green. Background is a bright gray wall, studio shot, soft natural light",
+  "sec": 9.19,
+  "tok": 32,
+  "inp": 178,
+  "resident": 24
+ },
+ {
+  "id": "ja3",
+  "target": "en",
+  "text": "古い商店街の八百屋の店先。木の看板に「山田青果店」、手書きの値札に「トマト 3個 298円」と書かれている。夕方、温かい光",
+  "out": "Front of a vegetable shop in an old shopping street. Wooden sign reads \"山田青果店\", handwritten price tag reads \"トマト 3個 298円\". Evening, warm light",
+  "sec": 12.22,
+  "tok": 43,
+  "inp": 181,
+  "resident": 24
+ },
+ {
+  "id": "ja4",
+  "target": "en",
+  "text": "富士山を背景にした新幹線の写真。望遠レンズ、空気遠近法、冬の澄んだ青空。\n手前に菜の花畑。",
+  "out": "Photo of a Shinkansen with Mount Fuji in the background. Telephoto lens, atmospheric perspective, clear blue sky in winter.\nIn the foreground, a field of rape blossoms.",
+  "sec": 10.85,
+  "tok": 38,
+  "inp": 167,
+  "resident": 24
+ },
+ {
+  "id": "ja5",
+  "target": "en",
+  "text": "円で囲んだマグカップの色を青に変えてください。ほかは変えないでください。",
+  "out": "Change the color of the mug surrounded by a circle to blue. Do not change anything else.",
+  "sec": 5.83,
+  "tok": 20,
+  "inp": 151,
+  "resident": 24
+ },
+ {
+  "id": "ja6",
+  "target": "en",
+  "text": "水彩画風のイラスト。猫が窓辺で昼寝している。パステルカラー、余白多め、絵本の挿絵のような雰囲気。",
+  "out": "Watercolor-style illustration. A cat is napping by the window. Pastel colors, generous margins, atmosphere like a picture book illustration.",
+  "sec": 8.53,
+  "tok": 29,
+  "inp": 171,
+  "resident": 24
+ },
+ {
+  "id": "en1",
+  "target": "ja",
+  "text": "A ceramic teapot on a wooden table, soft morning light, photorealistic",
+  "out": "陶器の急須が木製のテーブルの上にあり、柔らかな朝の光、フォトリアリスティック",
+  "sec": 8.99,
+  "tok": 32,
+  "inp": 143,
+  "resident": 24
+ },
+ {
+  "id": "en2",
+  "target": "ja",
+  "text": "A red paper kite hanging from a pine tree in a winter courtyard",
+  "out": "冬の庭で松の木から吊るされた赤い紙の風船",
+  "sec": 6.0,
+  "tok": 20,
+  "inp": 140,
+  "resident": 24
+ },
+ {
+  "id": "en3",
+  "target": "ja",
+  "text": "A vertically oriented educational chemistry study poster, hand-drawn classroom notes style with a clean white background and thick navy border. At the top, the title reads \"Chemical Reactions and Equations\" in bold black-and-yellow lettering, with a small header \"Topper's Notes\" at the top left.",
+  "out": "縦長の教育用化学学習ポスター。手書きの教室ノート風で、クリーンな白い背景と太いネイビーの枠。上部には、「Chemical Reactions and Equations」というタイトルが太字の黒と黄色の文字で表示され、その左上には小さなヘッダー「Topper's Notes」がある。",
+  "sec": 22.56,
+  "tok": 82,
+  "inp": 190,
+  "resident": 24
+ },
+ {
+  "id": "en4",
+  "target": "ja",
+  "text": "Change the color of the circled mug to green. Remove the red circle. Keep everything else unchanged.",
+  "out": "囲まれたマグカップの色を緑に変更してください。赤い円を削除してください。それ以外はすべて変更しないでください。",
+  "sec": 10.16,
+  "tok": 36,
+  "inp": 148,
+  "resident": 24
+ },
+ {
+  "id": "en5",
+  "target": "ja",
+  "text": "A paper kite and a glass wind chime under the eaves of an old wooden house, summer afternoon",
+  "out": "古い木造の家屋の軒下に、紙の風船とガラス製の風鈴、夏の午後",
+  "sec": 9.09,
+  "tok": 32,
+  "inp": 148,
+  "resident": 24
+ },
+ {
+  "id": "en6",
+  "target": "ja",
+  "text": "A fox wearing a knitted scarf, standing in a snowy birch forest, children's book illustration",
+  "out": "狐が編み物のスカーフを着けており、雪に覆われた白樺の森に立っている、児童書の挿絵",
+  "sec": 10.99,
+  "tok": 39,
+  "inp": 147,
+  "resident": 24
+ }
+]
