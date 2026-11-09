@@ -14,220 +14,53 @@ Shared client helpers for the text-to-image and image-conditioned APIs of a runn
 from __future__ import annotations
 
 import base64
-import hashlib
 import io
 import json
-import math
-import mimetypes
-import random
-import re
+import sys as _sys
 import time
 import urllib.error
 import urllib.request
 import uuid
-from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
 
-from PIL import Image, ImageOps
-
 try:
-    # iPhone の写真（HEIC・HEIF）を Pillow で開けるようにする
-    from pillow_heif import register_heif_opener
-except ImportError:  # pragma: no cover  requirements.txt で入れる。無くても HEIC 以外は使える
-    register_heif_opener = None
-else:
-    register_heif_opener()
+    import qwen_image_core  # noqa: F401
+except ModuleNotFoundError:
+    # .venv に packages/qwen_image_core がまだ入っていないとき（requirements.txt の -e を入れる前）は、
+    # リポジトリの中を直接読む。入れてあればこの経路は使わない。
+    _sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "packages" / "qwen_image_core"))
+
+# I/O や HTTP を伴わない処理（参考画像の正規化・サイズ・シード・文字種）は qwen_image_core に移した。
+# ほかのスクリプト（cli.py・webui.py・describe.py・translate.py・bench/）が ``from imagegen import …`` で
+# 使えるよう、同じ名前で再エクスポートする
+from qwen_image_core.images import (  # noqa: F401
+    AUTO_AREA,
+    AUTO_SIZE,
+    CONVERT_JPEG_QUALITY,
+    DEFAULT_SIZE,
+    EXIF_ORIENTATION,
+    MAX_REF_IMAGES,
+    PASSTHROUGH_FORMATS,
+    RefImage,
+    auto_size,
+    load_ref_images,
+    normalize_image,
+    parse_size,
+    resolve_size,
+)
+from qwen_image_core.seed import SEED_MAX, pick_seed  # noqa: F401
+from qwen_image_core.text import JAPANESE_CHARS, has_japanese  # noqa: F401
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 MODEL = "Qwen/Qwen-Image-2.1"
 DEFAULT_URL = "http://127.0.0.1:8091"
-SEED_MAX = 2**31 - 1
 START_HINT = "先に起動してください: scripts/serve.sh 8091（ロードに約 50 秒かかる）"
-# Qwen-Image-2.1 のパイプラインが受け付ける参考画像の上限（vLLM-Omni の QWEN_IMAGE_21_MAX_INPUT_IMAGES）
-MAX_REF_IMAGES = 4
-# 出力サイズを参考画像に合わせるときの面積（パイプラインの OUTPUT_RESOLUTION の 2 乗）
-AUTO_AREA = 1024 * 1024
-AUTO_SIZE = "auto"
-DEFAULT_SIZE = "1024x1024"
 OOM_HINT = (
     "VRAM が足りません。参考画像を入れると DiT が扱うトークンと K/V が増える。VRAM 16 GB で収まるのは、"
     "既定の Q5_K_M・full-layer・QWEN_PREFIX_KV=fp8_v で参考画像 2 枚まで。3 枚使うときはサーバーを QWEN_PREFIX_KV=fp8 で"
     "起動し直す（4 枚は収まらない）。te-layer では 1 枚でも CFG > 1.0 は収まらない"
 )
-# 参考画像をそのままサーバーへ送る形式（Pillow の format 名）。これ以外は変換する
-PASSTHROUGH_FORMATS = {"PNG", "JPEG", "WEBP"}
-CONVERT_JPEG_QUALITY = 95
-# EXIF の Orientation タグ
-EXIF_ORIENTATION = 0x0112
-
-
-@dataclass(frozen=True)
-class RefImage:
-    """参考画像 1 枚。読み込み時に画像として開けることを確かめてある。
-
-    ``data`` はサーバーへ送る中身。変換した場合は元のファイルではなく変換後の画像で、
-    ``suffix`` もその形式（``.jpg`` など）、``converted`` に変換の内容が入る。
-    """
-
-    path: Path
-    data: bytes
-    sha256: str
-    width: int
-    height: int
-    suffix: str = ""
-    converted: str | None = None
-
-    @property
-    def ext(self) -> str:
-        """送る中身の拡張子（小文字）。"""
-        return (self.suffix or self.path.suffix).lower()
-
-    @property
-    def mime(self) -> str:
-        return mimetypes.guess_type(f"x{self.ext}")[0] or "application/octet-stream"
-
-    def record(self, saved_as: str | None = None) -> dict:
-        """``history.jsonl`` に残す情報。
-
-        Args:
-            saved_as: 保存先にコピーしたファイルの、保存先からの相対パス。
-
-        Returns:
-            dict: 元のファイル名・SHA-256・ピクセルサイズ（とコピー先）。
-        """
-        rec = {"name": self.path.name, "sha256": self.sha256, "size": f"{self.width}x{self.height}"}
-        if self.converted:
-            rec["converted"] = self.converted
-        if saved_as:
-            rec["saved_as"] = saved_as
-        return rec
-
-
-def load_ref_images(paths: list[str | Path]) -> list[RefImage]:
-    """参考画像を読み込んで検証する。
-
-    Args:
-        paths: 画像のパス（最大 ``MAX_REF_IMAGES`` 枚）。
-
-    Returns:
-        list[RefImage]: 読み込んだ参考画像。
-
-    Raises:
-        ValueError: 枚数が多すぎる、ファイルが無い、画像として開けない場合（メッセージは利用者向け）。
-    """
-    if len(paths) > MAX_REF_IMAGES:
-        raise ValueError(f"参考画像は {MAX_REF_IMAGES} 枚までです（いま {len(paths)} 枚）")
-    refs = []
-    for p in paths:
-        path = Path(p).expanduser()
-        if not path.is_file():
-            raise ValueError(f"参考画像が見つかりません: {path}")
-        data = path.read_bytes()
-        try:
-            with Image.open(io.BytesIO(data)) as im:
-                im.verify()
-            with Image.open(io.BytesIO(data)) as im:
-                data, suffix, converted = normalize_image(im, data)
-            with Image.open(io.BytesIO(data)) as im:
-                width, height = im.size
-        except Exception as e:  # noqa: BLE001  PIL は形式ごとに別の例外を出す
-            hint = ""
-            if register_heif_opener is None and path.suffix.lower() in (".heic", ".heif"):
-                hint = "。HEIC を読むには pillow-heif を入れてください（uv pip install -r requirements.txt）"
-            raise ValueError(f"画像として開けません: {path}（{type(e).__name__}）{hint}") from None
-        refs.append(
-            RefImage(path, data, hashlib.sha256(data).hexdigest(), width, height, suffix, converted)
-        )
-    return refs
-
-
-def normalize_image(im: Image.Image, data: bytes) -> tuple[bytes, str, str | None]:
-    """サーバーへ送れる形にする（必要なときだけ変換する）。
-
-    PNG・JPEG・WebP で EXIF に回転の指定が無ければ、元のデータをそのまま返す。
-    それ以外（HEIC など）や、回転の指定がある写真（iPhone の縦向きの写真は、画素を横向きのまま保存して EXIF で回す）は、
-    回転を反映してから JPEG（透過があれば PNG）にする。変換すると EXIF（撮影場所などを含む）は残らない。
-
-    Args:
-        im: 開いた画像。
-        data: 元のファイルの中身。
-
-    Returns:
-        tuple: 送るデータ、その拡張子（そのまま送るときは空文字）、変換の説明（変換しなければ None）。
-    """
-    fmt = (im.format or "").upper()
-    orientation = im.getexif().get(EXIF_ORIENTATION, 1)
-    rotated = orientation not in (None, 1)
-    if fmt in PASSTHROUGH_FORMATS and not rotated:
-        return data, "", None
-    out = ImageOps.exif_transpose(im)
-    has_alpha = out.mode in ("RGBA", "LA", "PA") or (out.mode == "P" and "transparency" in out.info)
-    buf = io.BytesIO()
-    if has_alpha:
-        out.save(buf, format="PNG")
-        to, suffix = "PNG", ".png"
-    else:
-        out.convert("RGB").save(buf, format="JPEG", quality=CONVERT_JPEG_QUALITY)
-        to, suffix = "JPEG", ".jpg"
-    note = f"{fmt or '不明'}→{to}" + ("（EXIF の回転を反映）" if rotated else "")
-    return buf.getvalue(), suffix, note
-
-
-def auto_size(refs: list[RefImage]) -> str:
-    """参考画像に合わせた出力サイズを返す。
-
-    パイプラインと同じく、最後の参考画像の縦横比で面積を約 1024×1024 にし、32 の倍数に丸める。
-    サーバーの ``size=auto`` は参考画像のピクセルサイズをそのまま使うため（大きな写真だと出力も巨大になる）、
-    クライアント側でこの値を計算して送る。
-
-    Args:
-        refs: 参考画像。空なら ``DEFAULT_SIZE``。
-
-    Returns:
-        str: ``幅x高さ``。
-    """
-    if not refs:
-        return DEFAULT_SIZE
-    ratio = refs[-1].width / refs[-1].height
-    width = math.sqrt(AUTO_AREA * ratio)
-    return f"{max(32, round(width / 32) * 32)}x{max(32, round(width / ratio / 32) * 32)}"
-
-
-def resolve_size(size: str, refs: list[RefImage]) -> str:
-    """``auto`` を実際のサイズに直す。
-
-    Args:
-        size: ``幅x高さ`` か ``auto``。
-        refs: 参考画像。
-
-    Returns:
-        str: ``幅x高さ``。
-    """
-    return auto_size(refs) if size.lower() == AUTO_SIZE else size
-
-
-def parse_size(size: str) -> tuple[int, int]:
-    """``幅x高さ`` の文字列を解釈して検証する。
-
-    Args:
-        size: ``1024x1024`` の形式の文字列。
-
-    Returns:
-        tuple[int, int]: 幅と高さ。
-
-    Raises:
-        ValueError: 形式が違う、正でない、または 32 の倍数でない場合（メッセージは利用者向け）。
-    """
-    try:
-        w, h = (int(v) for v in size.lower().split("x"))
-    except ValueError:
-        raise ValueError("サイズは 1024x1024 の形式で指定してください") from None
-    if w <= 0 or h <= 0:
-        raise ValueError("サイズの幅・高さは正の値にしてください")
-    if w % 32 or h % 32:
-        raise ValueError("サイズの幅・高さは 32 の倍数にしてください")
-    return w, h
 
 
 def server_problem(url: str, timeout: float = 5) -> str | None:
@@ -250,19 +83,6 @@ def server_problem(url: str, timeout: float = 5) -> str | None:
     except (urllib.error.URLError, OSError) as e:
         reason = str(getattr(e, "reason", e))
     return f"サーバーに接続できません: {url}（{reason}）\n{START_HINT}"
-
-
-def pick_seed(base: int | None, offset: int) -> int:
-    """1 枚分のシードを決める。
-
-    Args:
-        base: 最初のシード。None ならランダム。
-        offset: 何枚目か（0 始まり）。指定シードに足す。
-
-    Returns:
-        int: この 1 枚のシード。
-    """
-    return base + offset if base is not None else random.randint(0, SEED_MAX)
 
 
 def request_image(
@@ -365,14 +185,6 @@ def request_description(
     req = urllib.request.Request(f"{url}/v1/images/describe", data=data, headers={"Content-Type": content_type})
     with urllib.request.urlopen(req, timeout=timeout) as r:
         return json.load(r)
-
-
-JAPANESE_CHARS = re.compile(r"[\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff\uff66-\uff9f]")
-
-
-def has_japanese(text: str) -> bool:
-    """ひらがな・カタカナ・漢字を含むか（翻訳の向きを決めるのに使う）。"""
-    return bool(JAPANESE_CHARS.search(text))
 
 
 def request_translation(url: str, text: str, target: str, *, timeout: float) -> dict:
