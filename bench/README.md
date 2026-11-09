@@ -7,12 +7,21 @@
 
 ```bash
 scripts/setup.sh                 # まだなら
-bench/run.sh                     # 端末の呼び名は GPU の型番から付ける（例: rtx-3060）
+bench/run.sh                     # 端末の呼び名はハードウェアから付ける（下記）
 ```
 
 `run.sh` は次を順に行い、結果を `bench/results/<端末名>-<日付>/` に保存する。
-端末名は GPU の型番から付ける（`rtx-3060`・`rtx-a6000` など）。**ホスト名・IP アドレスは結果に残さない**（ホスト名と同じ名前を `--name` に渡すと止まる）。
-端末は `env.json` のハードウェアとシステムの情報で見分ける。同じ GPU の端末が 2 台あるときは、`--name rtx-3060-b` のように付け分ける。
+**端末名はハードウェアから付ける。** 形は `CPU_RAM_GPU_CUDA` で、各部は次のとおり（`bench/plan.py --hw-name` で確かめられる）。
+**ホスト名・IP アドレスは結果に残さない**（ホスト名と同じ名前を `--name` に渡すと止まる）。
+
+| 部分 | 中身 | 例 |
+|---|---|---|
+| CPU | 型番（メーカー名・世代・周波数は省く） | `i9-14900hx`、`i5-11400f` |
+| RAM | 世代-実際の速度（MT/s）-搭載容量。udev が DMI から読む値で、root は要らない | `ddr5-4800-64GiB`、`ddr4-3200-48GiB` |
+| GPU | 型番-VRAM。型番が数字で始まるときは `rtx` とつなげる | `rtx4090-laptop-16GiB`、`rtx-a6000-48GiB` |
+| CUDA | `setup.sh` が選んだビルド | `CU130`、`CU129` |
+
+例: `i9-14900hx_ddr5-4800-64GiB_rtx4090-laptop-16GiB_CU130`。同じ構成の端末が 2 台あるときは、`--name` で末尾に `-b` などを付けて分ける。
 
 1. **環境の収集**（`collect_env.sh` → `env.json`）
 2. **組み合わせの決定**（`plan.py` → `plan.json`）。`scripts/autoconfig.py` の見積もりで、VRAM と RAM に収まる量子化×オフロード方式をすべて選ぶ
@@ -30,7 +39,7 @@ bench/run.sh                     # 端末の呼び名は GPU の型番から付�
 ```bash
 bench/run.sh --quants Q8_0 --offloads full-layer --conditions t2i               # 1 組・1 条件だけ測る
 bench/run.sh --date 20261109                                                      # 中断した計測を続ける
-sudo systemctl stop qwen-bench-rtx-3060                                           # 計測を止める（--job user なら systemctl --user stop qwen-bench-rtx-3060.scope）
+sudo systemctl stop qwen-bench-<端末名>                                           # 計測を止める（--job user なら systemctl --user stop qwen-bench-<端末名>.scope）
 .venv/bin/python bench/report.py                                                  # doc/benchmarks.md だけ作り直す
 ```
 
@@ -75,7 +84,8 @@ Web UI などでサーバーを動かしていれば先に止める（動いて�
 
 `env.json` には次を記録する。個体を特定できる情報（ホスト名・シリアル番号・MAC アドレス・ユーザー名・ホームディレクトリのパス）は記録しない。
 
-- ハードウェア: CPU の型番・コア数・スレッド数、RAM とスワップの容量、GPU の型番・VRAM・compute capability・PCIe の世代とレーン数・電力上限、マザーボードのメーカーと型番
+- 端末名（`name`）
+- ハードウェア: CPU の型番・コア数・スレッド数、RAM の世代・実際の速度・定格の速度・搭載容量・枚数、OS から見える RAM とスワップの容量、GPU の型番・VRAM・compute capability・PCIe の世代とレーン数・電力上限、マザーボードのメーカーと型番
 - システム: OS、カーネル、glibc、NVIDIA ドライバと対応 CUDA、CUDA Toolkit（`nvcc` があれば）、Python、torch・vLLM・vLLM-Omni などの版、`setup.sh` が選んだビルド
 - リポジトリのコミットと、`scripts/autoconfig.py --json` の選択結果
 

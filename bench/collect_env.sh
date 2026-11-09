@@ -20,11 +20,13 @@ from importlib import metadata
 from pathlib import Path
 
 root = Path(sys.argv[1])
+sys.path.insert(0, str(root / "bench"))
+os.environ["LC_ALL"] = "C"  # lscpu などの項目名を英語にする（日本語ロケールでは「モデル名」になる）
 
 
 def run(*cmd: str) -> str:
     try:
-        return subprocess.run(cmd, capture_output=True, text=True, timeout=30).stdout.strip()
+        return subprocess.run(cmd, capture_output=True, text=True, timeout=30, env={**os.environ, "LC_ALL": "C"}).stdout.strip()
     except (OSError, subprocess.SubprocessError):
         return ""
 
@@ -105,17 +107,36 @@ def git_commit() -> str | None:
     return run("git", "-C", str(root), "rev-parse", "--short", "HEAD") or None
 
 
+def cpu_model() -> str | None:
+    for ln in (read("/proc/cpuinfo") or "").splitlines():
+        if ln.lower().startswith("model name"):
+            return ln.split(":", 1)[1].strip()
+    return None
+
+
+def ram_and_name() -> tuple[dict, str | None]:
+    try:
+        import plan  # bench/plan.py（端末の呼び名と、udev から読む RAM の情報）
+        return plan.ram_info(), plan.hw_name()
+    except Exception:  # noqa: BLE001  ドライバが無いなどで止まっても、ほかの項目は出す
+        return {}, None
+
+
 cpu = lscpu()
+ram, name = ram_and_name()
 profile = root / ".venv/device-profile.json"
 env = {
+    "name": name,
     "hardware": {
-        "cpu": cpu.get("Model name"),
+        "cpu": cpu.get("Model name") or cpu_model(),
         "cpu_sockets": cpu.get("Socket(s)"),
         "cpu_cores_per_socket": cpu.get("Core(s) per socket"),
         "cpu_threads": os.cpu_count(),
         "arch": platform.machine(),
         "ram_bytes": meminfo_bytes("MemTotal"),
         "swap_bytes": meminfo_bytes("SwapTotal"),
+        # 搭載メモリの世代・実際の速度（MT/s）・定格の速度・搭載容量・枚数。udev が DMI から読んだ値（root 不要）
+        "ram": ram,
         "gpus": gpus(),
         # 型番だけを記録する（board_serial・product_uuid などは読まない）
         "board_vendor": read("/sys/class/dmi/id/board_vendor"),

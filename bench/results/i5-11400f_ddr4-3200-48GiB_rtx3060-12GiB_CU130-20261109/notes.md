@@ -1,6 +1,6 @@
-# rtx-3060（2026-11-09）の所見
+# i5-11400f_ddr4-3200-48GiB_rtx3060-12GiB_CU130（2026-11-09）の所見
 
-数値は [summary.md](summary.md)、生データは [result.json](result.json)。端末は RTX 3060 12 GB・Core i5-11400F・RAM 46.9 GiB。
+数値は [summary.md](summary.md)、生データは [result.json](result.json)。端末は RTX 3060 12 GB・Core i5-11400F・DDR4-3200 48 GiB（OS から 46.9 GiB）。
 
 ## 結論
 

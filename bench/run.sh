@@ -2,7 +2,8 @@
 # ベンチマークの入口。この端末に収まる量子化×オフロード方式をすべて測り、bench/results/<端末名>-<日付>/ に保存する。
 #
 # 使い方: bench/run.sh [オプション]
-#   --name NAME          端末の呼び名。既定は GPU の型番から作る（例: rtx-3060、rtx-a6000）。
+#   --name NAME          端末の呼び名。既定はハードウェアから作る（CPU_RAM の世代-速度-容量_GPU の型番-容量_CUDA。
+#                        例: i9-14900hx_ddr5-4800-64GiB_rtx4090-laptop-16GiB_CU130）。
 #                        ホスト名・IP アドレスなど、個体を特定できる名前は使わない（ホスト名と同じなら止める）
 #   --conditions LIST    測る条件（既定 t2i,ref）。t2i は text-to-image、ref は参考画像 1 枚
 #   --quants LIST        量子化を絞る（例: Q8_0,Q4_0）。既定は収まるものすべて
@@ -35,7 +36,7 @@ while [[ $# -gt 0 ]]; do
     --job) JOB=$2; shift 2 ;;
     --no-job) JOB=none; shift ;;
     --port) PORT=$2; shift 2 ;;
-    -h|--help) sed -n '2,21p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    -h|--help) sed -n '2,22p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
     *) die "未知の引数: $1（--help で使い方）" ;;
   esac
 done

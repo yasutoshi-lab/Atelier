@@ -16,6 +16,15 @@ RESULTS = ROOT / "bench/results"
 DOC = ROOT / "doc/benchmarks.md"
 
 
+def ram_desc(hw: dict) -> str:
+    """例: DDR5-4800・64 GiB（2 枚、OS から 62.5 GiB）。DMI が無い古い記録は OS から見える容量だけ。"""
+    seen = f"{hw['ram_bytes'] / 1024**3:.1f} GiB"
+    r = hw.get("ram") or {}
+    if not r.get("installed_bytes"):
+        return seen
+    return f"{r.get('type')}-{r.get('speed_mts')}・{r['installed_bytes'] / 1024**3:.0f} GiB（{r.get('modules')} 枚、OS から {seen}）"
+
+
 def fmt(v, suffix: str = "") -> str:
     return "—" if v is None else f"{v:,}{suffix}" if isinstance(v, int) else f"{v}{suffix}"
 
@@ -44,7 +53,7 @@ def render(items: list[tuple[Path, dict, dict]]) -> str:
         "## 端末",
         "",
         "| 端末 | 日付 | GPU | CPU | RAM | ドライバ | 詳細 |",
-        "|---|---|---|---|---:|---|---|",
+        "|---|---|---|---|---|---|---|",
     ]
     for d, res, env in items:
         hw, sysinfo = env["hardware"], env["system"]
@@ -52,7 +61,7 @@ def render(items: list[tuple[Path, dict, dict]]) -> str:
         rel = d.relative_to(ROOT)
         lines.append(
             f"| {res['name']} | {res['date']} | {gpu.get('name', '—').replace('NVIDIA GeForce ', '')} {gpu.get('vram_mib', 0) // 1024} GB | "
-            f"{hw['cpu']} | {hw['ram_bytes'] / 1024**3:.0f} GiB | {sysinfo['nvidia_driver']['version']} | "
+            f"{hw['cpu']} | {ram_desc(hw)} | {sysinfo['nvidia_driver']['version']} | "
             f"[summary](../{rel}/summary.md)" + (f"・[所見](../{rel}/notes.md)" if (d / "notes.md").exists() else "") + " |")
     conds: dict[str, dict] = {}
     for _, res, _ in items:
