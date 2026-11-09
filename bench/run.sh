@@ -102,7 +102,7 @@ elif [[ $JOB == user ]]; then
   # サービスはこのシェルの環境変数を引き継がないので、計測に関わるものだけを渡す
   systemctl --user reset-failed "$UNIT.service" 2>/dev/null || true
   ENVS=(--setenv=HF_HUB_OFFLINE=1)
-  while IFS= read -r v; do ENVS+=(--setenv="$v"); done < <(env | grep -E '^(PATH|HOME|LANG|CUDA_[A-Z_]+|HF_[A-Z_]+|QWEN_[A-Z_]+)=')
+  while IFS= read -r v; do ENVS+=(--setenv="$v"); done < <(env | grep -E '^(PATH|HOME|LANG|CUDA_[A-Z_]+|HF_[A-Z_]+|QWEN_[A-Z_]+|TRITON_[A-Z_]+)=')
   echo "== 計測（ユーザーのサービス $UNIT.service、MemoryHigh=$MEM_HIGH MemoryMax=$MEM_MAX MemorySwapMax=$MEM_SWAP_MAX）"
   trap 'echo; echo "止めるには systemctl --user stop $UNIT.service。再開は同じ --date で bench/run.sh"; exit 130' INT
   systemd-run --user --wait --pipe --quiet --unit="$UNIT" -p WorkingDirectory="$PWD" -p MemoryHigh="$MEM_HIGH" \

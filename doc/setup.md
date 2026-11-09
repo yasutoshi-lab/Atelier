@@ -55,6 +55,10 @@ UC 版は `QWEN_MODEL=uc scripts/download.sh` で、リビジョン `7959e65` �
   Web UI では、画面上部の状態が 🟢 になるまで待つ（🔴 ならログの末尾に原因が出る）
 - **`download.sh` が `404 Client Error` / `Entry Not Found` で止まる** → 配布元がリビジョン `7959e65` を消した可能性がある。
   取得済みのファイルはキャッシュに残っていれば使える
+- **Blackwell の GPU（RTX PRO 6000 など）とドライバ 575 で、サーバーが最初の生成（`dummy run`）で落ちる**（終了コード -4・-11、
+  ログに `Segfault encountered` と `cuModuleLoadData`）→ Triton が Blackwell 向けに使う `ptxas-blackwell` が CUDA 13.1 版で、
+  CUDA 12.x のドライバでは作ったカーネルを読み込めない。`serve.sh` は、ドライバが CUDA 13 未満なら `.venv` の CUDA 12.9 版の `ptxas` を
+  `TRITON_PTXAS_BLACKWELL_PATH` に設定して避ける。`generate.py` などで vLLM を直接使うときは、同じ環境変数を自分で付けるか、ドライバを 580 以上に上げる
 - **`setup.sh` が「torch から GPU が見えません」で止まる** → ドライバとビルドの組み合わせが合っていない。`--detect` の結果を見て、
   必要なら `--variant` で指定し直す
 
