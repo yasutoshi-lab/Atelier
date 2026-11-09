@@ -10,10 +10,12 @@
 # 完全精度（BF16）の DiT を使うときは、GGUF の代わりに環境変数 QWEN_TRANSFORMER_DIR に diffusers 形式の transformer の
 # ディレクトリ（公式の Qwen/Qwen-Image-2.1-Turbo の transformer/）を指定し、QWEN_OFFLOAD も指定する（bench/ の計測用）。
 # 起動した構成（モデル・量子化・オフロード方式・PID・ポート）は logs/server.json に書く（Web UI が読む）。
+# 待ち受けるアドレスは環境変数 HOST（既定 127.0.0.1。コンテナ（docker/Dockerfile.vllm）では 0.0.0.0）。
 # 使い方: scripts/serve.sh [PORT]   既定 8091
 set -euo pipefail
 cd "$(dirname "$0")/.."
 PORT=${1:-8091}
+HOST=${HOST:-127.0.0.1}
 
 if [[ -n ${QWEN_TRANSFORMER_DIR:-} ]]; then
   # 完全精度の DiT。量子化の自動選択はせず、オフロード方式は指定されたものを使う
@@ -40,9 +42,9 @@ if [[ -n ${QWEN_TRANSFORMER_DIR:-} ]]; then
   for e in "$BASE"/*; do [[ $(basename "$e") == transformer ]] || ln -s "$e" "$PIPE/"; done
   ln -s "$(realpath "$QWEN_TRANSFORMER_DIR")" "$PIPE/transformer"
   BASE=$PWD/$PIPE
-  ARGS=(--host 127.0.0.1 --port "$PORT" --vae-use-tiling --max-num-seqs 1)
+  ARGS=(--host "$HOST" --port "$PORT" --vae-use-tiling --max-num-seqs 1)
 else
-  ARGS=(--host 127.0.0.1 --port "$PORT"
+  ARGS=(--host "$HOST" --port "$PORT"
     --diffusion-quantization-config "{\"method\":\"gguf\",\"gguf_model\":\"${GGUF}\"}"
     --vae-use-tiling --max-num-seqs 1)
 fi

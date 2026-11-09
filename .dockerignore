@@ -1,0 +1,38 @@
+# docker/Dockerfile.* の build context（リポジトリのルート）から外すもの。
+# 各 Dockerfile は要るものだけを COPY する。ここは送る量を減らすためと、秘密・手元の生成物を入れないため。
+
+# git・エディタ
+.git
+.github
+**/.DS_Store
+
+# 秘密と手元の設定
+.env
+.env.*
+!.env.example
+.config/config.*.local.json
+
+# 依存と build の生成物（イメージの中で入れ直す）
+**/node_modules
+**/.venv
+**/.next
+**/__pycache__
+**/*.pyc
+**/*.egg-info
+**/.pytest_cache
+**/.ruff_cache
+**/*.tsbuildinfo
+apps/web/next-env.d.ts
+
+# データ・ログ・生成物・重み
+data
+logs
+outputs
+**/*.gguf
+**/*.safetensors
+
+# 計測と文書（イメージでは使わない）
+bench
+doc
+apps/web/e2e/.results
+apps/web/e2e/.screens

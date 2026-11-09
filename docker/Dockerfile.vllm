@@ -1,0 +1,76 @@
+# vLLM-Omni（Qwen-Image-2.1 の OpenAI 互換サーバー）。build context はリポジトリのルート。
+#   docker build -f docker/Dockerfile.vllm -t atelier-vllm .                         # cu130（ドライバ 580 以上）
+#   docker build -f docker/Dockerfile.vllm --build-arg VARIANT=cu129 -t atelier-vllm .  # cu129（ドライバ 575 など）
+#
+# 土台の判断（2026-11-10。doc/design/app-implementation-plan.md の Phase 5 手順 2）:
+#   公式の vllm/vllm-openai を土台にする。Docker Hub の manifest と image config（pull はせず、registry API で
+#   config だけ読んだ）で次を確かめた。
+#     - v0.32.0       … CUDA 13.0.2・Python 3.12・vLLM は v0.32.0 タグのコミット 5df63a7（GitHub の refs/tags/v0.32.0 と一致）。
+#                       amd64 の層は合計 9.2 GB
+#     - v0.32.0-cu129 … CUDA 12.9.1・Python 3.12・同じコミット。11.2 GB
+#     - v0.32.0-cu130 と v0.32.1 は無い（cu130 は無印のタグ）
+#   scripts/setup.sh が入れる組み合わせ（vLLM 0.32.0。cu130 は PyPI の標準版、cu129 は +cu129 版）と同じなので、
+#   nvidia/cuda ＋ setup.sh の手順で vLLM と PyTorch を入れ直すより取得も build も小さい。
+#   その上に、端末に依存しないもの（requirements.txt の vllm-omni・GGUF プラグイン・huggingface_hub・pillow-heif と、
+#   plugin/・packages/qwen_image_core の editable）を足す。vLLM と torch は土台の版に固定（constraints）して、入れ替わらないようにする。
+#   gradio（scripts/webui.py 用）は使わないので入れない。
+#
+# 起動は scripts/serve.sh（HOST=0.0.0.0）。量子化とオフロード方式はコンテナの中で scripts/autoconfig.py が
+# nvidia-smi と /proc/meminfo から選ぶ。モデルはホストの HF キャッシュを読み取り専用でマウントして使い（HF_HUB_OFFLINE=1）、
+# コンテナの中では取得しない。先にホストで ./setup.sh --no-serve を流しておく。
+# serve.sh が書く logs/server.json はコンテナの中（/app/logs）に残るだけで、ホストの logs/ には書かない。
+ARG VARIANT=cu130
+ARG VLLM_VERSION=0.32.0
+
+FROM vllm/vllm-openai:v${VLLM_VERSION} AS base-cu130
+FROM vllm/vllm-openai:v${VLLM_VERSION}-cu129 AS base-cu129
+
+FROM base-${VARIANT}
+ARG VARIANT
+ARG VLLM_VERSION
+
+COPY --from=ghcr.io/astral-sh/uv:0.12.5 /uv /usr/local/bin/uv
+
+# serve.sh は .venv/bin/python・.venv/bin/vllm と .venv/lib/python3*/site-packages（CUDA 12 の ptxas を探す）を見る。
+# 土台の Python（システムに入っている）を .venv として見せる
+WORKDIR /app
+RUN set -eux; \
+    mkdir -p .venv/bin .venv/lib/python3.12; \
+    ln -s "$(command -v python3)" .venv/bin/python; \
+    ln -s "$(command -v vllm)" .venv/bin/vllm; \
+    ln -s "$(python3 -c 'import sysconfig; print(sysconfig.get_paths()["purelib"])')" .venv/lib/python3.12/site-packages; \
+    .venv/bin/python -c "import vllm, torch; print('vllm', vllm.__version__, 'torch', torch.__version__, 'cuda', torch.version.cuda)"; \
+    .venv/bin/python -c "import vllm, sys; sys.exit(0 if vllm.__version__.split('+')[0] == '${VLLM_VERSION}' else 'vLLM の版が ${VLLM_VERSION} ではありません: ' + vllm.__version__)"
+
+# 端末に依存しないもの。plugin と qwen_image_core は editable で入れる（requirements.txt と同じ）
+COPY requirements.txt ./
+COPY plugin ./plugin
+COPY packages/qwen_image_core ./packages/qwen_image_core
+RUN --mount=type=cache,target=/root/.cache/uv \
+    set -eux; \
+    .venv/bin/python -c "import importlib.metadata as m; print('vllm==' + m.version('vllm')); print('torch==' + m.version('torch'))" > /tmp/constraints.txt; \
+    grep -v '^gradio' requirements.txt > /tmp/requirements.txt; \
+    uv pip install --system --constraint /tmp/constraints.txt -r /tmp/requirements.txt; \
+    .venv/bin/python -c "import vllm, vllm_omni, vllm_gguf_plugin, qwen21_gguf_patch, qwen_image_core; print('vllm_omni', vllm_omni.__version__)"
+
+COPY scripts/serve.sh scripts/autoconfig.py ./scripts/
+
+# 非 root で動かす。HF キャッシュは読み取り専用でマウントされるので、vLLM・Triton・torch.compile の作業用のキャッシュは HOME に置く
+RUN useradd --create-home --uid 10001 atelier \
+ && mkdir -p /app/logs /app/outputs \
+ && chown -R atelier:atelier /app/logs /app/outputs
+USER atelier
+ENV HOME=/home/atelier \
+    HF_HUB_CACHE=/hf/hub \
+    HF_HUB_OFFLINE=1 \
+    HOST=0.0.0.0 \
+    VLLM_NO_USAGE_STATS=1 \
+    DO_NOT_TRACK=1
+
+EXPOSE 8091
+HEALTHCHECK --interval=15s --timeout=5s --start-period=600s --retries=3 \
+  CMD ["python3", "-c", "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8091/health', timeout=4).status == 200 else 1)"]
+
+# 土台の ENTRYPOINT（vllm serve）を外し、serve.sh から起こす
+ENTRYPOINT []
+CMD ["scripts/serve.sh", "8091"]
