@@ -26,6 +26,9 @@ test.beforeEach(async ({ context, baseURL }) => {
 });
 
 const PRIMARY = 44;
+// 8×8 の灰色の PNG（参考画像の確認用）
+const TINY_PNG =
+  "iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAIAAABLbSncAAAAD0lEQVR4nGNowAEYhpYEAILzYAGc7g8kAAAAAElFTkSuQmCC";
 const MINIMUM = 24;
 
 /** 1 つの部品が size×size 以上か。 */
@@ -117,6 +120,23 @@ test("モバイルで 生成 → ジョブ → ライブラリ → アカウン�
   expect(barBox.y + barBox.height).toBeLessThanOrEqual(844);
   expect(barBox.y + barBox.height).toBeGreaterThan(844 - 4);
 
+  const refFull = page.locator("[data-testid=fullscreen][open]");
+  // 参考画像は、軽く触れると全画面で見られる（モバイルの小さな四角にはボタンを置かない）
+  await page.locator('input[type="file"][accept^="image/"]').first().setInputFiles({
+    name: "ref.png",
+    mimeType: "image/png",
+    buffer: Buffer.from(TINY_PNG, "base64"),
+  });
+  const refItem = page.locator("[data-ref-index]").first();
+  await expect(refItem).toBeVisible();
+  await refItem.tap({ position: { x: 12, y: 28 } }); // 右上の「外す」を避ける
+  await expect(refFull).toBeVisible();
+  await expect(refFull.getByRole("img", { name: "参考画像 1" })).toBeVisible();
+  await refFull.getByRole("button", { name: "閉じる" }).tap();
+  await expect(refFull).toBeHidden();
+  await refItem.getByRole("button", { name: "参考画像 1 を外す" }).tap();
+  await expect(refItem).toBeHidden();
+
   const prompt = page.getByRole("textbox", { name: "プロンプト" });
   await prompt.fill(`e2e mobile: 雨上がりの路地裏 ${Date.now()}`);
   const submit = page.getByRole("button", { name: /生成する/ });
@@ -177,8 +197,24 @@ test("モバイルで 生成 → ジョブ → ライブラリ → アカウン�
   await expect(viewer.getByRole("button", { name: "次の画像" })).toBeDisabled();
   await viewer.getByRole("button", { name: "前の画像" }).tap();
   await expect(viewer.getByRole("heading")).toHaveText("結果 01");
+  // 全画面（#72）: 画面いっぱいに出し、左右の「‹ ›」で移り、閉じると拡大に戻る
+  await viewer.getByRole("button", { name: "全画面" }).tap();
+  const full = page.locator("[data-testid=fullscreen][open]");
+  await expect(full).toBeVisible();
+  await expect(full.getByText("1 / 2")).toBeVisible();
+  const fullImg = (await full.getByRole("img").boundingBox())!;
+  expect(fullImg.height, "画像が画面の高さの半分以上").toBeGreaterThan(844 / 2);
+  await expectSidesBeside(full, full.getByRole("img"));
+  await expectMinimumTargets(page);
+  await shot(page, "fullscreen");
+  await full.getByRole("button", { name: "次の画像" }).tap();
+  await expect(full.getByText("2 / 2")).toBeVisible();
+  await full.getByRole("button", { name: "閉じる" }).tap();
+  await expect(full).toBeHidden();
+  await expect(viewer.getByRole("heading")).toHaveText("結果 02");
   await viewer.getByRole("button", { name: "閉じる" }).tap();
   await expect(viewer).toBeHidden();
+
 
   // ── ジョブ ──
   await tabs.getByRole("link", { name: "ジョブ" }).tap();
@@ -213,6 +249,17 @@ test("モバイルで 生成 → ジョブ → ライブラリ → アカウン�
   await detail.getByRole("button", { name: "次の画像" }).tap();
   await expect(detail.getByText(`2 / ${count}`)).toBeVisible();
   await expect(page).toHaveURL(new RegExp(`image=${await thumbs.nth(1).getAttribute("data-image-id")}`));
+  await detail.getByRole("button", { name: "前の画像" }).tap();
+  await expect(detail.getByText(`1 / ${count}`)).toBeVisible();
+  // 詳細から全画面へ。一覧の中で移り、閉じると最後に見た画像の詳細になる
+  await detail.getByRole("button", { name: "全画面で見る" }).tap();
+  const libFull = page.locator("[data-testid=fullscreen][open]");
+  await expect(libFull.getByText(`1 / ${count}`)).toBeVisible();
+  await libFull.getByRole("button", { name: "次の画像" }).tap();
+  await expect(libFull.getByText(`2 / ${count}`)).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(libFull).toBeHidden();
+  await expect(detail.getByText(`2 / ${count}`)).toBeVisible();
   await detail.getByRole("button", { name: "前の画像" }).tap();
   await expect(detail.getByText(`1 / ${count}`)).toBeVisible();
   await page.keyboard.press("Escape");

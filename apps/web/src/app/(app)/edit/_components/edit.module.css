@@ -452,7 +452,15 @@ button.compareFrame {
 }
 
 .caption {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 6px;
   font-size: 11px;
+}
+
+.captionButton {
+  margin-left: auto;
 }
 
 .resultActions {

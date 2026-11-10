@@ -220,6 +220,43 @@
   outline-offset: 0;
 }
 
+/* 参考画像を全画面で見る（左下。縦横比の表示が右下にあるため） */
+.refFull {
+  position: absolute;
+  left: 4px;
+  bottom: 4px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: rgba(14, 15, 17, 0.72);
+  color: var(--ink2);
+  cursor: pointer;
+  opacity: 0;
+}
+
+.refItem:hover .refFull,
+.refItem:focus-within .refFull,
+.refFull:focus-visible {
+  opacity: 1;
+}
+
+.refFull:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: 0;
+}
+
+/* マウスの無い端末（タブレットなど）では、全画面のボタンを常に出す */
+@media (hover: none) {
+  .refFull {
+    opacity: 1;
+  }
+}
+
 .refAdd {
   display: flex;
   align-items: center;

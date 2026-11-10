@@ -6,6 +6,7 @@
 // - 番号と、プロンプトでの呼び方（the first image など）を添える。最後の 1 枚が縦横比を決める
 
 import { useId, useRef, useState } from "react";
+import { Fullscreen, FullscreenButton } from "@/components/media/Fullscreen";
 import { cx } from "@/components/ui";
 import { MAX_REF_IMAGES, ratioLabel } from "./form";
 import styles from "./generate.module.css";
@@ -30,6 +31,8 @@ export function RefImages({ items, onAdd, onRemove, onMove, compact, disabled, l
   const inputId = useId();
   const rootRef = useRef<HTMLDivElement>(null);
   const [dragging, setDragging] = useState<number | null>(null);
+  // 全画面で見ている参考画像（ダブルクリック・Enter・右下のボタンで開く。#72）
+  const [viewing, setViewing] = useState<number | null>(null);
   const [over, setOver] = useState<number | null>(null);
   const [dropActive, setDropActive] = useState(false);
   const press = useRef<{ index: number; timer: ReturnType<typeof setTimeout> | null; active: boolean; pointerId: number } | null>(null);
@@ -42,7 +45,7 @@ export function RefImages({ items, onAdd, onRemove, onMove, compact, disabled, l
 
   function onPointerDown(e: React.PointerEvent<HTMLElement>, index: number) {
     if (disabled || (e.pointerType === "mouse" && e.button !== 0)) return;
-    if ((e.target as HTMLElement).closest("button[data-remove]")) return;
+    if ((e.target as HTMLElement).closest("button[data-remove], button[data-fullscreen]")) return;
     const state = { index, timer: null as ReturnType<typeof setTimeout> | null, active: false, pointerId: e.pointerId };
     const activate = () => {
       state.active = true;
@@ -64,6 +67,21 @@ export function RefImages({ items, onAdd, onRemove, onMove, compact, disabled, l
     if (i != null) setOver(i);
   }
 
+  // 指で軽く触れて離した（長押しの並べ替えにならなかった）ら、全画面で見る（#72。モバイルの小さな四角にはボタンを置けない）。
+  // 開くのは続く click のとき。pointerup で開くと、その click が開いたばかりの全画面の背景に当たって閉じてしまう
+  const tapped = useRef<number | null>(null);
+  function onPointerUp(e: React.PointerEvent<HTMLElement>) {
+    const p = press.current;
+    tapped.current = p && p.pointerId === e.pointerId && !p.active && e.pointerType !== "mouse" ? p.index : null;
+    endPress(e);
+  }
+
+  function onClick(index: number) {
+    if (tapped.current !== index) return;
+    tapped.current = null;
+    setViewing(index);
+  }
+
   function endPress(e: React.PointerEvent<HTMLElement>) {
     const p = press.current;
     if (!p || p.pointerId !== e.pointerId) return;
@@ -81,6 +99,12 @@ export function RefImages({ items, onAdd, onRemove, onMove, compact, disabled, l
   }
 
   function onKeyDown(e: React.KeyboardEvent<HTMLElement>, index: number) {
+    if (e.key === "Enter") {
+      // 全画面で見る（#72）
+      e.preventDefault();
+      setViewing(index);
+      return;
+    }
     if (disabled) return;
     let to: number | null = null;
     if (e.key === "ArrowLeft") to = index - 1;
@@ -149,9 +173,11 @@ export function RefImages({ items, onAdd, onRemove, onMove, compact, disabled, l
             )}
             onPointerDown={(e) => onPointerDown(e, i)}
             onPointerMove={onPointerMove}
-            onPointerUp={endPress}
+            onPointerUp={onPointerUp}
             onPointerCancel={endPress}
             onKeyDown={(e) => onKeyDown(e, i)}
+            onClick={() => onClick(i)}
+            onDoubleClick={() => setViewing(i)}
             onContextMenu={(e) => e.preventDefault()}
           >
             {/* eslint-disable-next-line @next/next/no-img-element -- object URL（Next の画像最適化は使わない） */}
@@ -164,6 +190,7 @@ export function RefImages({ items, onAdd, onRemove, onMove, compact, disabled, l
                 {ratio ? <span className={cx("mono", styles.refRatio)}>{ratio}</span> : null}
               </>
             )}
+            {compact ? null : <FullscreenButton onClick={() => setViewing(i)} label={`参考画像 ${i + 1} を全画面で見る`} className={styles.refFull} />}
             <button
               type="button"
               data-remove
@@ -208,11 +235,17 @@ export function RefImages({ items, onAdd, onRemove, onMove, compact, disabled, l
         <div key={`slot-${i}`} className={styles.refSlot} aria-hidden="true" />
       ))}
       <span id={`${inputId}-howto`} className="visually-hidden">
-        ← → で順番を変え、Delete で外します。押したまま動かしても並べ替えられます。
+        ← → で順番を変え、Delete で外し、Enter で全画面で見ます。押したまま動かしても並べ替えられます。
       </span>
       <span className="visually-hidden" role="status">
         {live}
       </span>
+      <Fullscreen
+        images={items.map((item, i) => ({ src: item.url, alt: `参考画像 ${i + 1}` }))}
+        index={viewing != null && viewing < items.length ? viewing : null}
+        onIndex={setViewing}
+        onClose={() => setViewing(null)}
+      />
     </div>
   );
 }

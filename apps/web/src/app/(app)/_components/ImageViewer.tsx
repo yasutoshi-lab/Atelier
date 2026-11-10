@@ -2,9 +2,10 @@
 
 // 結果の拡大（ui-requirements 5.1 節「結果の表示」）。<dialog> で開き、Esc・背景・「閉じる」で閉じる。
 // 同じ一覧（ジョブの結果・この画面の結果）の前後の画像へは、画像の左右の「‹ ›」・←→ キー・左右のスワイプで移る。
-// 「編集」「同じ条件でもう 1 枚」「シードを固定してもう 1 枚」「ダウンロード」「ライブラリで開く」。
+// 「全画面」（画像のダブルクリックでも）「編集」「同じ条件でもう 1 枚」「シードを固定してもう 1 枚」「ダウンロード」「ライブラリで開く」。
 
 import { useEffect, useId, useRef, useState } from "react";
+import { Fullscreen } from "@/components/media/Fullscreen";
 import { StepCount, StepSides, stepKeys, useSwipe } from "@/components/media/StepNav";
 import { Button, ButtonLink } from "@/components/ui";
 import { fileUrl } from "@/lib/jobs";
@@ -36,6 +37,8 @@ export function ImageViewer({ images, index, onIndex, onClose, onAgain, busy }: 
   const ref = useRef<HTMLDialogElement>(null);
   const titleId = useId();
   const [copied, setCopied] = useState(false);
+  // 全画面で見ているか。前後へ移るのは拡大と同じ index（閉じると、最後に見た画像の拡大に戻る）
+  const [full, setFull] = useState(false);
   const image = index != null ? (images[index] ?? null) : null;
   const step = (delta: -1 | 1) => {
     if (index == null) return;
@@ -103,10 +106,14 @@ export function ImageViewer({ images, index, onIndex, onClose, onAgain, busy }: 
               height={image.height ?? undefined}
               className={styles.viewerImg}
               draggable={false}
+              onDoubleClick={() => setFull(true)}
               {...swipe}
             />
           </StepSides>
           <div className={styles.viewerActions}>
+            <Button size="sm" variant="ghost" onClick={() => setFull(true)}>
+              全画面
+            </Button>
             <ButtonLink href={`/edit?image=${encodeURIComponent(image.id)}`} size="sm">
               編集
             </ButtonLink>
@@ -127,6 +134,16 @@ export function ImageViewer({ images, index, onIndex, onClose, onAgain, busy }: 
           </div>
         </div>
       ) : null}
+      <Fullscreen
+        images={images.map((im) => ({
+          src: fileUrl(im.id),
+          alt: im.prompt || "生成した画像",
+          label: `結果${im.label ? ` ${im.label}` : ""}`,
+        }))}
+        index={full && image ? index : null}
+        onIndex={onIndex}
+        onClose={() => setFull(false)}
+      />
     </dialog>
   );
 }
