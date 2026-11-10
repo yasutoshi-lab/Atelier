@@ -9,7 +9,8 @@
 
 ## 画面へ戻す形
 
-`{ALLOWED_ORIGINS[0]}{path}?result=<kind>[&login=<github_login>]`。kind は auth.py の docstring。
+`{app_origin}{path}?result=<kind>[&login=<github_login>]`。kind は auth.py の docstring。
+`app_origin`（app/config.py）は GITHUB_REDIRECT_URL のオリジン。無ければ ALLOWED_ORIGINS の先頭。
 `next` は同一オリジンの相対パス（`/` で始まり `//`・`/\\` で始まらない）だけ受け、それ以外は `/`。
 """
 
@@ -57,7 +58,7 @@ def page_url(settings: Settings, path: str, **query: str | None) -> str:
     items = [(k, v) for k, v in parse_qsl(parts.query, keep_blank_values=True) if k not in query]
     items += [(k, v) for k, v in query.items() if v is not None]
     rel = urlunsplit(("", "", parts.path or "/", urlencode(items), parts.fragment))
-    return f"{settings.ALLOWED_ORIGINS[0]}{rel}"
+    return f"{settings.app_origin}{rel}"
 
 
 def redirect(url: str) -> RedirectResponse:

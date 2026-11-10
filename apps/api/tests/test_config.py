@@ -27,3 +27,12 @@ def test_env_values(monkeypatch: pytest.MonkeyPatch) -> None:
     assert s.COOKIE_SECURE is True
     assert s.DEBUG is False
     assert s.github_redirect_url == "http://localhost:3000/api/auth/github/callback"
+
+
+def test_app_origin_follows_github_redirect_url(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("ALLOWED_ORIGINS", "http://localhost:3000,http://192.168.11.14:3000")
+    monkeypatch.delenv("GITHUB_REDIRECT_URL", raising=False)
+    assert Settings().app_origin == "http://localhost:3000"
+    # LAN の IP で開くときは、GitHub から戻る先と画面を同じオリジンにする
+    monkeypatch.setenv("GITHUB_REDIRECT_URL", "http://192.168.11.14:3000/api/auth/github/callback")
+    assert Settings().app_origin == "http://192.168.11.14:3000"

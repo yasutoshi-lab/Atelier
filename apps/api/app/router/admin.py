@@ -256,7 +256,7 @@ async def remove_allowlist(
 
 class InviteRow(BaseModel):
     id: uuid.UUID
-    # 画面の URL（{ALLOWED_ORIGINS[0]}/invite/<code>）と code
+    # 画面の URL（{app_origin}/invite/<code>。app/config.py）と code
     url: str
     code: str
     expires_at: datetime
