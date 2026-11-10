@@ -13,6 +13,7 @@ import { Button, ButtonHint, cx, Notice, Progress, Spinner, TextArea, TextInput 
 import { imageTitle } from "@/components/media/format";
 import { useTrackedJob } from "@/components/media/jobs";
 import { LibraryPicker } from "@/components/media/LibraryPicker";
+import { RequestHistory } from "@/components/media/RequestHistory";
 import { Sheet } from "@/components/media/Sheet";
 import { isImageFile, uploadImages } from "@/components/media/upload";
 import { api, ApiError } from "@/lib/api";
@@ -24,6 +25,7 @@ import { loadForm, saveForm } from "@/lib/persist";
 import type { Job, JobAccepted, LibraryImage } from "@/lib/types";
 import {
   buildDescribeBody,
+  DEFAULT_DESCRIBE_FORM,
   describeResult,
   loadDescribeForm,
   MAX_IMAGES,
@@ -191,6 +193,27 @@ function DescribeForm() {
     }
   }
 
+  /** 履歴から選んだリクエスト: 画像・指示・最大トークン数・temperature を戻し、その説明文を出す */
+  function openRequest(picked: Job) {
+    const p = picked.params;
+    patch({
+      imageIds: (picked.ref_image_ids ?? []).slice(0, MAX_IMAGES),
+      prompt: String(p.prompt ?? DEFAULT_DESCRIBE_FORM.prompt),
+      maxTokens: p.max_tokens != null ? String(p.max_tokens) : DEFAULT_DESCRIBE_FORM.maxTokens,
+      temperature: p.temperature != null ? String(p.temperature) : DEFAULT_DESCRIBE_FORM.temperature,
+      currentJobId: picked.id,
+    });
+    setErrors({});
+    setNotice(null);
+  }
+
+  /** 「＋ 新規」: 画像・指示・条件を既定に戻し、結果を外す（前のリクエストは履歴に残る） */
+  function newRequest() {
+    patch({ ...DEFAULT_DESCRIBE_FORM, imageIds: [], currentJobId: null });
+    setErrors({});
+    setNotice(null);
+  }
+
   async function cancel() {
     if (!job) return;
     setCancelling(true);
@@ -268,6 +291,13 @@ function DescribeForm() {
         }}
       >
         <div className={styles.panelBody}>
+          <RequestHistory
+            kind="describe"
+            currentJobId={form.currentJobId}
+            onSelect={openRequest}
+            onNew={newRequest}
+            disabled={submitting}
+          />
           <div className={styles.card}>
             {/* 画像 */}
             <div className={styles.imagesBlock}>

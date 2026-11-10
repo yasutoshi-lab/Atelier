@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   buildImagesQuery,
+  buildRequestsQuery,
   DEFAULT_FILTERS,
   filtersFromSearch,
   filtersToSearch,
@@ -41,7 +42,7 @@ describe("ライブラリのクエリ", () => {
   });
 
   it("URL との行き来", () => {
-    const f = { q: "傘", kind: "generated" as const, from: "2026-11-01", to: "", size: "1024x1024", favorite: true };
+    const f = { ...DEFAULT_FILTERS, q: "傘", kind: "generated" as const, from: "2026-11-01", size: "1024x1024", favorite: true };
     const s = filtersToSearch(f, "img-9");
     const back = new URLSearchParams(s);
     expect(back.get("image")).toBe("img-9");
@@ -50,6 +51,28 @@ describe("ライブラリのクエリ", () => {
     expect(filtersFromSearch(new URLSearchParams("kind=nope&from=x&favorite=0"))).toEqual(DEFAULT_FILTERS);
     expect(hasFilters(DEFAULT_FILTERS)).toBe(false);
     expect(hasFilters(f)).toBe(true);
+  });
+
+  it("リクエストの表示: 一覧は /api/images/requests、開いたフォルダは job_id で絞る", () => {
+    const job = "0b0f6c1e-3a1c-4f43-9a3a-6f6f2f0f4a11";
+    const f = { ...DEFAULT_FILTERS, view: "requests" as const, favorite: true };
+    const list = new URL(buildRequestsQuery(f), "http://x");
+    expect(list.pathname).toBe("/api/images/requests");
+    expect(Object.fromEntries(list.searchParams)).toEqual({ favorite: "true", limit: "48" });
+    expect(params(buildImagesQuery({ ...f, job }))).toEqual({ favorite: "true", job_id: job, limit: "48" });
+    // 画像の表示では job を使わない
+    expect(params(buildImagesQuery({ ...DEFAULT_FILTERS, job }))).toEqual({ limit: "48" });
+
+    const s = filtersToSearch({ ...f, job }, "img-1");
+    const back = new URLSearchParams(s);
+    expect(back.get("view")).toBe("requests");
+    expect(back.get("job")).toBe(job);
+    expect(filtersFromSearch(back)).toEqual({ ...f, job });
+    // 読めない job・画像の表示の job は捨てる
+    expect(filtersFromSearch(new URLSearchParams("view=requests&job=x")).job).toBe("");
+    expect(filtersFromSearch(new URLSearchParams(`job=${job}`))).toEqual(DEFAULT_FILTERS);
+    // 表示の切り替えは絞り込みに数えない
+    expect(hasFilters({ ...DEFAULT_FILTERS, view: "requests", job })).toBe(false);
   });
 
   it("期間のチップ", () => {

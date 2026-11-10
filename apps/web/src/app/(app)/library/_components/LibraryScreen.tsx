@@ -32,6 +32,7 @@ import { Detail } from "./Detail";
 import { Filters } from "./Filters";
 import styles from "./library.module.css";
 import { MobileDetail } from "./MobileDetail";
+import { Requests } from "./Requests";
 
 export function LibraryScreen() {
   const router = useRouter();
@@ -46,8 +47,12 @@ export function LibraryScreen() {
   const { data: settingsData } = useSWR<SettingsEnvelope>(SETTINGS_KEY, { revalidateOnFocus: false });
   const view = parseSettings(settingsData?.settings).library;
 
+  // リクエストの表示でフォルダを開いていなければ、画像の一覧は読まない（フォルダの一覧を出す）
+  const showRequests = filters.view === "requests" && !filters.job;
+  const inFolder = filters.view === "requests" && !!filters.job;
   const { data, error, isLoading, isValidating, size, setSize, mutate } = useSWRInfinite<ImageList>(
     (index, prev: ImageList | null) => {
+      if (showRequests) return null;
       if (index === 0) return buildImagesQuery(filters);
       return prev?.next_cursor ? buildImagesQuery(filters, prev.next_cursor) : null;
     },
@@ -147,14 +152,39 @@ export function LibraryScreen() {
       {isMobile ? filtersUi : <HeaderActions>{filtersUi}</HeaderActions>}
 
       <div className={styles.listPane}>
+        {showRequests ? (
+          <Requests
+            filters={filters}
+            onOpen={(job) => setFilters({ ...filters, job })}
+            onClearFilters={() => setFilters({ ...DEFAULT_FILTERS, view: "requests" })}
+          />
+        ) : null}
+        {inFolder ? (
+          <div className={styles.folderHead}>
+            <Button size="sm" variant="ghost" onClick={() => setFilters({ ...filters, job: "" })}>
+              ← リクエスト一覧
+            </Button>
+            {items[0] ? (
+              <>
+                <h2 className={styles.folderTitle} data-testid="library-folder">
+                  {items[0].prompt_ja || items[0].prompt || "（プロンプトなし）"}
+                </h2>
+                <span className="muted mono">
+                  {items.length}
+                  {hasMore ? "+" : ""} 枚
+                </span>
+              </>
+            ) : null}
+          </div>
+        ) : null}
         {error && !data ? <Notice tone="err">{describeError(error)}</Notice> : null}
         {isLoading ? <Skeleton columns={view.columns} /> : null}
-        {!isLoading && !error && items.length === 0 ? (
+        {!showRequests && !isLoading && !error && items.length === 0 ? (
           filtered ? (
             <EmptyState
               title="条件に合う画像がありません"
               description="検索の言葉や絞り込みを変えてみてください。"
-              action={<Button onClick={() => setFilters(DEFAULT_FILTERS)}>絞り込みを外す</Button>}
+              action={<Button onClick={() => setFilters({ ...DEFAULT_FILTERS, view: filters.view, job: filters.job })}>絞り込みを外す</Button>}
             />
           ) : (
             <EmptyState

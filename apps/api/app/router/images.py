@@ -36,10 +36,12 @@ from app.service.library import (
     ImageFilter,
     ImageList,
     LineageOut,
+    RequestList,
     decode_cursor,
     image_detail,
     lineage,
     list_images,
+    list_requests,
 )
 
 router = APIRouter(prefix="/api/images", tags=["images"])
@@ -111,30 +113,19 @@ def _parse_when(value: str, field: str, *, end: bool) -> datetime:
     return at if at.tzinfo else at.replace(tzinfo=UTC)
 
 
-@router.get("")
-async def list_library(
-    user: CurrentUser,
-    db: DbSession,
-    q: Annotated[str | None, Query(max_length=200, description="プロンプトの部分一致")] = None,
-    kind: Annotated[
-        str | None, Query(description="カンマ区切り（generated,edited,uploaded）。既定は生成と編集")
-    ] = None,
-    from_: Annotated[str | None, Query(alias="from")] = None,
-    to: str | None = None,
-    size: str | None = None,
-    favorite: bool | None = None,
-    cursor: str | None = None,
-    limit: Annotated[int, Query(ge=1, le=100)] = 40,
-) -> ImageList:
-    """ライブラリの一覧（新しい順）。続きは `next_cursor` を `cursor` に渡す。
-
-    - `q`: `prompt`（送った英語）か `prompt_ja`（元の日本語）の部分一致（大文字小文字を区別しない）
-    - `from` / `to`: `YYYY-MM-DD`（UTC。to はその日を含む）か ISO 8601 の日時（to は含まない）。
-      日本時間の日付で絞るなら `2026-11-10T00:00:00+09:00` の形で送る
-    - `size`: `1024x1024` の形。`favorite`: true / false
-    - 印（mark）は出さない。アップロードは `kind=uploaded` を指定したときだけ
-    """
-    f = ImageFilter(limit=limit, favorite=favorite)
+def _library_filter(
+    *,
+    q: str | None,
+    kind: str | None,
+    from_: str | None,
+    to: str | None,
+    size: str | None,
+    favorite: bool | None,
+    cursor: str | None,
+    limit: int,
+    job_id: uuid.UUID | None = None,
+) -> ImageFilter:
+    f = ImageFilter(limit=limit, favorite=favorite, job_id=job_id)
     if q and q.strip():
         f.q = q.strip()
     if kind:
@@ -161,7 +152,79 @@ async def list_library(
             f.cursor = decode_cursor(cursor)
         except ValueError:
             raise _invalid("cursor", "cursor が正しくありません") from None
+    return f
+
+
+@router.get("")
+async def list_library(
+    user: CurrentUser,
+    db: DbSession,
+    q: Annotated[str | None, Query(max_length=200, description="プロンプトの部分一致")] = None,
+    kind: Annotated[
+        str | None, Query(description="カンマ区切り（generated,edited,uploaded）。既定は生成と編集")
+    ] = None,
+    from_: Annotated[str | None, Query(alias="from")] = None,
+    to: str | None = None,
+    size: str | None = None,
+    favorite: bool | None = None,
+    job_id: Annotated[uuid.UUID | None, Query(description="1 つのリクエストの画像だけ")] = None,
+    cursor: str | None = None,
+    limit: Annotated[int, Query(ge=1, le=100)] = 40,
+) -> ImageList:
+    """ライブラリの一覧（新しい順）。続きは `next_cursor` を `cursor` に渡す。
+
+    - `q`: `prompt`（送った英語）か `prompt_ja`（元の日本語）の部分一致（大文字小文字を区別しない）
+    - `from` / `to`: `YYYY-MM-DD`（UTC。to はその日を含む）か ISO 8601 の日時（to は含まない）。
+      日本時間の日付で絞るなら `2026-11-10T00:00:00+09:00` の形で送る
+    - `size`: `1024x1024` の形。`favorite`: true / false
+    - `job_id`: そのリクエスト（ジョブ）で作った画像だけ（ライブラリのフォルダの中身）
+    - 印（mark）は出さない。アップロードは `kind=uploaded` を指定したときだけ
+    """
+    f = _library_filter(
+        q=q,
+        kind=kind,
+        from_=from_,
+        to=to,
+        size=size,
+        favorite=favorite,
+        cursor=cursor,
+        limit=limit,
+        job_id=job_id,
+    )
     return await list_images(db, user, f)
+
+
+@router.get("/requests")
+async def list_library_requests(
+    user: CurrentUser,
+    db: DbSession,
+    q: Annotated[str | None, Query(max_length=200, description="プロンプトの部分一致")] = None,
+    kind: Annotated[str | None, Query(description="カンマ区切り（generated,edited）")] = None,
+    from_: Annotated[str | None, Query(alias="from")] = None,
+    to: str | None = None,
+    size: str | None = None,
+    favorite: bool | None = None,
+    cursor: str | None = None,
+    limit: Annotated[int, Query(ge=1, le=100)] = 40,
+) -> RequestList:
+    """リクエスト（1 回の生成・編集）ごとにまとめた一覧。絞り込みは `GET /api/images` と同じ。
+
+    合う画像が 1 枚でもあるリクエストを、合う画像のうち新しいものの順に並べる。`count`・`covers` は
+    合う画像だけで数える。中身は `GET /api/images?job_id=` で読む。
+    """
+    f = _library_filter(
+        q=q,
+        kind=kind,
+        from_=from_,
+        to=to,
+        size=size,
+        favorite=favorite,
+        cursor=cursor,
+        limit=limit,
+    )
+    if ImageKind.UPLOADED in f.kinds:
+        raise _invalid("kind", "リクエストの一覧の kind は generated・edited です")
+    return await list_requests(db, user, f)
 
 
 @router.get("/{image_id}")

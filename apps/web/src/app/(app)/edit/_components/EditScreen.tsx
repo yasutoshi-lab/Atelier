@@ -3,6 +3,8 @@
 // 編集（/edit）。見た目の正本は mocks/pc/02（描く）・14（結果）・mobile/05、機能は ui-requirements 5.3 節。
 // - 元画像は ?image=<id>（ライブラリ・生成結果の「編集」から来る）。ライブラリから選び直す・アップロードもできる
 // - 送ったジョブは ?job=<id>。終わったら、キャンバスの代わりに元画像と結果を並べる
+// - 「履歴」から選ぶと、そのリクエストの元画像・指示・方法を戻して結果を出す（?image= と ?job= を差し替える）。
+//   印は戻さない（結果の「印を見せる」で送った印を見られる）。「＋ 新規」で元画像も指示も空にする
 // - 指示と方法は localStorage に残す。印（ストローク）は画面の中だけ（元画像が変わったら消す）
 // - 送信は POST /api/jobs/edit（multipart。印はストロークだけの透過 PNG）
 
@@ -13,6 +15,7 @@ import { Button, ButtonHint, ButtonLink, cx, Dialog, Notice, Progress, Segmented
 import { imageTitle } from "@/components/media/format";
 import { useTrackedJob } from "@/components/media/jobs";
 import { LibraryPicker } from "@/components/media/LibraryPicker";
+import { RequestHistory } from "@/components/media/RequestHistory";
 import { useTranslator } from "@/components/media/translate";
 import { isImageFile, uploadImages } from "@/components/media/upload";
 import { api, ApiError } from "@/lib/api";
@@ -140,6 +143,32 @@ function EditForm() {
   const busy = submitting || translating != null;
   const hint = needsMarkHint(form.method, form.instruction);
   const sendPrompt = buildEditPrompt(form.method, form.instruction);
+
+  /** 履歴から選んだリクエスト: 元画像・指示・方法を戻し、その結果を出す */
+  function openRequest(picked: Job) {
+    const p = picked.params;
+    patch({
+      method: p.method === "mark" ? "mark" : "whole",
+      instruction: String(p.instruction ?? ""),
+      instructionJa: p.instruction_ja ? String(p.instruction_ja) : null,
+      undoInstruction: null,
+    });
+    setErrors({});
+    setNotice(null);
+    setSentStrokes([]);
+    setShowMark(false);
+    setCompareId(null);
+    goTo((picked as EditJob).source_image_id ?? null, picked.id);
+  }
+
+  /** 「＋ 新規」: 元画像と指示を空にする（前のリクエストは履歴に残る） */
+  function newRequest() {
+    patch({ instruction: "", instructionJa: null, undoInstruction: null });
+    setErrors({});
+    setNotice(null);
+    setSentStrokes([]);
+    goTo(null, null);
+  }
 
   async function submit() {
     if (busy || active) return;
@@ -275,6 +304,7 @@ function EditForm() {
         }}
       >
         <div className={styles.panelBody}>
+          <RequestHistory kind="edit" currentJobId={jobId} onSelect={openRequest} onNew={newRequest} disabled={submitting} />
           {/* 元画像 */}
           <div className={styles.block}>
             <div className={cx(styles.labelRow, styles.pcOnly)}>

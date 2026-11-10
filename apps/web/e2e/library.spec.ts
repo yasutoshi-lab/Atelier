@@ -224,3 +224,92 @@ test("モバイル 390: ライブラリ・編集・説明", async ({ browser, ba
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/mobile-describe.png` });
   await context.close();
 });
+
+test("リクエストの履歴（新規・選び直し）とライブラリのフォルダ", async ({ page, context, baseURL }) => {
+  await login(context, baseURL!);
+  const stamp = Date.now();
+  // 2 枚のリクエストを 1 つ、1 枚のリクエストを 1 つ作る
+  const origin = new URL(process.env.E2E_BASE_URL ?? "http://localhost:3103").origin;
+  const res = await page.request.post("/api/jobs/generate", {
+    multipart: { prompt: `two kites ${stamp}`, prompt_ja: `凧が二つ ${stamp}`, size: "1024x1024", n: "2", seed: "7" },
+    headers: { Origin: origin },
+  });
+  expect(res.status()).toBe(201);
+  const two = (await res.json()) as { job: JobJson };
+  await waitJob(page.request, two.job.id);
+  const one = await generateOne(page, `one lantern ${stamp}`, `提灯がひとつ ${stamp}`);
+
+  // ── 生成の画面: 履歴から選ぶと条件が戻り、結果が出る ──
+  await page.goto("/");
+  const prompt = page.getByRole("textbox", { name: "プロンプト" });
+  await page.getByTestId("request-history").click();
+  const history = page.getByRole("dialog", { name: "履歴" });
+  await expect(history).toBeVisible();
+  const item = history.locator(`[data-testid="history-item"][data-job-id="${two.job.id}"]`);
+  await expect(item).toContainText(`凧が二つ ${stamp}`);
+  await expect(item).toContainText("2 枚");
+  if (SHOTS) await page.screenshot({ path: `${SHOTS}/pc-history.png` });
+  await item.click();
+  await expect(history).toBeHidden();
+  await expect(prompt).toHaveValue(`two kites ${stamp}`);
+  await expect(page.getByTestId("result-image")).toHaveCount(2);
+
+  // 開き直すと、いま出しているリクエストに印が付く
+  await page.getByTestId("request-history").click();
+  await expect(history.locator(`[data-job-id="${two.job.id}"]`)).toHaveAttribute("aria-current", "true");
+  await history.getByRole("button", { name: "閉じる" }).click();
+
+  // 「＋ 新規」で欄と結果が空になる（前のリクエストは履歴に残る）
+  await page.getByTestId("request-new").click();
+  await expect(prompt).toHaveValue("");
+  await expect(page.getByText("ここに結果が出ます")).toBeVisible();
+  await page.reload();
+  await expect(prompt).toHaveValue("");
+  await page.getByTestId("request-history").click();
+  await expect(history.locator(`[data-job-id="${two.job.id}"]`)).toBeVisible();
+  await history.getByRole("button", { name: "閉じる" }).click();
+
+  // ── 説明の画面: 新規と履歴 ──
+  await page.goto(`/describe?image=${one.imageId}`);
+  await page.getByRole("button", { name: /^説明文を作る/ }).click();
+  await expect(page.getByTestId("describe-text")).toBeVisible({ timeout: 60_000 });
+  await page.getByTestId("request-new").click();
+  await expect(page.getByTestId("describe-text")).toHaveCount(0);
+  await expect(page.getByText("ここに説明文が出ます")).toBeVisible();
+  await page.getByTestId("request-history").click();
+  await history.getByTestId("history-item").first().click();
+  await expect(page.getByTestId("describe-text")).toBeVisible();
+
+  // ── 編集の画面: 履歴から選ぶと元画像・指示が戻り、新規で空になる（前のテストの編集を使う） ──
+  await page.goto("/edit");
+  await page.getByTestId("request-history").click();
+  await history.getByTestId("history-item").first().click();
+  await expect(page).toHaveURL(/\/edit\?image=.+&job=/);
+  await expect(page.getByRole("textbox", { name: "指示" })).not.toHaveValue("");
+  await page.getByTestId("request-new").click();
+  await expect(page).toHaveURL(/\/edit$/);
+  await expect(page.getByRole("textbox", { name: "指示" })).toHaveValue("");
+
+  // ── ライブラリ: リクエストの表示 → フォルダを開く → 一覧へ戻る ──
+  await page.goto("/library");
+  await page.getByRole("group", { name: "表示" }).getByRole("button", { name: "リクエスト" }).click();
+  await expect(page).toHaveURL(/view=requests/);
+  const folder = page.locator(`[data-testid="library-request"][data-job-id="${two.job.id}"]`);
+  await expect(folder).toContainText(`凧が二つ ${stamp}`);
+  await expect(folder).toContainText("生成 · 2 枚");
+  await expect(folder.locator("img")).toHaveCount(2);
+  await expect(page.locator(`[data-testid="library-request"][data-job-id="${one.jobId}"]`)).toContainText("1 枚");
+  if (SHOTS) await page.screenshot({ path: `${SHOTS}/pc-library-requests.png` });
+  await folder.click();
+  await expect(page).toHaveURL(new RegExp(`job=${two.job.id}`));
+  await expect(page.getByTestId("library-folder")).toHaveText(`凧が二つ ${stamp}`);
+  await expect(page.getByTestId("library-item")).toHaveCount(2);
+  await expect(page.getByTestId("library-detail")).toBeVisible();
+  if (SHOTS) await page.screenshot({ path: `${SHOTS}/pc-library-folder.png` });
+  await page.getByRole("button", { name: "← リクエスト一覧" }).click();
+  await expect(folder).toBeVisible();
+  // 画像の表示に戻すと、1 枚ずつの一覧
+  await page.getByRole("group", { name: "表示" }).getByRole("button", { name: "画像" }).click();
+  await expect(page).not.toHaveURL(/view=requests/);
+  await expect(page.locator(`[data-testid="library-item"][data-image-id="${one.imageId}"]`)).toBeVisible();
+});

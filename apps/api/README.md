@@ -104,7 +104,9 @@ SESSION_SECRET=e2e-secret-0123456789abcdef0123456789 VLLM_URL=http://127.0.0.1:8
   （multipart。`image_ids[]` か `images[]` で 1〜4 枚）・`GET /api/images`（検索・絞り込み・
   カーソル）・`GET /api/images/{id}`（参考画像・印・説明文つき）・`PATCH /api/images/{id}`
   （`{"favorite": true}`）・`DELETE /api/images/{id}`（論理削除）・`GET /api/images/{id}/lineage`・
-  `PATCH /api/jobs/{id}/text`（完了した説明文を直す。`{"text": "…"}`）。入力と出力は各ルートの docstring
+  `PATCH /api/jobs/{id}/text`（完了した説明文を直す。`{"text": "…"}`）・`GET /api/images/requests`
+  （同じジョブの画像を 1 件にまとめた一覧。絞り込みは `GET /api/images` と同じ）・`GET /api/images?job_id=`
+  （1 つのリクエストの画像）。入力と出力は各ルートの docstring
 - 説明文は vLLM へ `stream=true` で送り、途中の全文を SSE の `partial` イベント（`{"job_id", "text"}`）で
   持ち主に流す。DB には残さない
 - 印の合成は `app/service/edit.py`（`scripts/imageedit.py` の `prepare_edit` と同じ手順。

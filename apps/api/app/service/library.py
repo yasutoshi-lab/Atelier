@@ -6,6 +6,9 @@
     （編集の結果の詳細から `mark_image_id` で見る）。
 検索: `q` は `prompt ILIKE '%q%' OR prompt_ja ILIKE '%q%'`（gin_trgm_ops の索引が効く形）。
 並び: 新しい順。カーソルは (created_at, id)。
+リクエスト: 同じジョブ（1 回のリクエスト）の画像を 1 つにまとめた一覧（`list_requests`）。絞り込みは
+    画像の一覧と同じで、合う画像が 1 枚でもあるジョブを、合う画像のうち新しいものの順に並べる。
+    カーソルは (その日時, job_id)。フォルダの中身は画像の一覧を `job_id` で絞る
 """
 
 from __future__ import annotations
@@ -29,6 +32,8 @@ from app.service.images import ImageOut
 LIBRARY_KINDS = (ImageKind.GENERATED, ImageKind.EDITED)
 LISTABLE_KINDS = (ImageKind.GENERATED, ImageKind.EDITED, ImageKind.UPLOADED)
 EXCERPT_CHARS = 120
+# リクエストの一覧で、1 件に付ける縮小版の数
+REQUEST_COVERS = 4
 
 
 # ---------------------------------------------------------------- JSON の形
@@ -80,6 +85,33 @@ class ImageList(BaseModel):
     next_cursor: str | None
 
 
+class RequestCover(BaseModel):
+    id: uuid.UUID
+    width: int
+    height: int
+    thumb_url: str
+
+
+class RequestItem(BaseModel):
+    """リクエスト（1 つのジョブ）の 1 件。数と縮小版は、絞り込みに合う画像だけで数える。"""
+
+    job_id: uuid.UUID
+    kind: JobKind
+    prompt: str | None
+    prompt_ja: str | None
+    size: str | None
+    count: int
+    favorite_count: int
+    created_at: datetime  # ジョブを受け付けた日時
+    latest_at: datetime  # 合う画像のうち、いちばん新しい画像の日時（並びとカーソル）
+    covers: list[RequestCover]  # 先頭の REQUEST_COVERS 枚（ジョブの中の順）
+
+
+class RequestList(BaseModel):
+    items: list[RequestItem]
+    next_cursor: str | None
+
+
 class DescriptionOut(BaseModel):
     id: uuid.UUID
     image_id: uuid.UUID
@@ -120,7 +152,11 @@ class LineageOut(BaseModel):
 
 
 def encode_cursor(image: Image) -> str:
-    raw = f"{image.created_at.isoformat()}|{image.id}"
+    return _encode_at_id(image.created_at, image.id)
+
+
+def _encode_at_id(at: datetime, id_: uuid.UUID) -> str:
+    raw = f"{at.isoformat()}|{id_}"
     return base64.urlsafe_b64encode(raw.encode()).decode().rstrip("=")
 
 
@@ -230,30 +266,42 @@ class ImageFilter:
     to_at: datetime | None = None  # これより前（含まない）
     size: str | None = None
     favorite: bool | None = None
+    # 1 つのリクエスト（ジョブ）の画像だけ（ライブラリのフォルダの中身）
+    job_id: uuid.UUID | None = None
     cursor: tuple[datetime, uuid.UUID] | None = None
     limit: int = 40
 
 
-async def list_images(db: AsyncSession, user: User, f: ImageFilter) -> ImageList:
-    q = select(Image).where(
-        Image.user_id == user.id, Image.deleted_at.is_(None), Image.kind.in_(list(f.kinds))
-    )
+def _conditions(user: User, f: ImageFilter) -> list[Any]:
+    """一覧とリクエストの一覧で共通の絞り込み（カーソルは除く）。"""
+    conds: list[Any] = [
+        Image.user_id == user.id,
+        Image.deleted_at.is_(None),
+        Image.kind.in_(list(f.kinds)),
+    ]
     if f.q:
         pattern = _like_pattern(f.q)
-        q = q.where(
+        conds.append(
             or_(
                 Image.prompt.ilike(pattern, escape="\\"),
                 Image.prompt_ja.ilike(pattern, escape="\\"),
             )
         )
     if f.from_at is not None:
-        q = q.where(Image.created_at >= f.from_at)
+        conds.append(Image.created_at >= f.from_at)
     if f.to_at is not None:
-        q = q.where(Image.created_at < f.to_at)
+        conds.append(Image.created_at < f.to_at)
     if f.size:
-        q = q.where(Image.size == f.size)
+        conds.append(Image.size == f.size)
     if f.favorite is not None:
-        q = q.where(Image.favorite.is_(f.favorite))
+        conds.append(Image.favorite.is_(f.favorite))
+    if f.job_id is not None:
+        conds.append(Image.job_id == f.job_id)
+    return conds
+
+
+async def list_images(db: AsyncSession, user: User, f: ImageFilter) -> ImageList:
+    q = select(Image).where(*_conditions(user, f))
     if f.cursor is not None:
         at, iid = f.cursor
         q = q.where(or_(Image.created_at < at, and_(Image.created_at == at, Image.id < iid)))
@@ -265,6 +313,81 @@ async def list_images(db: AsyncSession, user: User, f: ImageFilter) -> ImageList
     return ImageList(
         items=[ImageListItem.of(r, summaries.get(r.id)) for r in rows],
         next_cursor=encode_cursor(rows[-1]) if more else None,
+    )
+
+
+async def list_requests(db: AsyncSession, user: User, f: ImageFilter) -> RequestList:
+    """リクエスト（ジョブ）ごとにまとめた一覧。合う画像が無いジョブは出さない。"""
+    conds = [*_conditions(user, f), Image.job_id.is_not(None)]
+    agg = (
+        select(
+            Image.job_id.label("job_id"),
+            func.count().label("n"),
+            func.count().filter(Image.favorite.is_(True)).label("fav"),
+            func.max(Image.created_at).label("latest"),
+        )
+        .where(*conds)
+        .group_by(Image.job_id)
+        .subquery()
+    )
+    q = select(agg.c.job_id, agg.c.n, agg.c.fav, agg.c.latest)
+    if f.cursor is not None:
+        at, jid = f.cursor
+        q = q.where(or_(agg.c.latest < at, and_(agg.c.latest == at, agg.c.job_id < jid)))
+    q = q.order_by(agg.c.latest.desc(), agg.c.job_id.desc()).limit(f.limit + 1)
+    groups = (await db.execute(q)).all()
+    more = len(groups) > f.limit
+    groups = groups[: f.limit]
+    ids = [g.job_id for g in groups]
+    if not ids:
+        return RequestList(items=[], next_cursor=None)
+
+    jobs = {j.id: j for j in (await db.scalars(select(Job).where(Job.id.in_(ids)))).all()}
+    # 縮小版: ジョブごとに、ジョブの中の順で先頭の REQUEST_COVERS 枚
+    rn = (
+        func.row_number()
+        .over(
+            partition_by=Image.job_id,
+            order_by=(Image.index_in_job.asc().nulls_last(), Image.created_at, Image.id),
+        )
+        .label("rn")
+    )
+    ranked = select(Image, rn).where(*conds, Image.job_id.in_(ids)).subquery()
+    cover_rows = (
+        await db.execute(select(ranked).where(ranked.c.rn <= REQUEST_COVERS).order_by(ranked.c.rn))
+    ).all()
+    covers: dict[uuid.UUID, list[RequestCover]] = {}
+    first: dict[uuid.UUID, Any] = {}
+    for r in cover_rows:
+        first.setdefault(r.job_id, r)
+        covers.setdefault(r.job_id, []).append(
+            RequestCover(
+                id=r.id, width=r.width, height=r.height, thumb_url=f"/api/images/{r.id}/thumb"
+            )
+        )
+
+    items = []
+    for g in groups:
+        job = jobs.get(g.job_id)
+        head = first.get(g.job_id)
+        params = (job.params if job else None) or {}
+        items.append(
+            RequestItem(
+                job_id=g.job_id,
+                kind=job.kind if job else JobKind.GENERATE,
+                prompt=head.prompt if head else params.get("prompt"),
+                prompt_ja=head.prompt_ja if head else params.get("prompt_ja"),
+                size=head.size if head else params.get("size"),
+                count=g.n,
+                favorite_count=g.fav,
+                created_at=job.created_at if job else g.latest,
+                latest_at=g.latest,
+                covers=covers.get(g.job_id, []),
+            )
+        )
+    last = groups[-1]
+    return RequestList(
+        items=items, next_cursor=_encode_at_id(last.latest, last.job_id) if more else None
     )
 
 

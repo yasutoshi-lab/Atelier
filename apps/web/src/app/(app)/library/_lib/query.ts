@@ -1,13 +1,18 @@
-// ライブラリの絞り込み → GET /api/images のクエリ、URL の ?q=&kind=… との行き来、日ごとのまとめ。
+// ライブラリの絞り込み → GET /api/images（と /api/images/requests）のクエリ、URL の ?q=&kind=… との行き来、
+// 日ごとのまとめ。表示は「画像」（1 枚ずつ）と「リクエスト」（同じジョブの画像を 1 つのフォルダ）の 2 つ。
 // 画面の部品から切り離して、単体テストで確かめる（library.test.ts）。
 
 import type { LibraryListItem } from "@/lib/types";
 
 export const IMAGES_URL = "/api/images";
+export const REQUESTS_URL = "/api/images/requests";
 export const PAGE_SIZE = 48;
 
 export const KINDS = ["all", "generated", "edited"] as const;
 export type LibraryKind = (typeof KINDS)[number];
+
+export const VIEWS = ["images", "requests"] as const;
+export type LibraryView = (typeof VIEWS)[number];
 
 export type LibraryFilters = {
   /** プロンプトの検索（日本語・英語。Backend が prompt と prompt_ja を部分一致で探す） */
@@ -19,9 +24,22 @@ export type LibraryFilters = {
   /** "1024x1024" のような幅x高さ。空なら指定しない */
   size: string;
   favorite: boolean;
+  /** 表示: 画像（1 枚ずつ）かリクエスト（フォルダ） */
+  view: LibraryView;
+  /** リクエストの表示で開いているフォルダ（ジョブの id）。空なら一覧 */
+  job: string;
 };
 
-export const DEFAULT_FILTERS: LibraryFilters = { q: "", kind: "all", from: "", to: "", size: "", favorite: false };
+export const DEFAULT_FILTERS: LibraryFilters = {
+  q: "",
+  kind: "all",
+  from: "",
+  to: "",
+  size: "",
+  favorite: false,
+  view: "images",
+  job: "",
+};
 
 /** 絞り込みのサイズの選択肢（生成の縦横比のプリセットと同じ値） */
 export const SIZE_OPTIONS: Array<{ value: string; label: string }> = [
@@ -34,6 +52,7 @@ export const SIZE_OPTIONS: Array<{ value: string; label: string }> = [
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 const SIZE = /^\d+x\d+$/;
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /**
  * 端末の時刻での日付（YYYY-MM-DD）の始まり＋days 日を ISO 8601（UTC）にする。Backend は
@@ -49,6 +68,23 @@ export function localDayStart(day: string, days = 0): string {
  * 期間は端末の日付で、from はその日の 0 時から、to はその日を含む（翌日の 0 時より前）。
  */
 export function buildImagesQuery(filters: LibraryFilters, cursor?: string | null, limit: number = PAGE_SIZE): string {
+  const p = filterParams(filters);
+  // フォルダの中身（リクエストの表示で開いたもの）
+  if (filters.view === "requests" && UUID.test(filters.job)) p.set("job_id", filters.job);
+  p.set("limit", String(limit));
+  if (cursor) p.set("cursor", cursor);
+  return `${IMAGES_URL}?${p.toString()}`;
+}
+
+/** 絞り込み → GET /api/images/requests の URL（リクエストの表示の一覧）。絞り込みは画像の一覧と同じ。 */
+export function buildRequestsQuery(filters: LibraryFilters, cursor?: string | null, limit: number = PAGE_SIZE): string {
+  const p = filterParams(filters);
+  p.set("limit", String(limit));
+  if (cursor) p.set("cursor", cursor);
+  return `${REQUESTS_URL}?${p.toString()}`;
+}
+
+function filterParams(filters: LibraryFilters): URLSearchParams {
   const p = new URLSearchParams();
   const q = filters.q.trim();
   if (q) p.set("q", q);
@@ -57,9 +93,7 @@ export function buildImagesQuery(filters: LibraryFilters, cursor?: string | null
   if (DATE.test(filters.to)) p.set("to", localDayStart(filters.to, 1));
   if (SIZE.test(filters.size)) p.set("size", filters.size);
   if (filters.favorite) p.set("favorite", "true");
-  p.set("limit", String(limit));
-  if (cursor) p.set("cursor", cursor);
-  return `${IMAGES_URL}?${p.toString()}`;
+  return p;
 }
 
 /** URL の ?q=&kind=&from=&to=&size=&favorite= → 絞り込み（読めない値は既定）。 */
@@ -69,6 +103,9 @@ export function filtersFromSearch(search: URLSearchParams | { get(name: string):
   const to = search.get("to") ?? "";
   const size = search.get("size") ?? "";
   const fav = search.get("favorite");
+  const view = search.get("view");
+  const job = search.get("job") ?? "";
+  const isRequests = view === "requests";
   return {
     q: search.get("q") ?? "",
     kind: (KINDS as readonly string[]).includes(kind ?? "") ? (kind as LibraryKind) : "all",
@@ -76,6 +113,8 @@ export function filtersFromSearch(search: URLSearchParams | { get(name: string):
     to: DATE.test(to) ? to : "",
     size: SIZE.test(size) ? size : "",
     favorite: fav === "1" || fav === "true",
+    view: isRequests ? "requests" : "images",
+    job: isRequests && UUID.test(job) ? job : "",
   };
 }
 
@@ -88,6 +127,10 @@ export function filtersToSearch(filters: LibraryFilters, imageId?: string | null
   if (filters.to) p.set("to", filters.to);
   if (filters.size) p.set("size", filters.size);
   if (filters.favorite) p.set("favorite", "1");
+  if (filters.view === "requests") {
+    p.set("view", "requests");
+    if (filters.job) p.set("job", filters.job);
+  }
   if (imageId) p.set("image", imageId);
   const s = p.toString();
   return s ? `?${s}` : "";

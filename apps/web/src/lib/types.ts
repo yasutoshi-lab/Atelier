@@ -224,6 +224,22 @@ export type Job = {
 /** POST /api/jobs/generate・translate・{id}/retry の応答（201） */
 export type JobAccepted = { job: Job; queue: QueuePosition };
 
+/** GET /api/images/requests の 1 件（1 回のリクエスト = 1 つのジョブ）。数と縮小版は絞り込みに合う画像だけ */
+export type LibraryRequest = {
+  job_id: string;
+  kind: JobKind;
+  prompt: string | null;
+  prompt_ja: string | null;
+  size: string | null;
+  count: number;
+  favorite_count: number;
+  created_at: string;
+  latest_at: string;
+  covers: Array<{ id: string; width: number; height: number; thumb_url: string }>;
+};
+
+export type LibraryRequestList = { items: LibraryRequest[]; next_cursor: string | null };
+
 /** GET /api/jobs?status=&kind=&limit=&cursor= */
 export type JobList = { items: Job[]; next_cursor: string | null };
 
