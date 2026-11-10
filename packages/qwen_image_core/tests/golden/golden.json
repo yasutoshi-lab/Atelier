@@ -1,0 +1,1353 @@
+{
+ "env": {
+  "libheif": "1.23.6",
+  "pillow": "12.3.0",
+  "pillow_heif": "1.8.1"
+ },
+ "result": {
+  "auto_size": {
+   "100000x1": "323808x32",
+   "1024x1024": "1024x1024",
+   "1179x2556": "704x1504",
+   "1254x1254": "1024x1024",
+   "1255x1255": "1024x1024",
+   "1500x1048": "1216x864",
+   "16x4096": "64x16384",
+   "1920x1080": "1376x768",
+   "1x1": "1024x1024",
+   "1x100000": "32x323808",
+   "3024x4032": "896x1184",
+   "32x32": "1024x1024",
+   "4032x3024": "1184x896",
+   "4096x16": "16384x64",
+   "empty": "1024x1024",
+   "last_wins": "1376x768"
+  },
+  "build_prompt": {
+   "mark|": " Remove the red circle. Keep everything else unchanged.",
+   "mark|   ": " Remove the red circle. Keep everything else unchanged.",
+   "mark|  padded circle instruction  ": "padded circle instruction Remove the red circle. Keep everything else unchanged.",
+   "mark|Change the color of the circled mug to red.": "Change the color of the circled mug to red. Remove the red circle. Keep everything else unchanged.",
+   "mark|Change the color of the mug to red.": "Change the color of the mug to red. Remove the red circle. Keep everything else unchanged.",
+   "mark|Make it a watercolor painting\n": "Make it a watercolor painting Remove the red circle. Keep everything else unchanged.",
+   "mark|Remove the object inside the red CIRCLE.": "Remove the object inside the red CIRCLE. Remove the red circle. Keep everything else unchanged.",
+   "mark|マグカップを赤にする": "マグカップを赤にする Remove the red circle. Keep everything else unchanged.",
+   "mask|": {
+    "error": "未知の指定方法です: mask"
+   },
+   "mask|   ": {
+    "error": "未知の指定方法です: mask"
+   },
+   "mask|  padded circle instruction  ": {
+    "error": "未知の指定方法です: mask"
+   },
+   "mask|Change the color of the circled mug to red.": {
+    "error": "未知の指定方法です: mask"
+   },
+   "mask|Change the color of the mug to red.": {
+    "error": "未知の指定方法です: mask"
+   },
+   "mask|Make it a watercolor painting\n": {
+    "error": "未知の指定方法です: mask"
+   },
+   "mask|Remove the object inside the red CIRCLE.": {
+    "error": "未知の指定方法です: mask"
+   },
+   "mask|マグカップを赤にする": {
+    "error": "未知の指定方法です: mask"
+   },
+   "whole|": "",
+   "whole|   ": "",
+   "whole|  padded circle instruction  ": "padded circle instruction",
+   "whole|Change the color of the circled mug to red.": "Change the color of the circled mug to red.",
+   "whole|Change the color of the mug to red.": "Change the color of the mug to red.",
+   "whole|Make it a watercolor painting\n": "Make it a watercolor painting",
+   "whole|Remove the object inside the red CIRCLE.": "Remove the object inside the red CIRCLE.",
+   "whole|マグカップを赤にする": "マグカップを赤にする"
+  },
+  "constants": {
+   "AUTO_AREA": 1048576,
+   "AUTO_SIZE": "auto",
+   "CONVERT_JPEG_QUALITY": 95,
+   "DEFAULT_SIZE": "1024x1024",
+   "EXIF_ORIENTATION": 274,
+   "JAPANESE_CHARS": "[\\u3040-\\u30ff\\u3400-\\u4dbf\\u4e00-\\u9fff\\uff66-\\uff9f]",
+   "MARK_COLOR": "#ff0000",
+   "MARK_SUFFIX": "Remove the red circle. Keep everything else unchanged.",
+   "MARK_WORDS": [
+    "circle",
+    "circled"
+   ],
+   "MAX_EDIT_AREA": 1572864,
+   "MAX_REF_IMAGES": 4,
+   "METHODS": [
+    "whole",
+    "mark"
+   ],
+   "PASSTHROUGH_FORMATS": [
+    "JPEG",
+    "PNG",
+    "WEBP"
+   ],
+   "SAME_TOLERANCE": 2,
+   "SEED_MAX": 2147483647
+  },
+  "edit_size": {
+   "100000x1": "100000x32",
+   "1024x1024": "1024x1024",
+   "1179x2556": "864x1856",
+   "1254x1254": "1248x1248",
+   "1255x1255": "1248x1248",
+   "1500x1048": "1504x1056",
+   "16x4096": "32x4096",
+   "1920x1080": "1664x928",
+   "1x1": "32x32",
+   "1x100000": "32x100000",
+   "3024x4032": "1088x1440",
+   "32x32": "32x32",
+   "4032x3024": "1440x1088",
+   "4096x16": "4096x32"
+  },
+  "has_japanese": {
+   "": false,
+   "A ceramic teapot, 4k": false,
+   "hello": false,
+   "mix 日本": true,
+   "、。": false,
+   "こんにちは": true,
+   "カタカナ": true,
+   "ー": true,
+   "㐀": true,
+   "漢字": true,
+   "한국어": false,
+   "Ｆｕｌｌ": false,
+   "ｶﾀｶﾅ": true
+  },
+  "load_ref_images": {
+   "apple.jpg": {
+    "converted": null,
+    "data_sha256": "b1e5820276125413422a42b3f99f3d21e6baf123ef1e675365d3c35c38319373",
+    "ext": ".jpg",
+    "height": 1024,
+    "mime": "image/jpeg",
+    "path": "apple.jpg",
+    "record": {
+     "name": "apple.jpg",
+     "sha256": "b1e5820276125413422a42b3f99f3d21e6baf123ef1e675365d3c35c38319373",
+     "size": "1024x1024"
+    },
+    "record_saved": {
+     "name": "apple.jpg",
+     "saved_as": "refs/x.jpg",
+     "sha256": "b1e5820276125413422a42b3f99f3d21e6baf123ef1e675365d3c35c38319373",
+     "size": "1024x1024"
+    },
+    "sha256": "b1e5820276125413422a42b3f99f3d21e6baf123ef1e675365d3c35c38319373",
+    "suffix": "",
+    "width": 1024
+   },
+   "broken.png": {
+    "error": "画像として開けません: <tmp>/broken.png（UnidentifiedImageError）"
+   },
+   "exif1.jpg": {
+    "converted": null,
+    "data_sha256": "f876e461723db09a8cb5faa179546b65acc0b611e99d7f89512f4dbec24fe596",
+    "ext": ".jpg",
+    "height": 32,
+    "mime": "image/jpeg",
+    "path": "exif1.jpg",
+    "record": {
+     "name": "exif1.jpg",
+     "sha256": "f876e461723db09a8cb5faa179546b65acc0b611e99d7f89512f4dbec24fe596",
+     "size": "64x32"
+    },
+    "record_saved": {
+     "name": "exif1.jpg",
+     "saved_as": "refs/x.jpg",
+     "sha256": "f876e461723db09a8cb5faa179546b65acc0b611e99d7f89512f4dbec24fe596",
+     "size": "64x32"
+    },
+    "sha256": "f876e461723db09a8cb5faa179546b65acc0b611e99d7f89512f4dbec24fe596",
+    "suffix": "",
+    "width": 64
+   },
+   "exif3.jpg": {
+    "converted": "JPEG→JPEG（EXIF の回転を反映）",
+    "data_sha256": "f015bfa3168dddbf2e1cd629885c39b135d9ed23110b710ec651742cf842ca92",
+    "ext": ".jpg",
+    "height": 32,
+    "mime": "image/jpeg",
+    "path": "exif3.jpg",
+    "record": {
+     "converted": "JPEG→JPEG（EXIF の回転を反映）",
+     "name": "exif3.jpg",
+     "sha256": "f015bfa3168dddbf2e1cd629885c39b135d9ed23110b710ec651742cf842ca92",
+     "size": "64x32"
+    },
+    "record_saved": {
+     "converted": "JPEG→JPEG（EXIF の回転を反映）",
+     "name": "exif3.jpg",
+     "saved_as": "refs/x.jpg",
+     "sha256": "f015bfa3168dddbf2e1cd629885c39b135d9ed23110b710ec651742cf842ca92",
+     "size": "64x32"
+    },
+    "sha256": "f015bfa3168dddbf2e1cd629885c39b135d9ed23110b710ec651742cf842ca92",
+    "suffix": ".jpg",
+    "width": 64
+   },
+   "exif6.jpg": {
+    "converted": "JPEG→JPEG（EXIF の回転を反映）",
+    "data_sha256": "48e6e3be2d745f03d08a36de039de5c500587715d7a0320a7caa994d478d3ac7",
+    "ext": ".jpg",
+    "height": 64,
+    "mime": "image/jpeg",
+    "path": "exif6.jpg",
+    "record": {
+     "converted": "JPEG→JPEG（EXIF の回転を反映）",
+     "name": "exif6.jpg",
+     "sha256": "48e6e3be2d745f03d08a36de039de5c500587715d7a0320a7caa994d478d3ac7",
+     "size": "32x64"
+    },
+    "record_saved": {
+     "converted": "JPEG→JPEG（EXIF の回転を反映）",
+     "name": "exif6.jpg",
+     "saved_as": "refs/x.jpg",
+     "sha256": "48e6e3be2d745f03d08a36de039de5c500587715d7a0320a7caa994d478d3ac7",
+     "size": "32x64"
+    },
+    "sha256": "48e6e3be2d745f03d08a36de039de5c500587715d7a0320a7caa994d478d3ac7",
+    "suffix": ".jpg",
+    "width": 32
+   },
+   "exif8.jpg": {
+    "converted": "JPEG→JPEG（EXIF の回転を反映）",
+    "data_sha256": "7d230fc0c16b4acec01a07430e664f4a7dd6d99f502492890ee0c0946d4a1706",
+    "ext": ".jpg",
+    "height": 64,
+    "mime": "image/jpeg",
+    "path": "exif8.jpg",
+    "record": {
+     "converted": "JPEG→JPEG（EXIF の回転を反映）",
+     "name": "exif8.jpg",
+     "sha256": "7d230fc0c16b4acec01a07430e664f4a7dd6d99f502492890ee0c0946d4a1706",
+     "size": "32x64"
+    },
+    "record_saved": {
+     "converted": "JPEG→JPEG（EXIF の回転を反映）",
+     "name": "exif8.jpg",
+     "saved_as": "refs/x.jpg",
+     "sha256": "7d230fc0c16b4acec01a07430e664f4a7dd6d99f502492890ee0c0946d4a1706",
+     "size": "32x64"
+    },
+    "sha256": "7d230fc0c16b4acec01a07430e664f4a7dd6d99f502492890ee0c0946d4a1706",
+    "suffix": ".jpg",
+    "width": 32
+   },
+   "la.png": {
+    "converted": null,
+    "data_sha256": "62ca4e18a41812fb1ecd396ea4ef3975872ec6de51da07e766abdeddc6898e2e",
+    "ext": ".png",
+    "height": 10,
+    "mime": "image/png",
+    "path": "la.png",
+    "record": {
+     "name": "la.png",
+     "sha256": "62ca4e18a41812fb1ecd396ea4ef3975872ec6de51da07e766abdeddc6898e2e",
+     "size": "20x10"
+    },
+    "record_saved": {
+     "name": "la.png",
+     "saved_as": "refs/x.jpg",
+     "sha256": "62ca4e18a41812fb1ecd396ea4ef3975872ec6de51da07e766abdeddc6898e2e",
+     "size": "20x10"
+    },
+    "sha256": "62ca4e18a41812fb1ecd396ea4ef3975872ec6de51da07e766abdeddc6898e2e",
+    "suffix": "",
+    "width": 20
+   },
+   "opaque.gif": {
+    "converted": "GIF→JPEG",
+    "data_sha256": "8ce579ce298b6d29e8abd4b4a1a319d3104546312d1085b7f87ad681dbf2ed96",
+    "ext": ".jpg",
+    "height": 16,
+    "mime": "image/jpeg",
+    "path": "opaque.gif",
+    "record": {
+     "converted": "GIF→JPEG",
+     "name": "opaque.gif",
+     "sha256": "8ce579ce298b6d29e8abd4b4a1a319d3104546312d1085b7f87ad681dbf2ed96",
+     "size": "16x16"
+    },
+    "record_saved": {
+     "converted": "GIF→JPEG",
+     "name": "opaque.gif",
+     "saved_as": "refs/x.jpg",
+     "sha256": "8ce579ce298b6d29e8abd4b4a1a319d3104546312d1085b7f87ad681dbf2ed96",
+     "size": "16x16"
+    },
+    "sha256": "8ce579ce298b6d29e8abd4b4a1a319d3104546312d1085b7f87ad681dbf2ed96",
+    "suffix": ".jpg",
+    "width": 16
+   },
+   "photo.heic": {
+    "converted": "HEIF→JPEG",
+    "data_sha256": "bd6361f20f294471eb273fa5ced88b06fdb9f6eaa0e9872672bfaa516d5c418c",
+    "ext": ".jpg",
+    "height": 48,
+    "mime": "image/jpeg",
+    "path": "photo.heic",
+    "record": {
+     "converted": "HEIF→JPEG",
+     "name": "photo.heic",
+     "sha256": "bd6361f20f294471eb273fa5ced88b06fdb9f6eaa0e9872672bfaa516d5c418c",
+     "size": "64x48"
+    },
+    "record_saved": {
+     "converted": "HEIF→JPEG",
+     "name": "photo.heic",
+     "saved_as": "refs/x.jpg",
+     "sha256": "bd6361f20f294471eb273fa5ced88b06fdb9f6eaa0e9872672bfaa516d5c418c",
+     "size": "64x48"
+    },
+    "sha256": "bd6361f20f294471eb273fa5ced88b06fdb9f6eaa0e9872672bfaa516d5c418c",
+    "suffix": ".jpg",
+    "width": 64
+   },
+   "photo_exif6.heic": {
+    "converted": "HEIF→JPEG",
+    "data_sha256": "7f9ec5e31aad125a3dcf4721212ee3334cc82f86b3dc4c842f0a2b6f9a7db8f1",
+    "ext": ".jpg",
+    "height": 64,
+    "mime": "image/jpeg",
+    "path": "photo_exif6.heic",
+    "record": {
+     "converted": "HEIF→JPEG",
+     "name": "photo_exif6.heic",
+     "sha256": "7f9ec5e31aad125a3dcf4721212ee3334cc82f86b3dc4c842f0a2b6f9a7db8f1",
+     "size": "48x64"
+    },
+    "record_saved": {
+     "converted": "HEIF→JPEG",
+     "name": "photo_exif6.heic",
+     "saved_as": "refs/x.jpg",
+     "sha256": "7f9ec5e31aad125a3dcf4721212ee3334cc82f86b3dc4c842f0a2b6f9a7db8f1",
+     "size": "48x64"
+    },
+    "sha256": "7f9ec5e31aad125a3dcf4721212ee3334cc82f86b3dc4c842f0a2b6f9a7db8f1",
+    "suffix": ".jpg",
+    "width": 48
+   },
+   "plain.jpg": {
+    "converted": null,
+    "data_sha256": "07a12187d53454d2f4f9e623be7b95e0b4b573b15efdeb243f5c02e30e97db72",
+    "ext": ".jpg",
+    "height": 32,
+    "mime": "image/jpeg",
+    "path": "plain.jpg",
+    "record": {
+     "name": "plain.jpg",
+     "sha256": "07a12187d53454d2f4f9e623be7b95e0b4b573b15efdeb243f5c02e30e97db72",
+     "size": "64x32"
+    },
+    "record_saved": {
+     "name": "plain.jpg",
+     "saved_as": "refs/x.jpg",
+     "sha256": "07a12187d53454d2f4f9e623be7b95e0b4b573b15efdeb243f5c02e30e97db72",
+     "size": "64x32"
+    },
+    "sha256": "07a12187d53454d2f4f9e623be7b95e0b4b573b15efdeb243f5c02e30e97db72",
+    "suffix": "",
+    "width": 64
+   },
+   "rgb.bmp": {
+    "converted": "BMP→JPEG",
+    "data_sha256": "7d9cc763a23fe0be8167f28a4cd6eae1d0d050795ac255525cfbe4180afa0fa6",
+    "ext": ".jpg",
+    "height": 16,
+    "mime": "image/jpeg",
+    "path": "rgb.bmp",
+    "record": {
+     "converted": "BMP→JPEG",
+     "name": "rgb.bmp",
+     "sha256": "7d9cc763a23fe0be8167f28a4cd6eae1d0d050795ac255525cfbe4180afa0fa6",
+     "size": "16x16"
+    },
+    "record_saved": {
+     "converted": "BMP→JPEG",
+     "name": "rgb.bmp",
+     "saved_as": "refs/x.jpg",
+     "sha256": "7d9cc763a23fe0be8167f28a4cd6eae1d0d050795ac255525cfbe4180afa0fa6",
+     "size": "16x16"
+    },
+    "sha256": "7d9cc763a23fe0be8167f28a4cd6eae1d0d050795ac255525cfbe4180afa0fa6",
+    "suffix": ".jpg",
+    "width": 16
+   },
+   "rgb.png": {
+    "converted": null,
+    "data_sha256": "1cd31b250cd400113cc35d7728c3eccfe4158c7ea297a759cd75a90f49a203cd",
+    "ext": ".png",
+    "height": 30,
+    "mime": "image/png",
+    "path": "rgb.png",
+    "record": {
+     "name": "rgb.png",
+     "sha256": "1cd31b250cd400113cc35d7728c3eccfe4158c7ea297a759cd75a90f49a203cd",
+     "size": "40x30"
+    },
+    "record_saved": {
+     "name": "rgb.png",
+     "saved_as": "refs/x.jpg",
+     "sha256": "1cd31b250cd400113cc35d7728c3eccfe4158c7ea297a759cd75a90f49a203cd",
+     "size": "40x30"
+    },
+    "sha256": "1cd31b250cd400113cc35d7728c3eccfe4158c7ea297a759cd75a90f49a203cd",
+    "suffix": "",
+    "width": 40
+   },
+   "rgb.webp": {
+    "converted": null,
+    "data_sha256": "6de67d836f3b4422d6e741f8384d5268a54a862a2115ced0e7bf23ac56c0fd19",
+    "ext": ".webp",
+    "height": 48,
+    "mime": "image/webp",
+    "path": "rgb.webp",
+    "record": {
+     "name": "rgb.webp",
+     "sha256": "6de67d836f3b4422d6e741f8384d5268a54a862a2115ced0e7bf23ac56c0fd19",
+     "size": "48x48"
+    },
+    "record_saved": {
+     "name": "rgb.webp",
+     "saved_as": "refs/x.jpg",
+     "sha256": "6de67d836f3b4422d6e741f8384d5268a54a862a2115ced0e7bf23ac56c0fd19",
+     "size": "48x48"
+    },
+    "sha256": "6de67d836f3b4422d6e741f8384d5268a54a862a2115ced0e7bf23ac56c0fd19",
+    "suffix": "",
+    "width": 48
+   },
+   "rgba.png": {
+    "converted": null,
+    "data_sha256": "907c3dc39a28226d36c96db53a88295ac76c2613cdeea7c2036adcf9c150ee24",
+    "ext": ".png",
+    "height": 30,
+    "mime": "image/png",
+    "path": "rgba.png",
+    "record": {
+     "name": "rgba.png",
+     "sha256": "907c3dc39a28226d36c96db53a88295ac76c2613cdeea7c2036adcf9c150ee24",
+     "size": "40x30"
+    },
+    "record_saved": {
+     "name": "rgba.png",
+     "saved_as": "refs/x.jpg",
+     "sha256": "907c3dc39a28226d36c96db53a88295ac76c2613cdeea7c2036adcf9c150ee24",
+     "size": "40x30"
+    },
+    "sha256": "907c3dc39a28226d36c96db53a88295ac76c2613cdeea7c2036adcf9c150ee24",
+    "suffix": "",
+    "width": 40
+   },
+   "rgba.webp": {
+    "converted": null,
+    "data_sha256": "284d91ea1bc31016baa50aab3dc69d5a4a58fc9f8471e54743c9e77285d29bcb",
+    "ext": ".webp",
+    "height": 24,
+    "mime": "image/webp",
+    "path": "rgba.webp",
+    "record": {
+     "name": "rgba.webp",
+     "sha256": "284d91ea1bc31016baa50aab3dc69d5a4a58fc9f8471e54743c9e77285d29bcb",
+     "size": "48x24"
+    },
+    "record_saved": {
+     "name": "rgba.webp",
+     "saved_as": "refs/x.jpg",
+     "sha256": "284d91ea1bc31016baa50aab3dc69d5a4a58fc9f8471e54743c9e77285d29bcb",
+     "size": "48x24"
+    },
+    "sha256": "284d91ea1bc31016baa50aab3dc69d5a4a58fc9f8471e54743c9e77285d29bcb",
+    "suffix": "",
+    "width": 48
+   },
+   "rgba_exif6.png": {
+    "converted": "PNG→PNG（EXIF の回転を反映）",
+    "data_sha256": "17bb34bd8e26cf1c13a2524b03629c9d390a0288840b74c587cf9aa662773c46",
+    "ext": ".png",
+    "height": 40,
+    "mime": "image/png",
+    "path": "rgba_exif6.png",
+    "record": {
+     "converted": "PNG→PNG（EXIF の回転を反映）",
+     "name": "rgba_exif6.png",
+     "sha256": "17bb34bd8e26cf1c13a2524b03629c9d390a0288840b74c587cf9aa662773c46",
+     "size": "30x40"
+    },
+    "record_saved": {
+     "converted": "PNG→PNG（EXIF の回転を反映）",
+     "name": "rgba_exif6.png",
+     "saved_as": "refs/x.jpg",
+     "sha256": "17bb34bd8e26cf1c13a2524b03629c9d390a0288840b74c587cf9aa662773c46",
+     "size": "30x40"
+    },
+    "sha256": "17bb34bd8e26cf1c13a2524b03629c9d390a0288840b74c587cf9aa662773c46",
+    "suffix": ".png",
+    "width": 30
+   },
+   "tall.png": {
+    "converted": null,
+    "data_sha256": "fa035304615c5baed8d6997a912e989abaf73e5f25f050a324114dcde14ae143",
+    "ext": ".png",
+    "height": 4096,
+    "mime": "image/png",
+    "path": "tall.png",
+    "record": {
+     "name": "tall.png",
+     "sha256": "fa035304615c5baed8d6997a912e989abaf73e5f25f050a324114dcde14ae143",
+     "size": "16x4096"
+    },
+    "record_saved": {
+     "name": "tall.png",
+     "saved_as": "refs/x.jpg",
+     "sha256": "fa035304615c5baed8d6997a912e989abaf73e5f25f050a324114dcde14ae143",
+     "size": "16x4096"
+    },
+    "sha256": "fa035304615c5baed8d6997a912e989abaf73e5f25f050a324114dcde14ae143",
+    "suffix": "",
+    "width": 16
+   },
+   "transparent.gif": {
+    "converted": "GIF→PNG",
+    "data_sha256": "8276300a0f317b4df09d9e08ba1b628154dc2ad0eee90abc8ca478d844011663",
+    "ext": ".png",
+    "height": 16,
+    "mime": "image/png",
+    "path": "transparent.gif",
+    "record": {
+     "converted": "GIF→PNG",
+     "name": "transparent.gif",
+     "sha256": "8276300a0f317b4df09d9e08ba1b628154dc2ad0eee90abc8ca478d844011663",
+     "size": "16x16"
+    },
+    "record_saved": {
+     "converted": "GIF→PNG",
+     "name": "transparent.gif",
+     "saved_as": "refs/x.jpg",
+     "sha256": "8276300a0f317b4df09d9e08ba1b628154dc2ad0eee90abc8ca478d844011663",
+     "size": "16x16"
+    },
+    "sha256": "8276300a0f317b4df09d9e08ba1b628154dc2ad0eee90abc8ca478d844011663",
+    "suffix": ".png",
+    "width": 16
+   },
+   "wide.png": {
+    "converted": null,
+    "data_sha256": "188c0cc24dc93d08ec9d5590dc8443b60a6029efc14ee46b97dcdebecf21f02c",
+    "ext": ".png",
+    "height": 16,
+    "mime": "image/png",
+    "path": "wide.png",
+    "record": {
+     "name": "wide.png",
+     "sha256": "188c0cc24dc93d08ec9d5590dc8443b60a6029efc14ee46b97dcdebecf21f02c",
+     "size": "4096x16"
+    },
+    "record_saved": {
+     "name": "wide.png",
+     "saved_as": "refs/x.jpg",
+     "sha256": "188c0cc24dc93d08ec9d5590dc8443b60a6029efc14ee46b97dcdebecf21f02c",
+     "size": "4096x16"
+    },
+    "sha256": "188c0cc24dc93d08ec9d5590dc8443b60a6029efc14ee46b97dcdebecf21f02c",
+    "suffix": "",
+    "width": 4096
+   }
+  },
+  "load_ref_images_errors": {
+   "empty": [],
+   "missing": {
+    "error": "参考画像が見つかりません: <tmp>/missing.png"
+   },
+   "too_many": {
+    "error": "参考画像は 4 枚までです（いま 5 枚）"
+   }
+  },
+  "mark_hint": {
+   "mark|": null,
+   "mark|   ": null,
+   "mark|  padded circle instruction  ": null,
+   "mark|Change the color of the circled mug to red.": null,
+   "mark|Change the color of the mug to red.": "指示の中で、編集する物を「the circled mug」「the object inside the red circle」のように円で指してください。「the mug」だけだと、ほかの目立つ物が変わることがあります",
+   "mark|Make it a watercolor painting\n": "指示の中で、編集する物を「the circled mug」「the object inside the red circle」のように円で指してください。「the mug」だけだと、ほかの目立つ物が変わることがあります",
+   "mark|Remove the object inside the red CIRCLE.": null,
+   "mark|マグカップを赤にする": "指示の中で、編集する物を「the circled mug」「the object inside the red circle」のように円で指してください。「the mug」だけだと、ほかの目立つ物が変わることがあります",
+   "mask|": null,
+   "mask|   ": null,
+   "mask|  padded circle instruction  ": null,
+   "mask|Change the color of the circled mug to red.": null,
+   "mask|Change the color of the mug to red.": null,
+   "mask|Make it a watercolor painting\n": null,
+   "mask|Remove the object inside the red CIRCLE.": null,
+   "mask|マグカップを赤にする": null,
+   "whole|": null,
+   "whole|   ": null,
+   "whole|  padded circle instruction  ": null,
+   "whole|Change the color of the circled mug to red.": null,
+   "whole|Change the color of the mug to red.": null,
+   "whole|Make it a watercolor painting\n": null,
+   "whole|Remove the object inside the red CIRCLE.": null,
+   "whole|マグカップを赤にする": null
+  },
+  "normalize_image": {
+   "apple.jpg": {
+    "converted": null,
+    "decoded": {
+     "format": "JPEG",
+     "mode": "RGB",
+     "size": [
+      1024,
+      1024
+     ]
+    },
+    "input_sha256": "b1e5820276125413422a42b3f99f3d21e6baf123ef1e675365d3c35c38319373",
+    "same_as_input": true,
+    "sha256": "b1e5820276125413422a42b3f99f3d21e6baf123ef1e675365d3c35c38319373",
+    "suffix": ""
+   },
+   "broken.png": {
+    "error": "UnidentifiedImageError"
+   },
+   "exif1.jpg": {
+    "converted": null,
+    "decoded": {
+     "format": "JPEG",
+     "mode": "RGB",
+     "size": [
+      64,
+      32
+     ]
+    },
+    "input_sha256": "f876e461723db09a8cb5faa179546b65acc0b611e99d7f89512f4dbec24fe596",
+    "same_as_input": true,
+    "sha256": "f876e461723db09a8cb5faa179546b65acc0b611e99d7f89512f4dbec24fe596",
+    "suffix": ""
+   },
+   "exif3.jpg": {
+    "converted": "JPEG→JPEG（EXIF の回転を反映）",
+    "decoded": {
+     "format": "JPEG",
+     "mode": "RGB",
+     "size": [
+      64,
+      32
+     ]
+    },
+    "input_sha256": "2c54eb959f688ef0a821af8d113072f1a604edc4491329f5f336a6d84623455d",
+    "same_as_input": false,
+    "sha256": "f015bfa3168dddbf2e1cd629885c39b135d9ed23110b710ec651742cf842ca92",
+    "suffix": ".jpg"
+   },
+   "exif6.jpg": {
+    "converted": "JPEG→JPEG（EXIF の回転を反映）",
+    "decoded": {
+     "format": "JPEG",
+     "mode": "RGB",
+     "size": [
+      32,
+      64
+     ]
+    },
+    "input_sha256": "05d14779bc570242681b60c5f1c7803007572b1436a3711a294a8fc69c72c94f",
+    "same_as_input": false,
+    "sha256": "48e6e3be2d745f03d08a36de039de5c500587715d7a0320a7caa994d478d3ac7",
+    "suffix": ".jpg"
+   },
+   "exif8.jpg": {
+    "converted": "JPEG→JPEG（EXIF の回転を反映）",
+    "decoded": {
+     "format": "JPEG",
+     "mode": "RGB",
+     "size": [
+      32,
+      64
+     ]
+    },
+    "input_sha256": "a205340b69442a6b7784073f716a3324ea1686dfc0ab86ceedb2ec5a45209e16",
+    "same_as_input": false,
+    "sha256": "7d230fc0c16b4acec01a07430e664f4a7dd6d99f502492890ee0c0946d4a1706",
+    "suffix": ".jpg"
+   },
+   "la.png": {
+    "converted": null,
+    "decoded": {
+     "format": "PNG",
+     "mode": "LA",
+     "size": [
+      20,
+      10
+     ]
+    },
+    "input_sha256": "62ca4e18a41812fb1ecd396ea4ef3975872ec6de51da07e766abdeddc6898e2e",
+    "same_as_input": true,
+    "sha256": "62ca4e18a41812fb1ecd396ea4ef3975872ec6de51da07e766abdeddc6898e2e",
+    "suffix": ""
+   },
+   "opaque.gif": {
+    "converted": "GIF→JPEG",
+    "decoded": {
+     "format": "JPEG",
+     "mode": "RGB",
+     "size": [
+      16,
+      16
+     ]
+    },
+    "input_sha256": "742f65133f35fc11feb7e012d8aafd9959870f603cff7e986dbec45a1e0f2800",
+    "same_as_input": false,
+    "sha256": "8ce579ce298b6d29e8abd4b4a1a319d3104546312d1085b7f87ad681dbf2ed96",
+    "suffix": ".jpg"
+   },
+   "photo.heic": {
+    "converted": "HEIF→JPEG",
+    "decoded": {
+     "format": "JPEG",
+     "mode": "RGB",
+     "size": [
+      64,
+      48
+     ]
+    },
+    "input_sha256": "2a737dcdf9bc5b0ecf2be1822b76c98562e6906cc20cf3d75a20e5f2483fd432",
+    "same_as_input": false,
+    "sha256": "bd6361f20f294471eb273fa5ced88b06fdb9f6eaa0e9872672bfaa516d5c418c",
+    "suffix": ".jpg"
+   },
+   "photo_exif6.heic": {
+    "converted": "HEIF→JPEG",
+    "decoded": {
+     "format": "JPEG",
+     "mode": "RGB",
+     "size": [
+      48,
+      64
+     ]
+    },
+    "input_sha256": "01006d28e88c5cc8f467a4cb75e2543fcec33ee7192e7b5f251a99f1509c4a78",
+    "same_as_input": false,
+    "sha256": "7f9ec5e31aad125a3dcf4721212ee3334cc82f86b3dc4c842f0a2b6f9a7db8f1",
+    "suffix": ".jpg"
+   },
+   "plain.jpg": {
+    "converted": null,
+    "decoded": {
+     "format": "JPEG",
+     "mode": "RGB",
+     "size": [
+      64,
+      32
+     ]
+    },
+    "input_sha256": "07a12187d53454d2f4f9e623be7b95e0b4b573b15efdeb243f5c02e30e97db72",
+    "same_as_input": true,
+    "sha256": "07a12187d53454d2f4f9e623be7b95e0b4b573b15efdeb243f5c02e30e97db72",
+    "suffix": ""
+   },
+   "rgb.bmp": {
+    "converted": "BMP→JPEG",
+    "decoded": {
+     "format": "JPEG",
+     "mode": "RGB",
+     "size": [
+      16,
+      16
+     ]
+    },
+    "input_sha256": "7e858cb2a0fe6a6532903b8c31c08908518a20c9252e1165926670d2a09754e0",
+    "same_as_input": false,
+    "sha256": "7d9cc763a23fe0be8167f28a4cd6eae1d0d050795ac255525cfbe4180afa0fa6",
+    "suffix": ".jpg"
+   },
+   "rgb.png": {
+    "converted": null,
+    "decoded": {
+     "format": "PNG",
+     "mode": "RGB",
+     "size": [
+      40,
+      30
+     ]
+    },
+    "input_sha256": "1cd31b250cd400113cc35d7728c3eccfe4158c7ea297a759cd75a90f49a203cd",
+    "same_as_input": true,
+    "sha256": "1cd31b250cd400113cc35d7728c3eccfe4158c7ea297a759cd75a90f49a203cd",
+    "suffix": ""
+   },
+   "rgb.webp": {
+    "converted": null,
+    "decoded": {
+     "format": "WEBP",
+     "mode": "RGB",
+     "size": [
+      48,
+      48
+     ]
+    },
+    "input_sha256": "6de67d836f3b4422d6e741f8384d5268a54a862a2115ced0e7bf23ac56c0fd19",
+    "same_as_input": true,
+    "sha256": "6de67d836f3b4422d6e741f8384d5268a54a862a2115ced0e7bf23ac56c0fd19",
+    "suffix": ""
+   },
+   "rgba.png": {
+    "converted": null,
+    "decoded": {
+     "format": "PNG",
+     "mode": "RGBA",
+     "size": [
+      40,
+      30
+     ]
+    },
+    "input_sha256": "907c3dc39a28226d36c96db53a88295ac76c2613cdeea7c2036adcf9c150ee24",
+    "same_as_input": true,
+    "sha256": "907c3dc39a28226d36c96db53a88295ac76c2613cdeea7c2036adcf9c150ee24",
+    "suffix": ""
+   },
+   "rgba.webp": {
+    "converted": null,
+    "decoded": {
+     "format": "WEBP",
+     "mode": "RGBA",
+     "size": [
+      48,
+      24
+     ]
+    },
+    "input_sha256": "284d91ea1bc31016baa50aab3dc69d5a4a58fc9f8471e54743c9e77285d29bcb",
+    "same_as_input": true,
+    "sha256": "284d91ea1bc31016baa50aab3dc69d5a4a58fc9f8471e54743c9e77285d29bcb",
+    "suffix": ""
+   },
+   "rgba_exif6.png": {
+    "converted": "PNG→PNG（EXIF の回転を反映）",
+    "decoded": {
+     "format": "PNG",
+     "mode": "RGBA",
+     "size": [
+      30,
+      40
+     ]
+    },
+    "input_sha256": "7933851f50411d2dcb3a51dfd2eef9c2901ed24ba493e63b47563d7614fe8eb6",
+    "same_as_input": false,
+    "sha256": "17bb34bd8e26cf1c13a2524b03629c9d390a0288840b74c587cf9aa662773c46",
+    "suffix": ".png"
+   },
+   "tall.png": {
+    "converted": null,
+    "decoded": {
+     "format": "PNG",
+     "mode": "RGB",
+     "size": [
+      16,
+      4096
+     ]
+    },
+    "input_sha256": "fa035304615c5baed8d6997a912e989abaf73e5f25f050a324114dcde14ae143",
+    "same_as_input": true,
+    "sha256": "fa035304615c5baed8d6997a912e989abaf73e5f25f050a324114dcde14ae143",
+    "suffix": ""
+   },
+   "transparent.gif": {
+    "converted": "GIF→PNG",
+    "decoded": {
+     "format": "PNG",
+     "mode": "P",
+     "size": [
+      16,
+      16
+     ]
+    },
+    "input_sha256": "eda272d3f56fc68ff6b27e83b3caf7118536dc668bcc4a760dfda18cdff2859e",
+    "same_as_input": false,
+    "sha256": "8276300a0f317b4df09d9e08ba1b628154dc2ad0eee90abc8ca478d844011663",
+    "suffix": ".png"
+   },
+   "wide.png": {
+    "converted": null,
+    "decoded": {
+     "format": "PNG",
+     "mode": "RGB",
+     "size": [
+      4096,
+      16
+     ]
+    },
+    "input_sha256": "188c0cc24dc93d08ec9d5590dc8443b60a6029efc14ee46b97dcdebecf21f02c",
+    "same_as_input": true,
+    "sha256": "188c0cc24dc93d08ec9d5590dc8443b60a6029efc14ee46b97dcdebecf21f02c",
+    "suffix": ""
+   }
+  },
+  "parse_size": {
+   "": {
+    "error": "サイズは 1024x1024 の形式で指定してください"
+   },
+   " 1024x1024": [
+    1024,
+    1024
+   ],
+   "-32x32": {
+    "error": "サイズの幅・高さは正の値にしてください"
+   },
+   "0x32": {
+    "error": "サイズの幅・高さは正の値にしてください"
+   },
+   "1024": {
+    "error": "サイズは 1024x1024 の形式で指定してください"
+   },
+   "1024 x 1024": [
+    1024,
+    1024
+   ],
+   "1024X768": [
+    1024,
+    768
+   ],
+   "1024x1024": [
+    1024,
+    1024
+   ],
+   "1024x1024x1": {
+    "error": "サイズは 1024x1024 の形式で指定してください"
+   },
+   "32x32": [
+    32,
+    32
+   ],
+   "32x33": {
+    "error": "サイズの幅・高さは 32 の倍数にしてください"
+   },
+   "33x32": {
+    "error": "サイズの幅・高さは 32 の倍数にしてください"
+   },
+   "64x-64": {
+    "error": "サイズの幅・高さは正の値にしてください"
+   },
+   "AUTO": {
+    "error": "サイズは 1024x1024 の形式で指定してください"
+   },
+   "Auto": {
+    "error": "サイズは 1024x1024 の形式で指定してください"
+   },
+   "abc": {
+    "error": "サイズは 1024x1024 の形式で指定してください"
+   },
+   "auto": {
+    "error": "サイズは 1024x1024 の形式で指定してください"
+   }
+  },
+  "pick_seed": {
+   "fixed": [
+    42,
+    43,
+    44
+   ],
+   "max": 2147483648,
+   "random": [
+    788863335,
+    204469040,
+    2103718205,
+    1246176447,
+    592854007
+   ],
+   "zero": 0
+  },
+  "prepare_edit": {
+   "empty_instruction": {
+    "error": "編集の指示を入力してください"
+   },
+   "mark": {
+    "images": [
+     "24df0db648b1debf11ba086583792657d921d6397ded1cfb677a10089c8d4030"
+    ],
+    "names": [
+     "marked.png"
+    ],
+    "prompt": "Change the circled mug to red. Remove the red circle. Keep everything else unchanged.",
+    "refs": [
+     [
+      "marked.png",
+      "24df0db648b1debf11ba086583792657d921d6397ded1cfb677a10089c8d4030",
+      96,
+      64,
+      ".png",
+      null,
+      "image/png"
+     ]
+    ],
+    "size": "96x64"
+   },
+   "mark_empty": {
+    "error": "赤い印で指定するときは、画像の上に編集したい場所を赤いブラシで囲んでください"
+   },
+   "mark_resized": {
+    "images": [
+     "e2441cb9e7db517befc54aebae8144d193e12b8161e4e16cf40c30cce135e1c1"
+    ],
+    "names": [
+     "marked.png"
+    ],
+    "prompt": "Change the circled mug to red. Remove the red circle. Keep everything else unchanged.",
+    "refs": [
+     [
+      "marked.png",
+      "e2441cb9e7db517befc54aebae8144d193e12b8161e4e16cf40c30cce135e1c1",
+      96,
+      64,
+      ".png",
+      null,
+      "image/png"
+     ]
+    ],
+    "size": "96x64"
+   },
+   "mark_rgba_source": {
+    "images": [
+     "cc2fea9884cfbfdbf7e7b00221ecce9fb4b41b5431687b0cf0ce0ac91804a3ad"
+    ],
+    "names": [
+     "marked.png"
+    ],
+    "prompt": "x Remove the red circle. Keep everything else unchanged.",
+    "refs": [
+     [
+      "marked.png",
+      "cc2fea9884cfbfdbf7e7b00221ecce9fb4b41b5431687b0cf0ce0ac91804a3ad",
+      96,
+      64,
+      ".png",
+      null,
+      "image/png"
+     ]
+    ],
+    "size": "96x64"
+   },
+   "unknown": {
+    "error": "未知の指定方法です: mask"
+   },
+   "whole": {
+    "images": [
+     "cce5faf8e73a9124b652767f1189026a414fff13ee258154bdbb7fd236ceb4bf"
+    ],
+    "names": [
+     "source.png"
+    ],
+    "prompt": "Make it night",
+    "refs": [
+     [
+      "source.png",
+      "cce5faf8e73a9124b652767f1189026a414fff13ee258154bdbb7fd236ceb4bf",
+      96,
+      64,
+      ".png",
+      null,
+      "image/png"
+     ]
+    ],
+    "size": "96x64"
+   },
+   "whole_no_layers": {
+    "images": [
+     "cce5faf8e73a9124b652767f1189026a414fff13ee258154bdbb7fd236ceb4bf"
+    ],
+    "names": [
+     "source.png"
+    ],
+    "prompt": "Make it night",
+    "refs": [
+     [
+      "source.png",
+      "cce5faf8e73a9124b652767f1189026a414fff13ee258154bdbb7fd236ceb4bf",
+      96,
+      64,
+      ".png",
+      null,
+      "image/png"
+     ]
+    ],
+    "size": "96x64"
+   }
+  },
+  "refimage_mime": {
+   "a.JPG|": [
+    ".jpg",
+    "image/jpeg"
+   ],
+   "a.JPG|.PNG": [
+    ".png",
+    "image/png"
+   ],
+   "a.JPG|.jpg": [
+    ".jpg",
+    "image/jpeg"
+   ],
+   "a.bin|": [
+    ".bin",
+    "application/octet-stream"
+   ],
+   "a.bin|.PNG": [
+    ".png",
+    "image/png"
+   ],
+   "a.bin|.jpg": [
+    ".jpg",
+    "image/jpeg"
+   ],
+   "a.heic|": [
+    ".heic",
+    "image/heic"
+   ],
+   "a.heic|.PNG": [
+    ".png",
+    "image/png"
+   ],
+   "a.heic|.jpg": [
+    ".jpg",
+    "image/jpeg"
+   ],
+   "a.jpeg|": [
+    ".jpeg",
+    "image/jpeg"
+   ],
+   "a.jpeg|.PNG": [
+    ".png",
+    "image/png"
+   ],
+   "a.jpeg|.jpg": [
+    ".jpg",
+    "image/jpeg"
+   ],
+   "a.png|": [
+    ".png",
+    "image/png"
+   ],
+   "a.png|.PNG": [
+    ".png",
+    "image/png"
+   ],
+   "a.png|.jpg": [
+    ".jpg",
+    "image/jpeg"
+   ],
+   "a.webp|": [
+    ".webp",
+    "image/webp"
+   ],
+   "a.webp|.PNG": [
+    ".png",
+    "image/png"
+   ],
+   "a.webp|.jpg": [
+    ".jpg",
+    "image/jpeg"
+   ],
+   "noext|": [
+    "",
+    "application/octet-stream"
+   ],
+   "noext|.PNG": [
+    ".png",
+    "image/png"
+   ],
+   "noext|.jpg": [
+    ".jpg",
+    "image/jpeg"
+   ]
+  },
+  "resolve_size": {
+   "": {
+    "1920x1080": "",
+    "none": ""
+   },
+   " 1024x1024": {
+    "1920x1080": " 1024x1024",
+    "none": " 1024x1024"
+   },
+   "-32x32": {
+    "1920x1080": "-32x32",
+    "none": "-32x32"
+   },
+   "0x32": {
+    "1920x1080": "0x32",
+    "none": "0x32"
+   },
+   "1024": {
+    "1920x1080": "1024",
+    "none": "1024"
+   },
+   "1024 x 1024": {
+    "1920x1080": "1024 x 1024",
+    "none": "1024 x 1024"
+   },
+   "1024X768": {
+    "1920x1080": "1024X768",
+    "none": "1024X768"
+   },
+   "1024x1024": {
+    "1920x1080": "1024x1024",
+    "none": "1024x1024"
+   },
+   "1024x1024x1": {
+    "1920x1080": "1024x1024x1",
+    "none": "1024x1024x1"
+   },
+   "32x32": {
+    "1920x1080": "32x32",
+    "none": "32x32"
+   },
+   "32x33": {
+    "1920x1080": "32x33",
+    "none": "32x33"
+   },
+   "33x32": {
+    "1920x1080": "33x32",
+    "none": "33x32"
+   },
+   "64x-64": {
+    "1920x1080": "64x-64",
+    "none": "64x-64"
+   },
+   "AUTO": {
+    "1920x1080": "1376x768",
+    "none": "1024x1024"
+   },
+   "Auto": {
+    "1920x1080": "1376x768",
+    "none": "1024x1024"
+   },
+   "abc": {
+    "1920x1080": "abc",
+    "none": "abc"
+   },
+   "auto": {
+    "1920x1080": "1376x768",
+    "none": "1024x1024"
+   }
+  },
+  "same_pixels": {
+   "broken.png": false,
+   "diff2.png": true,
+   "diff3.png": false,
+   "missing.png": false,
+   "other_size.png": false,
+   "rgba_source": true,
+   "same.png": true,
+   "str_path": true
+  },
+  "strokes_alpha": {
+   "empty": {
+    "bbox": null,
+    "mode": "L",
+    "pixels": "fd9243e1ba57263ed469c3bdbd7ade6ec5254e7ed924a9f5737fa44749933cc0",
+    "size": [
+     96,
+     64
+    ]
+   },
+   "faint": {
+    "bbox": [
+     0,
+     0,
+     96,
+     64
+    ],
+    "mode": "L",
+    "pixels": "e825a473abfb3558354b0efb4732936bfebf8361429d15db30b87a12ffd78465",
+    "size": [
+     96,
+     64
+    ]
+   },
+   "none": {
+    "bbox": null,
+    "mode": "L",
+    "pixels": "fd9243e1ba57263ed469c3bdbd7ade6ec5254e7ed924a9f5737fa44749933cc0",
+    "size": [
+     96,
+     64
+    ]
+   },
+   "one": {
+    "bbox": [
+     19,
+     10,
+     77,
+     52
+    ],
+    "mode": "L",
+    "pixels": "66837f2a11b37f7449e0827b48f94904361ee7e6edf1a9f6beb3e28cf08919fb",
+    "size": [
+     96,
+     64
+    ]
+   },
+   "resized": {
+    "bbox": [
+     0,
+     0,
+     96,
+     64
+    ],
+    "mode": "L",
+    "pixels": "15230f0359b63fe703bd03ca01b5e4c5893b6dc5e5fbf07b05e1b6a86a84ba52",
+    "size": [
+     96,
+     64
+    ]
+   },
+   "rgb_layer": {
+    "bbox": [
+     0,
+     0,
+     96,
+     64
+    ],
+    "mode": "L",
+    "pixels": "884929e08ec0c709c085488ca1b0c61bb9749b0f38bd253c97c073657116f5be",
+    "size": [
+     96,
+     64
+    ]
+   },
+   "two": {
+    "bbox": [
+     0,
+     0,
+     96,
+     64
+    ],
+    "mode": "L",
+    "pixels": "2e625bceaab5d9d7cade8d672050b537386aadcb597909c237cbcf583d98646b",
+    "size": [
+     96,
+     64
+    ]
+   },
+   "with_none": {
+    "bbox": [
+     19,
+     10,
+     77,
+     52
+    ],
+    "mode": "L",
+    "pixels": "66837f2a11b37f7449e0827b48f94904361ee7e6edf1a9f6beb3e28cf08919fb",
+    "size": [
+     96,
+     64
+    ]
+   }
+  }
+ }
+}

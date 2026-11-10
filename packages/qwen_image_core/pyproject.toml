@@ -1,0 +1,23 @@
+[project]
+name = "qwen-image-core"
+version = "0.1.0"
+description = "Pure helpers shared by the Qwen-Image-2.1 scripts and the Atelier API (image normalization, sizes, edit prompts, seeds)"
+requires-python = ">=3.12"
+license = "Apache-2.0"
+dependencies = [
+    "pillow",
+    "pillow-heif",
+]
+
+[dependency-groups]
+dev = ["pytest"]
+
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools]
+packages = ["qwen_image_core"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
