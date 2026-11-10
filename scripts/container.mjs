@@ -132,7 +132,7 @@ async function main() {
 
   // compose.yaml に渡す値（compose がこのプロセスの環境変数から展開する）
   env.FRONTEND_BIND = cfg.frontend.host;
-  env.CONTAINER_DATABASE_URL = `postgresql+psycopg://atelier:${encodeURIComponent(env.DB_PASSWORD)}@db:5432/atelier`;
+  env.CONTAINER_DATABASE_URL = `postgresql+psycopg://atelier:${encodeURIComponent(env.DB_PASSWORD)}@db:5432/${cfg.db.name}`;
   if (noVllm) {
     env.VLLM_URL = userVllmUrl || cfg.vllm.hostUrl || "http://host.docker.internal:8091";
     if (/\/\/(localhost|127\.0\.0\.1)[:/]/.test(env.VLLM_URL)) {

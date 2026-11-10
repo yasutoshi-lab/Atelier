@@ -31,7 +31,7 @@ const skipBuild = process.argv.includes("--no-build");
 
 async function main() {
   await ensurePortsFree(cfg);
-  prepareDb();
+  prepareDb(cfg);
   await noticeVllm("local", cfg.vllm.url);
 
   // コンテナ用の standalone（docker/Dockerfile.web）にはしない

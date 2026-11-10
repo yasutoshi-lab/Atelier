@@ -31,12 +31,12 @@ class Settings(BaseSettings):
     #   （起動時に警告をログに出す）
     # - SESSION_SECRET が無ければ、署名を使う口（Phase 2）が 503 を返す。
     #   設定するなら 32 文字以上（短ければ起動で落とす）
-    DATABASE_URL: str | None = None  # postgresql+psycopg://atelier:…@127.0.0.1:5432/atelier
+    DATABASE_URL: str | None = None  # postgresql+psycopg://atelier:…@127.0.0.1:5432/atelier_dev
     SESSION_SECRET: str | None = None  # Cookie と一時トークンの署名鍵（32 バイト以上）
 
     VLLM_URL: str = "http://127.0.0.1:8091"
     VLLM_INFO_FILE: Path = Path("../../logs/server.json")
-    DATA_DIR: Path = Path("../../data")
+    DATA_DIR: Path = Path("../../data/dev")  # 起動スクリプトは data/<env>/ を渡す（#59）
 
     COOKIE_SECURE: bool = False
     ALLOWED_ORIGINS: Annotated[list[str], NoDecode] = ["http://localhost:3000"]

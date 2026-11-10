@@ -213,6 +213,57 @@ container でホストに出すのは画面だけなので、変えるのは `FR
 
 ログは `docker compose --profile all logs -f vllm`（`api`・`web`・`db` も同じ）で見る。ホストの `logs/` には書かない。
 
+### 起動方法ごとのデータ
+
+DB と画像の置き場所は、起動方法ごとに分かれている。
+
+| 起動方法 | DB | 画像 |
+|---|---|---|
+| `pnpm start:dev` | `atelier_dev` | `data/dev/` |
+| `pnpm start:local` | `atelier_local` | `data/local/` |
+| `pnpm start:container` | `atelier_container` | ボリューム `atelier-data` |
+
+- DB はどれも compose の db（ボリューム `atelier-db`）の中にある。起動のたびに、DB が無ければ作ってからマイグレーションを流す
+- dev で作った利用者・ジョブ・画像は、local や container には出ない。管理者の登録も、起動方法ごとに行う
+- 置き場所は `.config/config.<env>.json` の `db.name` と `data.dir` で変えられる（`.config/README.md`）。変えるときは必ず組で変える
+- `.env` に `DATABASE_URL`・`DB_NAME`・`DATA_DIR` を書くと、どの起動方法でも同じ値になり、分け方が効かなくなる
+
+#### 以前の配置のデータを移す
+
+#59 より前は、どの起動方法も DB `atelier` を使っていた。画像は、dev・local が `data/` の直下に、container がボリューム `atelier-data` に置いていた。
+
+以前のデータが残っていると、起動のときに次の案内が出る。
+- DB を新しく作ったときに、`atelier` に利用者が残っていれば案内が出る
+- `data/` の直下に `images/` などが残っていれば案内が出る
+
+続けて使うときは、起動方法を 1 つ選び、その名前に移す。以前の DB には両方の起動方法で作ったものが混ざっている。そのため、選ばなかった起動方法で作った画像は、移したあとも一覧に出て開けない。
+
+```bash
+# サーバーを止めてから。db だけ起こす
+docker compose --profile db up -d --wait db
+
+# DB の名前を変える（local として使う例）。atelier_local は新しく作られているので、中身が空なら先に消す
+docker compose --profile db exec -T db psql -U atelier -d postgres \
+  -c 'DROP DATABASE IF EXISTS atelier_local' \
+  -c 'ALTER DATABASE atelier RENAME TO atelier_local'
+
+# 画像を移す（dev・local のとき。ある分だけ）
+mkdir -p data/local
+for d in images thumbs uploads marks; do [ -d data/$d ] && mv data/$d data/local/; done
+```
+
+- container として使うときは、`atelier_local` を `atelier_container` に読み替える。画像はボリューム `atelier-data` にあるので、そのままでよい
+- `DROP DATABASE` は元に戻せない。`atelier_local` を使い始めていたら消さずに、先にバックアップを取る（README の「データの場所とバックアップ」）
+
+要らないときは消す。画像も一緒に消す。
+
+```bash
+docker compose --profile db exec -T db psql -U atelier -d postgres -c 'DROP DATABASE atelier WITH (FORCE)'
+rm -rf data/images data/thumbs data/uploads data/marks
+```
+
+DB `atelier` は compose の db を初めて起こしたときに必ず作られる。中身が空なら、残っていても構わない。
+
 ### Web アプリがうまく動かないとき
 
 - **`ポート 3000（web）は使われています` で止まる** → ほかの端末（別の worktree など）で動いているか、前の起動が残っている。
@@ -326,6 +377,6 @@ sudo systemctl stop qwen-serve                        # 止める
 ├── prompts/sample.txt  # generate.py 用のプロンプト例（1 行 1 プロンプト）
 ├── requirements.txt    # 端末に依存しないパッケージ
 ├── outputs/            # CLI・旧 UI の生成物（git 追跡外）
-├── data/               # Web アプリの画像の実体（git 追跡外）
+├── data/               # Web アプリの画像の実体。起動方法ごとに data/dev/・data/local/（git 追跡外）
 └── logs/               # run_job.sh のログ（git 追跡外）
 ```

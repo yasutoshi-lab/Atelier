@@ -9,7 +9,7 @@ def test_defaults_resolve_from_api_dir(monkeypatch: pytest.MonkeyPatch, tmp_path
     monkeypatch.chdir(tmp_path)  # 作業ディレクトリに依存しないこと
     s = Settings()
     repo = API_DIR.parent.parent
-    assert s.DATA_DIR == repo / "data"
+    assert s.DATA_DIR == repo / "data" / "dev"
     assert s.VLLM_INFO_FILE == repo / "logs" / "server.json"
     assert s.DATABASE_URL is None
     assert s.SESSION_SECRET is None

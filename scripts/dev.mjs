@@ -22,7 +22,7 @@ const keepDb = process.argv.includes("--keep-db");
 
 async function main() {
   await ensurePortsFree(cfg);
-  prepareDb();
+  prepareDb(cfg);
   await noticeVllm("dev", cfg.vllm.url);
 
   const api = start("api", "uv", [

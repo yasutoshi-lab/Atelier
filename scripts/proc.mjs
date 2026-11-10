@@ -1,6 +1,8 @@
 // 起動スクリプト（dev.mjs・local.mjs・container.mjs）の共通部品。Node の標準モジュールだけで書く。
 import { spawn, spawnSync } from "node:child_process";
+import { existsSync } from "node:fs";
 import { connect } from "node:net";
+import { join } from "node:path";
 import { ROOT } from "./config.mjs";
 
 const COLORS = { web: 36, api: 35, db: 34, dev: 33, local: 33, container: 33 };
@@ -127,10 +129,27 @@ export async function ensurePortsFree(cfg) {
   }
 }
 
-/** compose の db を起こし、マイグレーションを流す（start:dev・start:local）。 */
-export function prepareDb() {
+/**
+ * compose の db を起こし、起動方法の DB が無ければ作ってマイグレーションを流す（start:dev・start:local）。
+ * DB の名前と画像の置き場所は cfg（scripts/config.mjs）が起動方法ごとに決める。
+ */
+export function prepareDb(cfg) {
   run("db", "docker", ["compose", "--profile", "db", "up", "-d", "--wait", "db"]);
+  run("db", "uv", ["--directory", "apps/api", "run", "python", "-m", "app.db.ensure"]);
   run("db", "uv", ["--directory", "apps/api", "run", "alembic", "upgrade", "head"]);
+  log("db", `DB: ${cfg.db.name}・画像: ${cfg.dataDir}`);
+  noticeLegacyData();
+}
+
+/** 起動方法ごとに分ける前（#59 より前）の data/ の直下に画像が残っていれば、移す手順を案内する。 */
+export function noticeLegacyData() {
+  const legacy = ["images", "thumbs", "uploads", "marks"].filter((d) => existsSync(join(ROOT, "data", d)));
+  if (legacy.length === 0) return;
+  log(
+    "db",
+    `data/ の直下に以前の配置の画像（${legacy.join("・")}）が残っています。今は data/<起動方法>/ を使います。` +
+      "移す手順は doc/setup.md の「起動方法ごとのデータ」にあります",
+  );
 }
 
 /** db を stop する（データは残る）。止められなくても中断はしない。 */
