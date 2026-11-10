@@ -239,36 +239,46 @@
   }
 }
 
-/* ── 前後の画像へ（StepNav） ── */
-.stepNav {
-  display: inline-flex;
+/* ── 前後の画像へ（StepNav: StepSides・StepCount） ── */
+/* 「‹ 画像 ›」の 3 列。ボタンは画像と重ねない */
+.stepSides {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
-  gap: 4px;
+  gap: 8px;
 }
 
-.stepButton {
+.stepMain {
+  display: flex;
+  justify-content: center;
+  min-width: 0;
+}
+
+.stepSide {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 44px;
-  height: 44px;
+  width: 48px;
+  height: clamp(96px, 30vh, 200px);
+  padding: 0;
   border: 1px solid var(--line2);
-  border-radius: 10px;
+  border-radius: 12px;
   background: var(--s2);
   color: var(--ink);
   cursor: pointer;
+  touch-action: manipulation;
 }
 
-.stepButton:disabled {
-  opacity: 0.35;
+.stepSide:disabled {
+  opacity: 0.3;
   cursor: default;
 }
 
-.stepButton:not(:disabled):hover {
+.stepSide:not(:disabled):hover {
   background: var(--s3);
 }
 
-.stepButton:focus-visible {
+.stepSide:focus-visible {
   outline: var(--focus-ring);
   outline-offset: var(--focus-offset);
 }
@@ -279,6 +289,16 @@
   font-family: var(--font-mono, monospace);
   font-size: 12px;
   text-align: center;
+}
+
+@media (max-width: 767px) {
+  .stepSides {
+    gap: 4px;
+  }
+
+  .stepSide {
+    width: 44px;
+  }
 }
 
 /* ── リクエストの履歴（RequestHistory） ── */

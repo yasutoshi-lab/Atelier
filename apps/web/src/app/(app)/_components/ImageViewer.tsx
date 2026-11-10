@@ -1,11 +1,11 @@
 "use client";
 
 // 結果の拡大（ui-requirements 5.1 節「結果の表示」）。<dialog> で開き、Esc・背景・「閉じる」で閉じる。
-// 同じ一覧（ジョブの結果・この画面の結果）の前後の画像へは「‹ ›」・←→ キー・左右のスワイプで移る。
+// 同じ一覧（ジョブの結果・この画面の結果）の前後の画像へは、画像の左右の「‹ ›」・←→ キー・左右のスワイプで移る。
 // 「編集」「同じ条件でもう 1 枚」「シードを固定してもう 1 枚」「ダウンロード」「ライブラリで開く」。
 
 import { useEffect, useId, useRef, useState } from "react";
-import { StepNav, stepKeys, useSwipe } from "@/components/media/StepNav";
+import { StepCount, StepSides, stepKeys, useSwipe } from "@/components/media/StepNav";
 import { Button, ButtonLink } from "@/components/ui";
 import { fileUrl } from "@/lib/jobs";
 import styles from "./generate.module.css";
@@ -88,22 +88,24 @@ export function ImageViewer({ images, index, onIndex, onClose, onAgain, busy }: 
               </span>
             ) : null}
             <span className={styles.viewerClose}>
-              <StepNav index={index ?? 0} total={images.length} onStep={step} />
+              <StepCount index={index ?? 0} total={images.length} />
             </span>
             <Button variant="ghost" size="sm" onClick={onClose}>
               閉じる
             </Button>
           </div>
-          {/* eslint-disable-next-line @next/next/no-img-element -- Backend が配る画像（Next の最適化は使わない） */}
-          <img
-            src={fileUrl(image.id)}
-            alt={image.prompt || "生成した画像"}
-            width={image.width ?? undefined}
-            height={image.height ?? undefined}
-            className={styles.viewerImg}
-            draggable={false}
-            {...swipe}
-          />
+          <StepSides index={index ?? 0} total={images.length} onStep={step}>
+            {/* eslint-disable-next-line @next/next/no-img-element -- Backend が配る画像（Next の最適化は使わない） */}
+            <img
+              src={fileUrl(image.id)}
+              alt={image.prompt || "生成した画像"}
+              width={image.width ?? undefined}
+              height={image.height ?? undefined}
+              className={styles.viewerImg}
+              draggable={false}
+              {...swipe}
+            />
+          </StepSides>
           <div className={styles.viewerActions}>
             <ButtonLink href={`/edit?image=${encodeURIComponent(image.id)}`} size="sm">
               編集
