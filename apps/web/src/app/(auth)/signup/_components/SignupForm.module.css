@@ -1,0 +1,55 @@
+.fieldset,
+.terms {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+
+.legend {
+  margin-bottom: 8px;
+  padding: 0;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--ink2);
+}
+
+.radios {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.terms {
+  margin-top: 6px;
+  padding-top: 6px;
+  border-top: 1px solid var(--line);
+}
+
+.termsLegend {
+  float: left;
+  width: 100%;
+  padding: 0;
+  margin-bottom: 4px;
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.term {
+  clear: both;
+  padding: 12px 0;
+}
+
+.term + .term {
+  border-top: 1px solid var(--line);
+}
+
+.term label {
+  font-size: 13px;
+}
+
+.error {
+  margin: 4px 0 0;
+  font-size: 11px;
+  color: var(--err);
+}

@@ -1,0 +1,114 @@
+/* ヘッダーの差し込み部品の共通の見た目（mocks/pc/01 のヘッダー、mobile/01 の右上） */
+.status {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--ink2);
+  white-space: nowrap;
+}
+
+.model {
+  font-size: 11px;
+}
+
+.queue {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  white-space: nowrap;
+}
+
+.queueLabel {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.queueBars {
+  display: flex;
+  gap: 3px;
+}
+
+.queueBar {
+  width: 18px;
+  height: 6px;
+  border-radius: 2px;
+  background: var(--s3);
+}
+
+.queueBarRunning {
+  background: var(--accent);
+}
+
+.queueText {
+  font-size: 12px;
+  color: var(--ink2);
+}
+
+/* アカウントのメニュー（アイコン列の下端の丸から、右へ開く） */
+.account {
+  position: relative;
+}
+
+.accountButton {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 1px solid var(--line2);
+  border-radius: 50%;
+  background: var(--s2);
+  cursor: pointer;
+  overflow: hidden;
+}
+
+.accountButton:focus-visible,
+.menuItem:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: var(--focus-offset);
+}
+
+.menu {
+  position: absolute;
+  bottom: 0;
+  left: calc(100% + 12px);
+  z-index: 20;
+  min-width: 220px;
+  padding: 6px;
+  border: 1px solid var(--line2);
+  border-radius: var(--r-panel);
+  background: var(--s1);
+}
+
+.menuHead {
+  padding: 8px 10px 10px;
+  border-bottom: 1px solid var(--line);
+  margin-bottom: 4px;
+  line-height: 1.45;
+}
+
+.menuName {
+  font-weight: 600;
+}
+
+.menuSub {
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.menuItem {
+  display: flex;
+  align-items: center;
+  min-height: 32px;
+  padding: 0 10px;
+  border-radius: 8px;
+  color: var(--ink2);
+  font-size: 12px;
+  text-decoration: none;
+}
+
+.menuItem:hover {
+  background: var(--s2);
+  color: var(--ink);
+}

@@ -13,6 +13,6 @@
     "start:container": "node scripts/container.mjs",
     "lint": "pnpm --dir apps/web lint && uv --directory apps/api run ruff check . && uv --directory apps/api run ruff format --check .",
     "typecheck": "pnpm --dir apps/web typecheck",
-    "test": "uv --directory apps/api run pytest"
+    "test": "pnpm --dir apps/web test && uv --directory apps/api run pytest"
   }
 }

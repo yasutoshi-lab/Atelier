@@ -1,0 +1,238 @@
+/* 管理画面（mocks/pc/09）。PC だけの画面だが、モバイルでも横に崩れないようにする */
+
+.wrap {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.tabs {
+  padding: 0 24px;
+  border-bottom: 1px solid var(--line);
+}
+
+.page {
+  width: 100%;
+  max-width: 1400px;
+  padding: 24px;
+}
+
+.stack {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+}
+
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.count {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.search {
+  width: min(360px, 100%);
+}
+
+.tableWrap {
+  /* 読み上げ用の見出し（visually-hidden の absolute）が外へはみ出さないように */
+  position: relative;
+  border: 1px solid var(--line);
+  border-radius: var(--r-panel);
+  overflow-x: auto;
+}
+
+.table {
+  width: 100%;
+  min-width: 720px;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+
+.table th {
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--line);
+  font-size: 11px;
+  font-weight: 400;
+  text-align: left;
+  color: var(--muted);
+}
+
+.table td {
+  padding: 10px 16px;
+  border-bottom: 1px solid var(--line);
+  white-space: nowrap;
+}
+
+.table tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+.table tr[aria-selected="true"] {
+  background: var(--s1);
+}
+
+.disabledRow td:first-child {
+  color: var(--muted);
+}
+
+.userCell {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.selectCell {
+  width: 1%;
+  text-align: right;
+}
+
+.emptyRow {
+  margin: 0;
+  padding: 16px;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.actions {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-panel);
+  background: var(--s1);
+}
+
+.actionsRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.details {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 32px;
+  margin: 0;
+  font-size: 12px;
+}
+
+.details dt {
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.details dd {
+  margin: 2px 0 0;
+}
+
+.note {
+  margin: 0;
+  font-size: 11px;
+  line-height: 1.7;
+  color: var(--muted);
+}
+
+.secret {
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: var(--s2);
+  font-size: 12px;
+  user-select: all;
+  overflow-wrap: anywhere;
+}
+
+/* ログインできる人 */
+.accessGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+  gap: 16px;
+  align-items: start;
+}
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.inline {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.inline > :first-child {
+  flex: 1;
+}
+
+.inviteForm {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 8px;
+}
+
+.smallField {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.invites {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.invite {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 14px;
+  min-height: 44px;
+  padding: 6px 0;
+  border-top: 1px solid var(--line);
+  font-size: 12px;
+}
+
+.inviteMeta {
+  margin-left: auto;
+  font-size: 11px;
+  color: var(--muted);
+}
+
+@media (max-width: 767px) {
+  .tabs {
+    padding: 0 16px;
+  }
+
+  .page {
+    padding: 16px;
+  }
+
+  .accessGrid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.inviteActions {
+  display: inline-flex;
+  gap: 6px;
+}

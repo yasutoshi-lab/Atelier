@@ -1,0 +1,13 @@
+/* アカウントの丸（アイコン列の下端 32px、表の 26px、アカウント画面の 52px） */
+.avatar {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  background: var(--s3);
+  color: var(--ink);
+  font-weight: 600;
+  overflow: hidden;
+  object-fit: cover;
+}

@@ -1,0 +1,252 @@
+/* ログイン系の画面の共通の見た目（mocks/pc/06・07・10・11・12） */
+
+.column {
+  width: 100%;
+  max-width: 360px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.wide {
+  max-width: 440px;
+}
+
+.head {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 10px;
+  text-align: center;
+}
+
+.headLeft {
+  align-items: flex-start;
+  text-align: left;
+}
+
+.logo {
+  margin-bottom: 14px;
+}
+
+.eyebrow {
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.title {
+  margin: 0;
+  font-size: 22px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  line-height: 1.4;
+}
+
+.lead {
+  margin: 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+/* 区切り線の真ん中の文字（「またはメールアドレスで」） */
+.divider {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 6px 0;
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.divider::before,
+.divider::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: var(--line);
+}
+
+.center {
+  display: flex;
+  justify-content: center;
+}
+
+.note {
+  margin: 0;
+  font-size: 11px;
+  line-height: 1.75;
+  color: var(--muted);
+}
+
+.noteCenter {
+  text-align: center;
+}
+
+.textLink {
+  align-self: center;
+  color: var(--ink2);
+  font-size: 12px;
+  text-decoration: none;
+  border-radius: 4px;
+}
+
+.textLink:hover {
+  color: var(--ink);
+  text-decoration: underline;
+}
+
+.textLink:focus-visible,
+.inlineLink:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: var(--focus-offset);
+}
+
+.inlineLink {
+  color: var(--ink2);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.access {
+  margin: 8px 0 0;
+  font-size: 11px;
+  line-height: 1.8;
+  text-align: center;
+  color: var(--muted);
+}
+
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+/* パスワード欄の「表示」 */
+.passwordWrap {
+  position: relative;
+}
+
+.passwordWrap input {
+  padding-right: 64px;
+}
+
+.reveal {
+  position: absolute;
+  top: 50%;
+  right: 6px;
+  transform: translateY(-50%);
+  min-width: 44px;
+  height: 30px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--ink2);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.reveal:hover {
+  background: var(--s2);
+  color: var(--ink);
+}
+
+.reveal:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: 0;
+}
+
+.asideLink {
+  color: var(--ink2);
+  font-size: 11px;
+  text-decoration: none;
+}
+
+.asideLink:hover {
+  text-decoration: underline;
+}
+
+.asideLink:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: var(--focus-offset);
+}
+
+/* GitHub のマーク（丸に GH） */
+.ghMark {
+  flex: none;
+}
+
+/* 枠付きのまとまり（初回登録の GitHub アカウント、招待した人） */
+.card {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 16px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: var(--r-panel);
+  background: var(--s1);
+}
+
+.cardBody {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.cardLabel {
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.cardValue {
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+
+.cardEnd {
+  flex: none;
+  text-align: right;
+}
+
+.check {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.checkHint {
+  margin: 0 0 0 26px;
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.loading {
+  display: flex;
+  justify-content: center;
+  padding: 24px 0;
+}
+
+@media (max-width: 767px) {
+  .title {
+    font-size: 20px;
+  }
+
+  .card {
+    flex-wrap: wrap;
+  }
+}
+
+/* パスワードの決まり（入力の前に見えるところに書く） */
+.rule {
+  margin: 0;
+  padding: 12px 14px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 10px;
+  font-size: 12px;
+  line-height: 1.7;
+  color: var(--muted);
+}

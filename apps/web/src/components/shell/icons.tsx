@@ -1,0 +1,108 @@
+// ナビゲーションのアイコン（mocks の SVG をそのまま移した。stroke は currentColor）。
+
+type IconProps = { size?: number };
+
+function Svg({ size = 18, children }: IconProps & { children: React.ReactNode }) {
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.5"
+      aria-hidden="true"
+    >
+      {children}
+    </svg>
+  );
+}
+
+export function GenerateIcon(p: IconProps) {
+  return (
+    <Svg {...p}>
+      <path d="M12 3.5l1.9 5.1 5.1 1.9-5.1 1.9L12 17.5l-1.9-5.1L5 10.5l5.1-1.9z" />
+    </Svg>
+  );
+}
+
+export function EditIcon(p: IconProps) {
+  return (
+    <Svg {...p}>
+      <path d="M4 20h4L19 9l-4-4L4 16z" />
+    </Svg>
+  );
+}
+
+export function DescribeIcon(p: IconProps) {
+  return (
+    <Svg {...p}>
+      <path d="M5 7h14M5 12h14M5 17h9" />
+    </Svg>
+  );
+}
+
+export function JobsIcon(p: IconProps) {
+  return (
+    <Svg {...p}>
+      <circle cx="12" cy="12" r="8" />
+      <path d="M12 8v4l3 2" />
+    </Svg>
+  );
+}
+
+export function LibraryIcon(p: IconProps) {
+  return (
+    <Svg {...p}>
+      <rect x="4" y="4" width="7" height="7" rx="1.5" />
+      <rect x="13" y="4" width="7" height="7" rx="1.5" />
+      <rect x="4" y="13" width="7" height="7" rx="1.5" />
+      <rect x="13" y="13" width="7" height="7" rx="1.5" />
+    </Svg>
+  );
+}
+
+export function AdminIcon(p: IconProps) {
+  return (
+    <Svg {...p}>
+      <path d="M12 3l7 3v5c0 4.5-3 8-7 10-4-2-7-5.5-7-10V6z" />
+    </Svg>
+  );
+}
+
+export function SettingsIcon(p: IconProps) {
+  return (
+    <Svg {...p}>
+      <circle cx="12" cy="12" r="3" />
+      <path d="M12 3v2.5M12 18.5V21M3 12h2.5M18.5 12H21M5.6 5.6l1.8 1.8M16.6 16.6l1.8 1.8M5.6 18.4l1.8-1.8M16.6 7.4l1.8-1.8" />
+    </Svg>
+  );
+}
+
+export function AccountIcon(p: IconProps) {
+  return (
+    <Svg {...p}>
+      <circle cx="12" cy="9" r="4" />
+      <path d="M4 20c1.5-4 4.5-6 8-6s6.5 2 8 6" />
+    </Svg>
+  );
+}
+
+/** Atelier のマーク（アイコン列の上端・ログイン画面） */
+export function LogoMark({ size = 24, strokeWidth = 1.3 }: { size?: number; strokeWidth?: number }) {
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="var(--ink)"
+      strokeWidth={strokeWidth}
+      role="img"
+      aria-label="Atelier"
+    >
+      <rect x="3.5" y="3.5" width="17" height="17" rx="4.5" />
+      <path d="M8 16l4-8 4 8M9.5 13h5" />
+    </svg>
+  );
+}

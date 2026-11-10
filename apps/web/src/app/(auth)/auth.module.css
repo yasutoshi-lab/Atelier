@@ -1,0 +1,49 @@
+.page {
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 28px;
+  padding: 48px 20px;
+  padding-bottom: max(48px, env(safe-area-inset-bottom));
+  background-color: var(--bg);
+  background-image: radial-gradient(60% 50% at 50% 0%, rgba(157, 178, 255, 0.07), transparent 70%);
+}
+
+.main {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.footer {
+  margin: 0;
+  font-size: 11px;
+  line-height: 1.8;
+  text-align: center;
+  color: var(--muted);
+}
+
+/* 準備中のページの仮の中身（各担当が置き換える） */
+.placeholder {
+  width: 100%;
+  max-width: 360px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  text-align: center;
+}
+
+.placeholder h1 {
+  margin: 0;
+  font-size: 22px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+.placeholder p {
+  margin: 0;
+  color: var(--muted);
+}

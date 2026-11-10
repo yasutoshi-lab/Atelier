@@ -1,0 +1,50 @@
+/* セグメント（mocks の .seg。枚数・描く／見る・テーマなど）。選択中は --s3 の面 */
+.group {
+  display: grid;
+  grid-auto-columns: minmax(0, 1fr);
+  grid-auto-flow: column;
+  gap: 2px;
+  padding: 2px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-control);
+  background: var(--s1);
+}
+
+.fit {
+  display: inline-grid;
+  grid-auto-columns: auto;
+}
+
+.option {
+  height: 30px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: 12px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.option:hover {
+  color: var(--ink2);
+}
+
+.option[aria-pressed="true"] {
+  background: var(--s3);
+  color: var(--ink);
+}
+
+.option:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: var(--focus-offset);
+}
+
+@media (max-width: 767px) {
+  .option {
+    height: 38px;
+    font-size: 13px;
+  }
+}
