@@ -328,6 +328,38 @@ QWEN_PREFIX_KV=fp8 scripts/run_job.sh qwen-serve scripts/serve.sh 8091   # 参�
 sudo systemctl stop qwen-serve                        # 止める
 ```
 
+## 起動時に自動で起動する
+
+Linux では、`scripts/service.sh` で vLLM と Web アプリを systemd のサービスにできる（任意）。
+停電などで PC が再起動しても、ログインを待たずに起動し、落ちたときも起こし直す。sudo の権限が要る。
+
+| サービス | 中身 |
+|---|---|
+| `atelier-vllm.service` | `scripts/serve.sh 8091`（vLLM。GPU を使う）。メモリ上限は `run_job.sh` と同じ（`MemoryHigh=44G`・`MemoryMax=48G`） |
+| `atelier-web.service` | `pnpm start:local --keep-db` と同じ。db のコンテナを起こし、`next build` してから api と web を起こす |
+
+```bash
+./setup.sh --no-serve                  # 先に .venv とモデルを用意する（済んでいれば要らない）
+scripts/service.sh install --now       # unit を書き、起動時に起こすよう登録して、今すぐ起こす
+scripts/service.sh install vllm        # vLLM だけ（web だけなら web）。--now を付けなければ次の起動から
+scripts/service.sh status              # 状態を見る
+scripts/service.sh logs vllm           # ログを追う（web も同じ。journalctl -u atelier-vllm -f と同じ）
+scripts/service.sh restart web         # コードを更新したあと（起動のたびに build するので、これで反映される）
+scripts/service.sh stop                # 止める（起動時の自動起動は残る）
+scripts/service.sh uninstall           # 止めて、unit を消す
+```
+
+- unit は `/etc/systemd/system` に置き、`install` を流した利用者の権限で動かす。ログインセッションの外で動くので、デスクトップの systemd-oomd に巻き込まれない（前節）
+- `install` を流したときのリポジトリの場所、`PATH`（node・pnpm・uv の場所）、`HOME` を unit に書き込む。リポジトリを動かしたとき、node を入れ替えたときは `install` し直す
+- vLLM の構成（`QWEN_MODEL`・`QWEN_QUANT`・`QWEN_OFFLOAD`・`QWEN_PREFIX_KV`・`HOST`）、メモリ上限（`MEM_HIGH`・`MEM_MAX`・`MEM_SWAP_MAX`）、
+  Web のポートなど（`FRONTEND_PORT`・`API_PORT`・`DB_PORT`・`VLLM_URL`）は、`install` のときに環境変数で付ければ unit に書き写す
+  （例: `QWEN_OFFLOAD=te-layer scripts/service.sh install vllm`）。`.config/` と `.env` は起動のたびに読む。vLLM のポートは `--port`
+- `./setup.sh --background` や `pnpm start:local`・`start:dev` を同じポートで動かしていると、サービスはポートが埋まっていて起動できない。先に止める。
+  起動に失敗し続けると、10 分に 5 回で起こし直すのをやめる（`scripts/service.sh status` で理由を見る）
+- db のコンテナは、サービスを止めても止めない（`start:dev` と共有しているため）。compose の `restart: unless-stopped` により、Docker が起動時に戻す
+- 書き込む unit の中身は `scripts/service.sh print` で確かめられる（何も変えない）
+- `pnpm start:container` で動かすときは、このスクリプトは使わない。`pnpm start:container -- -d` で裏で起こしておけば、各コンテナの `restart: unless-stopped` により Docker が起動時に戻す（Docker のサービスが有効なとき）
+
 ## ディレクトリ構成
 
 ```
@@ -347,6 +379,7 @@ sudo systemctl stop qwen-serve                        # 止める
 │   ├── request.py      # API へ 1 回だけ送るクライアント
 │   ├── generate.py     # オフライン生成
 │   ├── run_job.sh      # systemd-run でメモリ上限を付けて起動（任意）
+│   ├── service.sh      # vLLM と Web アプリを systemd のサービスにする（起動時に自動で起動。任意）
 │   ├── config.mjs      # .config/ と .env を読んで、Web アプリの起動の環境変数に展開する
 │   └── dev.mjs / local.mjs / container.mjs # pnpm start:dev / start:local / start:container の中身（共通部品は proc.mjs）
 ├── apps/

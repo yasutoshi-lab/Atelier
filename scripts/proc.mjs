@@ -6,13 +6,19 @@ import { join } from "node:path";
 import { ROOT } from "./config.mjs";
 
 const COLORS = { web: 36, api: 35, db: 34, dev: 33, local: 33, container: 33 };
+// 端末でないとき（systemd の journal・ファイルへのリダイレクト）は色を付けない
+const USE_COLOR = process.stdout.isTTY;
 
 export function log(tag, message) {
   const color = COLORS[tag] ?? 37;
+  const label = USE_COLOR ? `\x1b[${color}m[${tag}]\x1b[0m` : `[${tag}]`;
   for (const line of String(message).split("\n")) {
-    console.log(`\x1b[${color}m[${tag}]\x1b[0m ${line}`);
+    console.log(`${label} ${line}`);
   }
 }
+
+/** まだ動いている子プロセスか。シグナルで終わったときは exitCode が null のままで、signalCode が入る。 */
+const alive = (child) => child.exitCode === null && child.signalCode === null;
 
 /** ポートに誰かが待ち受けていれば true。 */
 export function portInUse(port, host = "127.0.0.1") {
@@ -69,7 +75,7 @@ export function supervise(children, onExit = () => {}, tag = "dev") {
     if (stopping) return;
     stopping = true;
     for (const child of children) {
-      if (child.exitCode === null) {
+      if (alive(child)) {
         try {
           process.kill(-child.pid, "SIGTERM");
         } catch {
@@ -79,7 +85,7 @@ export function supervise(children, onExit = () => {}, tag = "dev") {
     }
     setTimeout(() => {
       for (const child of children) {
-        if (child.exitCode === null) {
+        if (alive(child)) {
           try {
             process.kill(-child.pid, "SIGKILL");
           } catch {
@@ -89,7 +95,7 @@ export function supervise(children, onExit = () => {}, tag = "dev") {
       }
     }, 5000).unref();
     Promise.all(
-      children.map((c) => (c.exitCode === null ? new Promise((r) => c.once("exit", r)) : null)),
+      children.map((c) => (alive(c) ? new Promise((r) => c.once("exit", r)) : null)),
     ).then(() => {
       onExit();
       process.exit(code);
