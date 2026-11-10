@@ -305,7 +305,16 @@ function EditForm() {
         }}
       >
         <div className={styles.panelBody}>
-          <RequestHistory kind="edit" currentJobId={jobId} onSelect={openRequest} onNew={newRequest} disabled={submitting} />
+          <RequestHistory
+            kind="edit"
+            currentJobId={jobId}
+            onSelect={openRequest}
+            onNew={newRequest}
+            onDeleted={(id) => {
+              if (id === jobId) newRequest();
+            }}
+            disabled={submitting}
+          />
           {/* 元画像 */}
           <div className={styles.block}>
             <div className={cx(styles.labelRow, styles.pcOnly)}>

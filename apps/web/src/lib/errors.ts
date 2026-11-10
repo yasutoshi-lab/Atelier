@@ -37,6 +37,7 @@ export const ERROR_MESSAGES = {
   queue_full: "待ち行列にあなたのジョブが 5 件あります。どれかが終わってから送ってください。",
   not_cancellable: "このジョブはもう終わっているので、取り消せません。",
   not_editable: "直せるのは、書き終わった説明文だけです。",
+  job_active: "待ち・実行中のリクエストは消せません。先に取り消してください。",
   not_retryable: "やり直せるのは、失敗したか取り消したジョブだけです。",
   invalid_image: "画像を読めませんでした。PNG・JPEG・WEBP・HEIC の画像を選んでください。",
   too_many_images: "画像は 4 枚までです。",

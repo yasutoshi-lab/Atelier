@@ -13,6 +13,7 @@ import useSWRInfinite from "swr/infinite";
 import { Button, ButtonLink, cx, EmptyState, Notice, Spinner } from "@/components/ui";
 import { HeaderActions } from "@/components/shell/HeaderActions";
 import { imageTitle } from "@/components/media/format";
+import { ConfirmDelete, requestDeleteText } from "@/components/media/ConfirmDelete";
 import { Fullscreen } from "@/components/media/Fullscreen";
 import { useIsMobile } from "@/components/media/useIsMobile";
 import { api } from "@/lib/api";
@@ -33,7 +34,7 @@ import { Detail } from "./Detail";
 import { Filters } from "./Filters";
 import styles from "./library.module.css";
 import { MobileDetail } from "./MobileDetail";
-import { Requests } from "./Requests";
+import { deleteRequest, Requests } from "./Requests";
 
 export function LibraryScreen() {
   const router = useRouter();
@@ -77,6 +78,26 @@ export function LibraryScreen() {
   );
   const setFilters = useCallback((next: LibraryFilters) => navigate(next, null), [navigate]);
   const select = useCallback((id: string | null) => navigate(filters, id), [navigate, filters]);
+  // フォルダの中から、リクエストごと消す（#70）
+  const [removingFolder, setRemovingFolder] = useState(false);
+  const [folderBusy, setFolderBusy] = useState(false);
+  const [folderNotice, setFolderNotice] = useState<string | null>(null);
+  async function removeFolder() {
+    if (!filters.job) return;
+    setFolderBusy(true);
+    setFolderNotice(null);
+    try {
+      await deleteRequest(filters.job);
+      setFilters({ ...filters, job: "" });
+      void mutate();
+    } catch (e) {
+      setFolderNotice(describeError(e));
+    } finally {
+      setFolderBusy(false);
+      setRemovingFolder(false);
+    }
+  }
+
   // 全画面（#72）。前後へ移るのは今の一覧の中。閉じたら、最後に見ていた画像を選ぶ
   const [full, setFull] = useState<number | null>(null);
   const fullImages = useMemo(
@@ -185,6 +206,7 @@ export function LibraryScreen() {
             filters={filters}
             onOpen={(job) => setFilters({ ...filters, job })}
             onClearFilters={() => setFilters({ ...DEFAULT_FILTERS, view: "requests" })}
+            onDeleted={() => void mutate()}
           />
         ) : null}
         {inFolder ? (
@@ -203,6 +225,26 @@ export function LibraryScreen() {
                 </span>
               </>
             ) : null}
+            <Button
+              size="sm"
+              variant="danger"
+              className={styles.folderDelete}
+              disabled={folderBusy}
+              onClick={() => setRemovingFolder(true)}
+              data-testid="library-folder-delete"
+            >
+              このリクエストを削除
+            </Button>
+            {folderNotice ? <Notice tone="err">{folderNotice}</Notice> : null}
+            <ConfirmDelete
+              open={removingFolder}
+              title="このリクエストを削除しますか"
+              busy={folderBusy}
+              onCancel={() => setRemovingFolder(false)}
+              onConfirm={() => void removeFolder()}
+            >
+              <p>{requestDeleteText(items.length, items.filter((i) => i.favorite).length)}</p>
+            </ConfirmDelete>
           </div>
         ) : null}
         {error && !data ? <Notice tone="err">{describeError(error)}</Notice> : null}

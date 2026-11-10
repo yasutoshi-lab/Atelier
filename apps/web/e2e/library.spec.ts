@@ -313,3 +313,70 @@ test("リクエストの履歴（新規・選び直し）とライブラリの�
   await expect(page).not.toHaveURL(/view=requests/);
   await expect(page.locator(`[data-testid="library-item"][data-image-id="${one.imageId}"]`)).toBeVisible();
 });
+
+test("削除: 生成の結果 1 枚・履歴のリクエスト・ライブラリのフォルダ（#70）", async ({ page, context, baseURL }) => {
+  await login(context, baseURL!);
+  const stamp = Date.now();
+  const origin = new URL(process.env.E2E_BASE_URL ?? "http://localhost:3103").origin;
+  const make = async (prompt: string, n: number) => {
+    const res = await page.request.post("/api/jobs/generate", {
+      multipart: { prompt, size: "1024x1024", n: String(n), seed: "11" },
+      headers: { Origin: origin },
+    });
+    expect(res.status()).toBe(201);
+    const job = ((await res.json()) as { job: JobJson }).job;
+    await waitJob(page.request, job.id);
+    return job.id;
+  };
+  const twoId = await make(`delete two ${stamp}`, 2);
+  const histId = await make(`delete history ${stamp}`, 1);
+  const folderId = await make(`delete folder ${stamp}`, 1);
+
+  // ── 生成の結果を 1 枚だけ消す（拡大の「削除」） ──
+  await page.goto(`/?job=${twoId}`);
+  const results = page.getByTestId("result-image");
+  await expect(results).toHaveCount(2);
+  await results.first().getByRole("button").click();
+  const viewer = page.getByRole("dialog", { name: /^結果/ });
+  await viewer.getByRole("button", { name: "削除" }).click();
+  const confirm = page.getByRole("dialog", { name: "この画像を削除しますか" });
+  await expect(confirm).toContainText("元に戻せません");
+  await confirm.getByTestId("confirm-delete").click();
+  await expect(confirm).toBeHidden();
+  // 拡大は残りの 1 枚に移り、結果は 1 枚になる
+  await expect(viewer.getByText(/\d \/ \d/)).toHaveCount(0);
+  await viewer.getByRole("button", { name: "閉じる" }).click();
+  await expect(results).toHaveCount(1);
+  const job = (await (await page.request.get(`/api/jobs/${twoId}`)).json()) as { images: { id: string }[] };
+  expect(job.images).toHaveLength(1);
+
+  // ── 履歴からリクエストを消す（いま出しているものなら新規に戻る） ──
+  await page.getByTestId("request-history").click();
+  const history = page.getByRole("dialog", { name: "履歴" });
+  const row = history.locator(`[data-testid="history-item"][data-job-id="${histId}"]`);
+  await expect(row).toBeVisible();
+  await row.locator("xpath=..").getByTestId("history-delete").click();
+  const confirmReq = page.getByRole("dialog", { name: "このリクエストを削除しますか" });
+  await expect(confirmReq).toContainText("画像 1 枚");
+  await confirmReq.getByTestId("confirm-delete").click();
+  await expect(row).toHaveCount(0);
+  expect((await page.request.get(`/api/jobs/${histId}`)).status()).toBe(404);
+  // 表示中のリクエスト（twoId）を消すと「新規」に戻る
+  const current = history.locator(`[data-testid="history-item"][data-job-id="${twoId}"]`);
+  await current.locator("xpath=..").getByTestId("history-delete").click();
+  await confirmReq.getByTestId("confirm-delete").click();
+  await expect(current).toHaveCount(0);
+  await history.getByRole("button", { name: "閉じる" }).click();
+  await expect(page.getByRole("textbox", { name: "プロンプト" })).toHaveValue("");
+  await expect(page.getByText("ここに結果が出ます")).toBeVisible();
+
+  // ── ライブラリのフォルダからリクエストを消す ──
+  await page.goto("/library?view=requests");
+  const card = page.locator(`[data-testid="library-request"][data-job-id="${folderId}"]`);
+  await expect(card).toBeVisible();
+  await card.locator("xpath=..").getByTestId("library-request-delete").click();
+  await page.getByRole("dialog", { name: "このリクエストを削除しますか" }).getByTestId("confirm-delete").click();
+  await expect(card).toHaveCount(0);
+  expect((await page.request.get(`/api/jobs/${folderId}`)).status()).toBe(404);
+  await expect(page.locator(`[data-testid="library-request"][data-job-id="${twoId}"]`)).toHaveCount(0);
+});

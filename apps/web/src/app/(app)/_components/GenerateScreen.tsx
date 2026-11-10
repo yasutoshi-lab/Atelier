@@ -212,6 +212,21 @@ function GenerateForm() {
     [patch, addRef, removeRef],
   );
 
+  /** 結果の 1 枚を消す（#70）。ジョブを読み直して結果から外し、拡大は次の画像へ（無ければ閉じる） */
+  async function deleteResult(image: ViewerImage) {
+    await api(`/api/images/${encodeURIComponent(image.id)}`, { method: "DELETE" });
+    const jobId = viewing?.list.find((v) => v.id === image.id)?.jobId ?? currentJob?.id;
+    if (jobId) {
+      const fresh = await api<Job>(`/api/jobs/${encodeURIComponent(jobId)}`).catch(() => null);
+      if (fresh) jobEvents().upsertJob(fresh);
+    }
+    setViewing((v) => {
+      if (!v) return v;
+      const list = v.list.filter((i) => i.id !== image.id);
+      return list.length ? { list, index: Math.min(v.index, list.length - 1) } : null;
+    });
+  }
+
   /** 履歴から選んだリクエスト: 条件を欄に戻し、その結果を出す */
   async function openRequest(job: Job) {
     setErrors({});
@@ -491,6 +506,9 @@ function GenerateForm() {
             currentJobId={form.currentJobId}
             onSelect={(job) => void openRequest(job)}
             onNew={newRequest}
+            onDeleted={(id) => {
+              if (id === form.currentJobId) newRequest();
+            }}
             disabled={submitting}
           />
           {/* プロンプト */}
@@ -651,6 +669,7 @@ function GenerateForm() {
         onIndex={(index) => setViewing((v) => (v ? { ...v, index } : v))}
         onClose={() => setViewing(null)}
         onAgain={again}
+        onDelete={deleteResult}
         busy={submitting}
       />
     </div>

@@ -2,12 +2,14 @@
 
 // 結果の拡大（ui-requirements 5.1 節「結果の表示」）。<dialog> で開き、Esc・背景・「閉じる」で閉じる。
 // 同じ一覧（ジョブの結果・この画面の結果）の前後の画像へは、画像の左右の「‹ ›」・←→ キー・左右のスワイプで移る。
-// 「全画面」（画像のダブルクリックでも）「編集」「同じ条件でもう 1 枚」「シードを固定してもう 1 枚」「ダウンロード」「ライブラリで開く」。
+// 「全画面」（画像のダブルクリックでも）「編集」「同じ条件でもう 1 枚」「シードを固定してもう 1 枚」「ダウンロード」「ライブラリで開く」「削除」（#70）。
 
 import { useEffect, useId, useRef, useState } from "react";
+import { ConfirmDelete } from "@/components/media/ConfirmDelete";
 import { Fullscreen } from "@/components/media/Fullscreen";
 import { StepCount, StepSides, stepKeys, useSwipe } from "@/components/media/StepNav";
-import { Button, ButtonLink } from "@/components/ui";
+import { Button, ButtonLink, Notice } from "@/components/ui";
+import { describeError } from "@/lib/errors";
 import { fileUrl } from "@/lib/jobs";
 import styles from "./generate.module.css";
 
@@ -30,15 +32,34 @@ export type ImageViewerProps = {
   onClose: () => void;
   /** seed が null なら「同じ条件でもう 1 枚」（シードはランダム） */
   onAgain: (seed: number | null) => void;
+  /** 「削除」。実体のファイルも消す。失敗したら例外を投げる（拡大表示に出す） */
+  onDelete?: (image: ViewerImage) => Promise<void>;
   busy?: boolean;
 };
 
-export function ImageViewer({ images, index, onIndex, onClose, onAgain, busy }: ImageViewerProps) {
+export function ImageViewer({ images, index, onIndex, onClose, onAgain, onDelete, busy }: ImageViewerProps) {
   const ref = useRef<HTMLDialogElement>(null);
   const titleId = useId();
   const [copied, setCopied] = useState(false);
   // 全画面で見ているか。前後へ移るのは拡大と同じ index（閉じると、最後に見た画像の拡大に戻る）
   const [full, setFull] = useState(false);
+  const [confirm, setConfirm] = useState(false);
+  const [removing, setRemoving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function remove() {
+    if (!image || !onDelete) return;
+    setRemoving(true);
+    setError(null);
+    try {
+      await onDelete(image);
+    } catch (e) {
+      setError(describeError(e));
+    } finally {
+      setRemoving(false);
+      setConfirm(false);
+    }
+  }
   const image = index != null ? (images[index] ?? null) : null;
   const step = (delta: -1 | 1) => {
     if (index == null) return;
@@ -131,7 +152,22 @@ export function ImageViewer({ images, index, onIndex, onClose, onAgain, busy }: 
             <ButtonLink href={`/library?image=${encodeURIComponent(image.id)}`} size="sm" variant="ghost">
               ライブラリで開く
             </ButtonLink>
+            {onDelete ? (
+              <Button size="sm" variant="danger" disabled={removing} onClick={() => setConfirm(true)}>
+                削除
+              </Button>
+            ) : null}
           </div>
+          {error ? <Notice tone="err">{error}</Notice> : null}
+          <ConfirmDelete
+            open={confirm}
+            title="この画像を削除しますか"
+            busy={removing}
+            onCancel={() => setConfirm(false)}
+            onConfirm={() => void remove()}
+          >
+            <p>画像のファイルと説明文も消え、元に戻せません。同じリクエストのほかの画像は残ります。</p>
+          </ConfirmDelete>
         </div>
       ) : null}
       <Fullscreen

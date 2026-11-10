@@ -700,6 +700,37 @@
   list-style: none;
 }
 
+.requestItem {
+  position: relative;
+}
+
+/* カードの右上に重ねる「削除」 */
+.requestDelete {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: rgba(14, 15, 17, 0.72);
+  color: var(--ink2);
+  cursor: pointer;
+}
+
+.requestDelete:not(:disabled):hover {
+  color: var(--err, #f87171);
+}
+
+.requestDelete:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: var(--focus-offset);
+}
+
 .requestCard {
   display: flex;
   flex-direction: column;
@@ -768,6 +799,10 @@
   align-items: center;
   gap: 8px 12px;
   margin-bottom: 12px;
+}
+
+.folderDelete {
+  margin-left: auto;
 }
 
 .folderTitle {

@@ -73,7 +73,7 @@ Next.js が Backend へ中継する）。画面を通さず curl で試すとき
   vLLM への HTTP は `app/worker/vllm_client.py`、SSE の pub/sub は `app/worker/events.py`、
   `data/` のパスと縮小版は `app/files/store.py`
 - 口: `POST /api/jobs/generate`（multipart）・`POST /api/jobs/translate`・`GET /api/jobs`・
-  `GET /api/jobs/{id}`・`POST /api/jobs/{id}/cancel`・`POST /api/jobs/{id}/retry`・
+  `GET /api/jobs/{id}`・`DELETE /api/jobs/{id}`（リクエストと、作った画像・説明文を消す。#70）・`POST /api/jobs/{id}/cancel`・`POST /api/jobs/{id}/retry`・
   `GET /api/jobs/queue`・`GET /api/jobs/events`（SSE）・`POST /api/images/upload`・
   `GET /api/images/{id}`・`/file`・`/thumb`・`GET /api/server/status`
 - テストの vLLM は**常にモック**（`tests/jobs/conftest.py` が VLLM_URL をモックに向ける）。
@@ -103,7 +103,7 @@ SESSION_SECRET=e2e-secret-0123456789abcdef0123456789 VLLM_URL=http://127.0.0.1:8
 - 口: `POST /api/jobs/edit`（multipart。印は `mark` に透過 PNG）・`POST /api/jobs/describe`
   （multipart。`image_ids[]` か `images[]` で 1〜4 枚）・`GET /api/images`（検索・絞り込み・
   カーソル）・`GET /api/images/{id}`（参考画像・印・説明文つき）・`PATCH /api/images/{id}`
-  （`{"favorite": true}`）・`DELETE /api/images/{id}`（論理削除）・`GET /api/images/{id}/lineage`・
+  （`{"favorite": true}`）・`DELETE /api/images/{id}`（行は論理削除。実体・縮小版のファイルと説明文は消す。#70）・`GET /api/images/{id}/lineage`・
   `PATCH /api/jobs/{id}/text`（完了した説明文を直す。`{"text": "…"}`）・`GET /api/images/requests`
   （同じジョブの画像を 1 件にまとめた一覧。絞り込みは `GET /api/images` と同じ）・`GET /api/images?job_id=`
   （1 つのリクエストの画像）。入力と出力は各ルートの docstring
