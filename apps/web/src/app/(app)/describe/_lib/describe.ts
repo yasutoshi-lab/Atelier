@@ -4,7 +4,9 @@ import type { Job } from "@/lib/types";
 
 export const MAX_IMAGES = 4;
 export const DEFAULT_PROMPT = "この画像を詳しく説明してください。";
-export const DEFAULT_MAX_TOKENS = 512;
+export const DEFAULT_MAX_TOKENS = 2048;
+/** 前の既定値。ブラウザに残った値がこれなら、新しい既定値に読み替える */
+const OLD_DEFAULT_MAX_TOKENS = "512";
 export const MAX_TOKENS_LIMIT = 4096;
 export const MAX_TEMPERATURE = 2;
 
@@ -94,7 +96,8 @@ export function loadDescribeForm(store: Storage | null = storage()): DescribeFor
     return {
       imageIds: Array.isArray(r.imageIds) ? r.imageIds.filter((v: unknown): v is string => typeof v === "string").slice(0, MAX_IMAGES) : [],
       prompt: str(r.prompt, DEFAULT_PROMPT),
-      maxTokens: str(r.maxTokens, DEFAULT_DESCRIBE_FORM.maxTokens),
+      // 前の既定の 512 は「詳しく説明する」で文が途中で切れやすかったので、残っていても新しい既定にする
+      maxTokens: r.maxTokens === OLD_DEFAULT_MAX_TOKENS ? DEFAULT_DESCRIBE_FORM.maxTokens : str(r.maxTokens, DEFAULT_DESCRIBE_FORM.maxTokens),
       temperature: str(r.temperature, DEFAULT_DESCRIBE_FORM.temperature),
       currentJobId: typeof r.currentJobId === "string" ? r.currentJobId : null,
     };

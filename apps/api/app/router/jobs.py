@@ -75,7 +75,7 @@ MAX_CFG = 20.0
 SSE_PING_SECONDS = 15
 # 説明文（vLLM 側の plugin/qwen21_gguf_patch/describe.py と同じ既定と上限）
 DESCRIBE_DEFAULT_PROMPT = "この画像を詳しく説明してください。"
-DESCRIBE_DEFAULT_MAX_TOKENS = 512
+DESCRIBE_DEFAULT_MAX_TOKENS = 2048
 DESCRIBE_MAX_TOKENS = 4096
 MAX_TEMPERATURE = 2.0
 
@@ -294,7 +294,7 @@ async def describe(
 
     - 画像は `image_ids[]`（自分の画像）と `images[]`（ファイル。images の uploaded に保存）で
       合わせて 1〜4 枚。並びは ids → ファイル。2 枚以上は**まとめて 1 つの説明文**（比較など）
-    - `prompt` の既定「この画像を詳しく説明してください。」、`max_tokens` 512（〜4096）、
+    - `prompt` の既定「この画像を詳しく説明してください。」、`max_tokens` 2048（〜4096）、
       `temperature` 0（〜2）
     - 結果は `job.result`（`text`・`truncated`・`usage`・`description_ids`）と、descriptions
       （渡した画像ごとに 1 行。同じ文）。`truncated` は usage.completion_tokens >= max_tokens
