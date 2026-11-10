@@ -12,7 +12,7 @@ export const MARK_COLOR = "#ff0000";
 export const BRUSH_SIZES = ["S", "M", "L"] as const;
 export type BrushSize = (typeof BRUSH_SIZES)[number];
 
-/** 太さ（元画像の長辺に対する割合）。M は 1184 の長辺で約 17 px（Gradio の既定 12 px より少し太い） */
+/** 太さ（元画像の長辺に対する割合）。M は 1184 の長辺で約 17 px */
 export const BRUSH_RATIO: Record<BrushSize, number> = { S: 0.008, M: 0.014, L: 0.024 };
 
 export function brushWidth(size: BrushSize, width: number, height: number): number {

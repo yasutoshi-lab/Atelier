@@ -54,7 +54,7 @@ class Status:
 class ServerManager:
     """``serve.sh`` を子プロセスとして起動・停止し、状態を返す。
 
-    スレッドセーフ。Gradio の複数のイベントから同時に呼ばれてよい。
+    スレッドセーフ。複数のスレッドから同時に呼ばれてよい。
     """
 
     def __init__(self, url: str, state_file: Path = STATE_FILE, log_dir: Path = LOG_DIR) -> None:

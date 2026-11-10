@@ -19,7 +19,7 @@ export const SIDE_MAX = 4096;
 export const COUNT_MAX = 16;
 export const COUNT_CHOICES = 4;
 
-/** 縦横比のプリセット（scripts/webui.py の SIZE_PRESETS と同じ値） */
+/** 縦横比のプリセット */
 export const ASPECT_SIZES: Record<Exclude<Aspect, "ref">, [number, number]> = {
   "1:1": [1024, 1024],
   "4:3": [1152, 896],

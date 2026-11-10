@@ -7,7 +7,7 @@
 #   4. vLLM サーバーの起動（scripts/serve.sh。既定はこの端末で動かし続け、Ctrl-C で止まる）
 #
 # 2 回目以降は、.venv の作り直しもダウンロードもせずにサーバーを起動する。
-# Web UI はサーバーを起動しないので、別の端末で .venv/bin/python scripts/webui.py を起動して、このサーバーにつなぐ。
+# Web アプリ（pnpm start:dev・start:local）はサーバーを起動しないので、別の端末で起動して、このサーバーにつなぐ。
 #
 # 使い方:
 #   ./setup.sh                  # 全部（取得が要るときは容量を出して確認する）
@@ -108,7 +108,7 @@ if health; then
 fi
 if [[ $BACKGROUND -eq 0 ]]; then
   echo "この端末で動かし続ける（Ctrl-C で止まる）。読み込みに 1 分ほどかかる。受付できるようになったら、別の端末で:"
-  echo "  .venv/bin/python scripts/webui.py      # Web UI（http://<この端末の IP>:7860）"
+  echo "  pnpm start:local                        # Web アプリ（http://localhost:3000。README のクイックスタート）"
   echo "  .venv/bin/python scripts/cli.py \"A ceramic teapot on a wooden table\""
   exec scripts/serve.sh "$PORT"
 fi
@@ -123,7 +123,7 @@ for _ in $(seq 1 120); do  # 最大 10 分
   if health; then
     echo "受付できるようになった: http://127.0.0.1:${PORT}"
     echo "止めるとき: kill ${PID}"
-    echo "Web UI: .venv/bin/python scripts/webui.py"
+    echo "Web アプリ: pnpm start:local（http://localhost:3000。README のクイックスタート）"
     exit 0
   fi
   kill -0 "$PID" 2>/dev/null || { tail -n 20 "$LOG" >&2; die "サーバーが起動中に終了しました（ログ ${LOG}）"; }

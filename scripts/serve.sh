@@ -9,7 +9,7 @@
 # キャッシュの refs/main が書き換わる（#6）。別の GGUF を使うときは環境変数 GGUF にパスを指定する。
 # 完全精度（BF16）の DiT を使うときは、GGUF の代わりに環境変数 QWEN_TRANSFORMER_DIR に diffusers 形式の transformer の
 # ディレクトリ（公式の Qwen/Qwen-Image-2.1-Turbo の transformer/）を指定し、QWEN_OFFLOAD も指定する（bench/ の計測用）。
-# 起動した構成（モデル・量子化・オフロード方式・PID・ポート）は logs/server.json に書く（Web UI が読む）。
+# 起動した構成（モデル・量子化・オフロード方式・PID・ポート）は logs/server.json に書く（Web アプリの Backend が読む）。
 # 待ち受けるアドレスは環境変数 HOST（既定 127.0.0.1。コンテナ（docker/Dockerfile.vllm）では 0.0.0.0）。
 # 使い方: scripts/serve.sh [PORT]   既定 8091
 set -euo pipefail
@@ -67,7 +67,7 @@ if [[ -z ${TRITON_PTXAS_BLACKWELL_PATH:-} ]]; then
     echo "[serve] driver CUDA ${DRIVER_CUDA_MAJOR}.x: TRITON_PTXAS_BLACKWELL_PATH=${TRITON_PTXAS_BLACKWELL_PATH}" >&2
   fi
 fi
-# 起動したサーバーの構成を logs/server.json に残す（Web UI が状態の表示とステップ数・CFG の初期値に使う）。
+# 起動したサーバーの構成を logs/server.json に残す（Web アプリの Backend が状態の表示とモデルの判定に使う）。
 # exec で vLLM に置き換わっても PID は変わらないので、$$ がサーバーの PID になる
 mkdir -p logs
 .venv/bin/python - "$$" "$PORT" "$MODEL" "$QUANT" "$OFFLOAD" "${GGUF:-$QWEN_TRANSFORMER_DIR}" <<'PY'

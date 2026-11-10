@@ -13,7 +13,6 @@
 #   nvidia/cuda ＋ setup.sh の手順で vLLM と PyTorch を入れ直すより取得も build も小さい。
 #   その上に、端末に依存しないもの（requirements.txt の vllm-omni・GGUF プラグイン・huggingface_hub・pillow-heif と、
 #   plugin/・packages/qwen_image_core の editable）を足す。vLLM と torch は土台の版に固定（constraints）して、入れ替わらないようにする。
-#   gradio（scripts/webui.py 用）は使わないので入れない。
 #
 # 起動は scripts/serve.sh（HOST=0.0.0.0）。量子化とオフロード方式はコンテナの中で scripts/autoconfig.py が
 # nvidia-smi と /proc/meminfo から選ぶ。モデルはホストの HF キャッシュを読み取り専用でマウントして使い（HF_HUB_OFFLINE=1）、
@@ -49,8 +48,7 @@ COPY packages/qwen_image_core ./packages/qwen_image_core
 RUN --mount=type=cache,target=/root/.cache/uv \
     set -eux; \
     .venv/bin/python -c "import importlib.metadata as m; print('vllm==' + m.version('vllm')); print('torch==' + m.version('torch'))" > /tmp/constraints.txt; \
-    grep -v '^gradio' requirements.txt > /tmp/requirements.txt; \
-    uv pip install --system --constraint /tmp/constraints.txt -r /tmp/requirements.txt; \
+    uv pip install --system --constraint /tmp/constraints.txt -r requirements.txt; \
     .venv/bin/python -c "import vllm, vllm_omni, vllm_gguf_plugin, qwen21_gguf_patch, qwen_image_core; print('vllm_omni', vllm_omni.__version__)"
 
 COPY scripts/serve.sh scripts/autoconfig.py ./scripts/

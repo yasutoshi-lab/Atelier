@@ -53,7 +53,7 @@ if [[ -x $VENV_PY ]]; then
 from importlib.metadata import PackageNotFoundError, version
 
 for name in ["vllm", "vllm-omni", "vllm-gguf-plugin", "qwen21-gguf-patch", "torch", "triton",
-             "transformers", "diffusers", "gguf", "huggingface_hub", "gradio", "pillow-heif"]:
+             "transformers", "diffusers", "gguf", "huggingface_hub", "pillow-heif"]:
     try:
         v = version(name)
     except PackageNotFoundError:

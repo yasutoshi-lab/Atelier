@@ -25,7 +25,7 @@
 - モデル・量子化・オフロード方式は、環境変数 `QWEN_MODEL`・`QWEN_QUANT`・`QWEN_OFFLOAD` で固定できる（`serve.sh` と同じ）
 - 取得の確認は、端末から流したときだけ出す。パイプや systemd など端末の無いところでは、`--yes` を付けないと取得の前で止まる。
   空きが要る容量＋1 GB に満たないときは、確認の前に止まる
-- 旧 UI（Gradio）も Web アプリも、vLLM のサーバーを起動しない。旧 UI は `.venv/bin/python scripts/webui.py`、Web アプリは `pnpm start:*`（[下記](#web-アプリを導入する)）で別に起動する
+- dev・local の Web アプリは、vLLM のサーバーを起動しない。Web アプリは `pnpm start:*`（[下記](#web-アプリを導入する)）で別に起動する
 - 各段は単独でも使える（`scripts/setup.sh`・`python3 scripts/autoconfig.py`・`scripts/download.sh`・`scripts/serve.sh`）
 
 ## setup.sh が選ぶビルド
@@ -70,7 +70,7 @@ UC 版は `QWEN_MODEL=uc scripts/download.sh` で、リビジョン `7959e65` �
 ## Web アプリを導入する
 
 Web アプリ（`apps/web` の Next.js・`apps/api` の FastAPI・PostgreSQL）は、`./setup.sh` で入る vLLM のサーバーとは別に起動する。
-3 通りの起動（`pnpm start:dev` / `start:local` / `start:container`）の違いと手順の要約は [README](../README.md#web-アプリnextjs--fastapi--postgresql)。ここでは、それぞれの段の中身と、つまずきやすい点を書く。
+手順の要約は [README](../README.md#クイックスタート)。ここでは、それぞれの段の中身と、つまずきやすい点を書く。
 
 ### 道具をそろえる
 
@@ -285,7 +285,7 @@ DB `atelier` は compose の db を初めて起こしたときに必ず作られ
 - **「この GitHub アカウント（…）は登録されていません」** → 許可一覧に無い。管理者が「ログインできる人」に足す。最初の 1 人なら `ADMIN_GITHUB_LOGIN` の綴りを確かめる
 - **Backend が `SESSION_SECRET は 32 バイト以上にしてください` で起動しない** → `openssl rand -hex 32` の値に替える
 - **`DB_PASSWORD` を変えたら DB につながらない** → PostgreSQL のパスワードは、ボリュームを最初に作ったときの値のまま。元に戻すか、
-  データが要らなければ `docker compose --profile all down -v` でボリュームを消して作り直す（元に戻せない。先に [バックアップ](../README.md#データの場所とバックアップ)）
+  データが要らなければ `docker compose --profile all down -v` でボリュームを消して作り直す（元に戻せない。先に [データの置き場所](#起動方法ごとのデータ) を確かめてバックアップする）
 
 ## うまく動かないとき
 
@@ -323,7 +323,6 @@ GNOME などのデスクトップ環境では、メモリが逼迫すると syst
 ```bash
 scripts/run_job.sh qwen-serve scripts/serve.sh 8091   # 既定の Q5_K_M・full-layer。ログは logs/qwen-serve-<日時>.log
 scripts/run_job.sh qwen-serve ./setup.sh --yes        # 構築・取得からまとめて（--background は付けない。ジョブが終わると裏のサーバーも止められるため）
-scripts/run_job.sh qwen-webui .venv/bin/python scripts/webui.py   # 旧 UI（サーバーとは別のジョブ）
 QWEN_OFFLOAD=te-layer QWEN_QUANT=Q8_0 scripts/run_job.sh qwen-serve scripts/serve.sh 8091   # text-to-image だけで速さを優先するとき
 QWEN_PREFIX_KV=fp8 scripts/run_job.sh qwen-serve scripts/serve.sh 8091   # 参考画像を 3 枚使うとき
 sudo systemctl stop qwen-serve                        # 止める
@@ -343,11 +342,8 @@ sudo systemctl stop qwen-serve                        # 止める
 │   ├── cli.py          # 対話 CLI・非対話の連続生成
 │   ├── describe.py     # 画像の説明文を作る CLI（/v1/images/describe）
 │   ├── translate.py    # プロンプトを日本語↔英語に翻訳する CLI（/v1/text/translate）
-│   ├── webui.py        # 旧 UI（Gradio）。サーバーの起動・停止はしない
-│   ├── imageedit.py    # webui.py の「編集」タブ用。送る画像（印・マスク）とプロンプトを作る
-│   ├── server_info.py  # webui.py の状態表示用。logs/server.json と /health からサーバーの状態・構成を読む
-│   ├── outputs_browser.py # webui.py の「履歴」タブ用。outputs/ の画像と history.jsonl を読む
-│   ├── imagegen.py     # cli.py と webui.py が共有する API 呼び出し・保存処理
+│   ├── imageedit.py    # 編集で送る画像（印）とプロンプトを作る。apps/api とテストの比較の基準
+│   ├── imagegen.py     # cli.py・describe.py・translate.py が共有する API 呼び出し・保存処理
 │   ├── request.py      # API へ 1 回だけ送るクライアント
 │   ├── generate.py     # オフライン生成
 │   ├── run_job.sh      # systemd-run でメモリ上限を付けて起動（任意）

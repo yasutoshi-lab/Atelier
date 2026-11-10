@@ -3,7 +3,6 @@
 vllm-omni==0.32.0
 vllm-gguf-plugin==0.0.5
 huggingface_hub==1.33.0
-gradio==6.31.0  # scripts/webui.py
 pillow-heif==1.8.1  # 参考画像の HEIC（iPhone の写真）を読む
 -e ./plugin
 -e ./packages/qwen_image_core

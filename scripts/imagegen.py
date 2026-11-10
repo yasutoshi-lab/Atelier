@@ -1,12 +1,12 @@
-"""CLI（``cli.py``）と Web UI（``webui.py``）が共有する、画像生成 API の呼び出しと保存の処理。
+"""CLI（``cli.py``・``describe.py``・``translate.py``）が共有する、画像生成 API の呼び出しと保存の処理。
 
 起動中のサーバー（``scripts/serve.sh``）の OpenAI 互換 API へ ``n=1`` のリクエストを送り、
 PNG を ``<連番>_seed<シード>.png`` で保存して条件を ``history.jsonl`` に追記する。
 参考画像が無ければ ``POST /v1/images/generations``（JSON）、あれば ``POST /v1/images/edits``（multipart/form-data）へ送る。
 参考画像は PNG・JPEG・WebP ならそのまま送り、iPhone の HEIC などそれ以外の形式と、EXIF に回転の指定がある写真は、
 回転を反映して JPEG（透過があれば PNG）に変換してから送る。
-画像の説明文（image-to-text）は ``POST /v1/images/describe`` へ同じ multipart/form-data で送る（``describe.py``・Web UI）。
-プロンプトの翻訳（日本語↔英語）は ``POST /v1/text/translate`` へ JSON で送る（``translate.py``・Web UI）。
+画像の説明文（image-to-text）は ``POST /v1/images/describe`` へ同じ multipart/form-data で送る（``describe.py``）。
+プロンプトの翻訳（日本語↔英語）は ``POST /v1/text/translate`` へ JSON で送る（``translate.py``）。
 
 Shared client helpers for the text-to-image and image-conditioned APIs of a running vLLM-Omni server.
 """
@@ -32,7 +32,7 @@ except ModuleNotFoundError:
     _sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "packages" / "qwen_image_core"))
 
 # I/O や HTTP を伴わない処理（参考画像の正規化・サイズ・シード・文字種）は qwen_image_core に移した。
-# ほかのスクリプト（cli.py・webui.py・describe.py・translate.py・bench/）が ``from imagegen import …`` で
+# ほかのスクリプト（cli.py・describe.py・translate.py・bench/）が ``from imagegen import …`` で
 # 使えるよう、同じ名前で再エクスポートする
 from qwen_image_core.images import (  # noqa: F401
     AUTO_AREA,
@@ -267,7 +267,7 @@ def new_output_dir(label: str) -> Path:
     """``outputs/<日時>_<label>/`` のパスを返す（作成はしない）。
 
     Args:
-        label: ディレクトリ名の末尾（``cli`` / ``webui`` など）。
+        label: ディレクトリ名の末尾（``cli`` など）。
 
     Returns:
         Path: 保存先のパス。
