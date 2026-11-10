@@ -1,0 +1,331 @@
+"""テストと e2e 用のモック vLLM（実装計画 3 節）。GPU もモデルも使わない。
+
+口:
+    GET  /health                    200（`health_status` で変えられる。503 で「読み込み中」）
+    GET  /v1/models                 {"data": [{"id": "Qwen/Qwen-Image-2.1"}]}
+    POST /v1/images/generations     JSON。小さい PNG（シードで色が変わる）を b64_json で返す
+    POST /v1/images/edits           multipart（`image[]`）。同上
+    POST /v1/images/describe        multipart。{"text", "usage", "seconds"}
+    POST /v1/text/translate         JSON {text, target}。{"text": "[en] …", "usage", "seconds"}
+
+PNG の大きさは要求の size の 1/64（1024x1024 → 16x16。縦横比は保つ）。
+受けた要求は記録する（パス・JSON かフォームの値・`image[]` の順番と SHA-256・時刻）。
+同時に処理している数の最大（`max_in_flight`）も数える（1 件ずつ送られているかを確かめる）。
+
+## 振る舞いを変える
+
+- 環境変数（単独で起動するとき）: `MOCK_VLLM_DELAY`（秒。画像・説明・翻訳の 1 件ごとに待つ）、
+  `MOCK_VLLM_FAIL`（HTTP の状態。`507` で VRAM 不足 = CUDA out of memory を返す。
+  画像の口だけ）
+- 動いている最中に: `POST /_mock/config` に `{"delay": 0.5, "fail": 507, "health_status": 503}`
+  （送った鍵だけ変わる。`fail: null` で戻す）
+- 記録: `GET /_mock/requests`（一覧と max_in_flight）、`DELETE /_mock/requests`
+  （記録を消し、設定を起動時の値に戻す）
+
+## 単独のサーバーとして（e2e）
+
+    cd apps/api
+    uv run python -m tests.mock_vllm --port 8199                 # 既定 127.0.0.1
+    MOCK_VLLM_DELAY=2 uv run python -m tests.mock_vllm --port 8199
+    uv run python -m tests.mock_vllm --port 8199 --delay 2 --fail 507
+
+Backend は `VLLM_URL=http://127.0.0.1:8199` で向ける。
+
+## pytest のフィクスチャとして
+
+`tests/jobs/conftest.py` の `mock_vllm`（`MockVllm`。`.url`・`.state`）。xdist のワーカーごとに
+1 つ、空いているポートで別スレッドに起こし、テストごとに記録と設定を戻す。
+"""
+
+from __future__ import annotations
+
+import argparse
+import asyncio
+import base64
+import hashlib
+import io
+import os
+import socket
+import threading
+import time
+from dataclasses import dataclass, field
+from typing import Any
+
+import uvicorn
+from PIL import Image
+from starlette.applications import Starlette
+from starlette.requests import Request
+from starlette.responses import JSONResponse, Response
+from starlette.routing import Route
+
+MODEL_ID = "Qwen/Qwen-Image-2.1"
+OOM_MESSAGE = "CUDA out of memory. Tried to allocate 2.00 GiB (mock)"
+
+
+@dataclass
+class MockState:
+    delay: float = 0.0
+    fail: int | None = None
+    health_status: int = 200
+    requests: list[dict[str, Any]] = field(default_factory=list)
+    in_flight: int = 0
+    max_in_flight: int = 0
+    lock: threading.Lock = field(default_factory=threading.Lock)
+    # reset() で戻す値（起動時の設定）
+    base_delay: float = 0.0
+    base_fail: int | None = None
+
+    @classmethod
+    def from_env(cls) -> MockState:
+        fail = os.environ.get("MOCK_VLLM_FAIL")
+        state = cls()
+        state.configure(
+            delay=float(os.environ.get("MOCK_VLLM_DELAY", "0") or 0),
+            fail=int(fail) if fail else None,
+        )
+        return state
+
+    def configure(self, *, delay: float, fail: int | None) -> None:
+        """起動時の設定（reset で戻る値）も変える。"""
+        self.delay = self.base_delay = delay
+        self.fail = self.base_fail = fail
+
+    def reset(self) -> None:
+        """記録を消し、設定を起動時の値に戻す。"""
+        with self.lock:
+            self.delay = self.base_delay
+            self.fail = self.base_fail
+            self.health_status = 200
+            self.requests.clear()
+            self.in_flight = 0
+            self.max_in_flight = 0
+
+    def record(self, entry: dict[str, Any]) -> None:
+        with self.lock:
+            self.requests.append(entry)
+
+    def paths(self, path: str) -> list[dict[str, Any]]:
+        with self.lock:
+            return [r for r in self.requests if r["path"] == path]
+
+    @property
+    def image_requests(self) -> list[dict[str, Any]]:
+        with self.lock:
+            return [
+                r
+                for r in self.requests
+                if r["path"].startswith("/v1/images/") and r["path"] != "/v1/images/describe"
+            ]
+
+
+def seed_color(seed: int) -> tuple[int, int, int]:
+    h = hashlib.sha256(str(seed).encode()).digest()
+    return h[0], h[1], h[2]
+
+
+def make_png(size: str, seed: int) -> bytes:
+    try:
+        w, h = (int(v) for v in size.lower().split("x"))
+    except ValueError:
+        w, h = 1024, 1024
+    im = Image.new("RGB", (max(1, w // 64), max(1, h // 64)), seed_color(seed))
+    buf = io.BytesIO()
+    im.save(buf, format="PNG")
+    return buf.getvalue()
+
+
+def create_mock_app(state: MockState | None = None) -> Starlette:
+    state = state or MockState.from_env()
+
+    async def _busy(entry: dict[str, Any]) -> None:
+        with state.lock:
+            state.in_flight += 1
+            state.max_in_flight = max(state.max_in_flight, state.in_flight)
+        state.record(entry)
+        try:
+            if state.delay:
+                await asyncio.sleep(state.delay)
+        finally:
+            with state.lock:
+                state.in_flight -= 1
+                entry["finished_at"] = time.time()
+
+    def _fail_response() -> Response | None:
+        if state.fail is None:
+            return None
+        if state.fail == 507:
+            body = {"error": {"message": OOM_MESSAGE, "type": "OutOfMemoryError", "code": 507}}
+        else:
+            body = {"error": {"message": f"mock failure {state.fail}", "code": state.fail}}
+        return JSONResponse(body, status_code=state.fail)
+
+    async def _form(request: Request) -> tuple[dict[str, str], list[dict[str, Any]]]:
+        form = await request.form()
+        fields: dict[str, str] = {}
+        images: list[dict[str, Any]] = []
+        for key, value in form.multi_items():
+            if key == "image[]" and not isinstance(value, str):
+                data = await value.read()
+                images.append(
+                    {
+                        "filename": value.filename,
+                        "content_type": value.content_type,
+                        "sha256": hashlib.sha256(data).hexdigest(),
+                        "bytes": len(data),
+                    }
+                )
+            elif isinstance(value, str):
+                fields[key] = value
+        return fields, images
+
+    def _image_response(size: str, seed: int) -> JSONResponse:
+        png = make_png(size, seed)
+        return JSONResponse(
+            {
+                "created": int(time.time()),
+                "data": [{"b64_json": base64.b64encode(png).decode()}],
+                "metrics": {"peak_memory_mb": 1234.5},
+            }
+        )
+
+    async def health(_: Request) -> Response:
+        return Response(status_code=state.health_status)
+
+    async def models(_: Request) -> JSONResponse:
+        return JSONResponse({"object": "list", "data": [{"id": MODEL_ID, "object": "model"}]})
+
+    async def generations(request: Request) -> Response:
+        body = await request.json()
+        entry = {"path": request.url.path, "json": body, "images": [], "at": time.time()}
+        await _busy(entry)
+        if (fail := _fail_response()) is not None:
+            return fail
+        return _image_response(str(body.get("size", "1024x1024")), int(body.get("seed", 0)))
+
+    async def edits(request: Request) -> Response:
+        fields, images = await _form(request)
+        entry = {"path": request.url.path, "form": fields, "images": images, "at": time.time()}
+        await _busy(entry)
+        if (fail := _fail_response()) is not None:
+            return fail
+        return _image_response(fields.get("size", "1024x1024"), int(fields.get("seed", "0")))
+
+    async def describe(request: Request) -> Response:
+        fields, images = await _form(request)
+        entry = {"path": request.url.path, "form": fields, "images": images, "at": time.time()}
+        await _busy(entry)
+        text = f"mock description of {len(images)} image(s)"
+        return JSONResponse(
+            {"text": text, "usage": {"prompt_tokens": 10, "completion_tokens": 5}, "seconds": 0.01}
+        )
+
+    async def translate(request: Request) -> Response:
+        body = await request.json()
+        entry = {"path": request.url.path, "json": body, "images": [], "at": time.time()}
+        await _busy(entry)
+        text = f"[{body.get('target')}] {body.get('text')}"
+        return JSONResponse(
+            {"text": text, "usage": {"prompt_tokens": 7, "completion_tokens": 7}, "seconds": 0.01}
+        )
+
+    async def mock_requests(request: Request) -> Response:
+        if request.method == "DELETE":
+            state.reset()
+            return Response(status_code=204)
+        with state.lock:
+            return JSONResponse(
+                {"requests": list(state.requests), "max_in_flight": state.max_in_flight}
+            )
+
+    async def mock_config(request: Request) -> JSONResponse:
+        body = await request.json()
+        with state.lock:
+            if "delay" in body:
+                state.delay = float(body["delay"] or 0)
+            if "fail" in body:
+                state.fail = int(body["fail"]) if body["fail"] else None
+            if "health_status" in body:
+                state.health_status = int(body["health_status"])
+            return JSONResponse(
+                {"delay": state.delay, "fail": state.fail, "health_status": state.health_status}
+            )
+
+    app = Starlette(
+        routes=[
+            Route("/health", health),
+            Route("/v1/models", models),
+            Route("/v1/images/generations", generations, methods=["POST"]),
+            Route("/v1/images/edits", edits, methods=["POST"]),
+            Route("/v1/images/describe", describe, methods=["POST"]),
+            Route("/v1/text/translate", translate, methods=["POST"]),
+            Route("/_mock/requests", mock_requests, methods=["GET", "DELETE"]),
+            Route("/_mock/config", mock_config, methods=["POST"]),
+        ]
+    )
+    app.state.mock = state
+    return app
+
+
+class MockVllm:
+    """別スレッドで動くモック（pytest のフィクスチャ用）。`with MockVllm() as m: m.url`。"""
+
+    def __init__(self, host: str = "127.0.0.1", port: int = 0) -> None:
+        self.state = MockState()
+        self.app = create_mock_app(self.state)
+        self.sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+        self.sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        self.sock.bind((host, port))
+        self.host, self.port = self.sock.getsockname()[:2]
+        self.server = uvicorn.Server(
+            uvicorn.Config(self.app, log_level="warning", lifespan="off", access_log=False)
+        )
+        self.thread = threading.Thread(
+            target=self.server.run, kwargs={"sockets": [self.sock]}, daemon=True
+        )
+
+    @property
+    def url(self) -> str:
+        return f"http://{self.host}:{self.port}"
+
+    def start(self) -> MockVllm:
+        self.thread.start()
+        deadline = time.monotonic() + 10
+        while not self.server.started:
+            if time.monotonic() > deadline:
+                raise RuntimeError("モック vLLM が起動しません")
+            time.sleep(0.01)
+        return self
+
+    def stop(self) -> None:
+        self.server.should_exit = True
+        self.thread.join(timeout=10)
+        self.sock.close()
+
+    def __enter__(self) -> MockVllm:
+        return self.start()
+
+    def __exit__(self, *exc: object) -> None:
+        self.stop()
+
+
+def main() -> None:
+    p = argparse.ArgumentParser(description="モック vLLM（e2e・手元の確認用）")
+    p.add_argument("--host", default="127.0.0.1")
+    p.add_argument("--port", type=int, default=8199)
+    p.add_argument("--delay", type=float, help="1 件ごとの待ち秒数（既定 MOCK_VLLM_DELAY か 0）")
+    p.add_argument("--fail", type=int, help="画像の口が返す HTTP の状態（507 で VRAM 不足）")
+    args = p.parse_args()
+    state = MockState.from_env()
+    state.configure(
+        delay=args.delay if args.delay is not None else state.delay,
+        fail=args.fail if args.fail is not None else state.fail,
+    )
+    print(
+        f"mock vLLM: http://{args.host}:{args.port}  delay={state.delay}s fail={state.fail}",
+        flush=True,
+    )
+    uvicorn.run(create_mock_app(state), host=args.host, port=args.port, log_level="warning")
+
+
+if __name__ == "__main__":
+    main()

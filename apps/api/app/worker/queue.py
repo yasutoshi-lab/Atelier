@@ -1,0 +1,403 @@
+"""待ち行列の実行係（設計 5.3 節）。プロセスに 1 つ（asyncio のタスク）。
+
+- 起動時: running のジョブを failed（error_kind=server_restart）にする。queued はそのまま続ける
+- `queued` を created_at 順に 1 件ずつ取り（SELECT … FOR UPDATE SKIP LOCKED）、vLLM へ送る。
+  並列にはしない（GPU 1 枚・vLLM は --max-num-seqs 1）
+- generate の n 枚は 1 枚ずつ n 回送る。1 枚ごとに画像を data/ と images に保存し、
+  progress_done を進め、`job` と `queue` のイベントを出す
+- 取り消し: 実行中のジョブは cancel_requested_at を見て、いまの 1 枚が終わった時点で
+  cancelled にする（queued の取り消しはルートが即時に行う）
+- 新しいジョブはルートが `wake()` で知らせる。知らせが無くても POLL_SECONDS ごとに見る
+- DB は `Database.session()` で短いトランザクションを開く（vLLM を待つ間は持たない）
+
+使い方（main.py の lifespan）:
+    worker = JobWorker(database, settings, events)
+    await worker.start()
+    ...
+    await worker.stop()
+
+テストは lifespan を通らないので、`JobWorker(...)` を自分で作って start / stop する。
+"""
+
+from __future__ import annotations
+
+import asyncio
+import logging
+import uuid
+from collections.abc import Callable
+from typing import Any
+
+from fastapi import FastAPI
+from qwen_image_core import pick_seed
+from sqlalchemy import select, update
+
+from app.config import Settings
+from app.db.base import new_id
+from app.db.enums import ImageKind, JobErrorKind, JobKind, JobStatus
+from app.db.models import Image, ImageRef, Job, Translation
+from app.db.session import Database
+from app.files.store import FileStore, inspect_image
+from app.service.images import get_own_images_for, to_ref_images
+from app.service.jobs import broadcast, utcnow
+from app.worker.events import EventBus
+from app.worker.vllm_client import VllmClient, VllmError
+
+log = logging.getLogger(__name__)
+
+POLL_SECONDS = 5.0
+# DB に届かないなどで回りが失敗したときの待ち
+ERROR_BACKOFF_SECONDS = 2.0
+_MAX_ERROR_MESSAGE = 2000
+
+
+class JobCancelled(Exception):
+    """取り消し要求を見て止めた。"""
+
+
+class JobWorker:
+    def __init__(
+        self,
+        database: Database,
+        settings: Settings,
+        events: EventBus,
+        *,
+        client_factory: Callable[[], VllmClient] | None = None,
+        store: FileStore | None = None,
+        poll_seconds: float = POLL_SECONDS,
+    ) -> None:
+        self.database = database
+        self.settings = settings
+        self.events = events
+        self.store = store or FileStore(settings.DATA_DIR)
+        self._client_factory = client_factory or (lambda: VllmClient(settings.VLLM_URL))
+        self.client: VllmClient | None = None
+        self.poll_seconds = poll_seconds
+        self._wake = asyncio.Event()
+        self._task: asyncio.Task[None] | None = None
+        # いま処理しているジョブ（テストと状態表示用）
+        self.current_job_id: uuid.UUID | None = None
+        self._recovered = False
+
+    # ------------------------------------------------------------ 起動・停止
+
+    async def start(self) -> None:
+        """起こす。DB に届かなければ起動は止めず、回りの中で recover をやり直す。"""
+        self.client = self._client_factory()
+        try:
+            await self.recover()
+            self._recovered = True
+        except Exception:
+            log.exception("起動時の後始末（running → failed）に失敗。実行係の中でやり直します")
+        self._task = asyncio.create_task(self._run(), name="job-worker")
+
+    async def stop(self) -> None:
+        if self._task is not None:
+            self._task.cancel()
+            try:
+                await self._task
+            except asyncio.CancelledError:
+                pass
+            self._task = None
+        if self.client is not None:
+            await self.client.aclose()
+            self.client = None
+
+    def wake(self) -> None:
+        self._wake.set()
+
+    async def recover(self) -> list[uuid.UUID]:
+        """前のプロセスで running のまま残ったジョブを failed(server_restart) にする。"""
+        now = utcnow()
+        async with self.database.session() as s, s.begin():
+            jobs = (
+                await s.scalars(
+                    update(Job)
+                    .where(Job.status == JobStatus.RUNNING)
+                    .values(
+                        status=JobStatus.FAILED,
+                        error_kind=JobErrorKind.SERVER_RESTART,
+                        error_message="Backend が再起動したため中断しました",
+                        finished_at=now,
+                    )
+                    .returning(Job)
+                )
+            ).all()
+        if jobs:
+            log.warning("再起動で中断したジョブを failed にしました: %d 件", len(jobs))
+            await self._broadcast(jobs)
+        return [j.id for j in jobs]
+
+    # ------------------------------------------------------------ 回り
+
+    async def _run(self) -> None:
+        while True:
+            try:
+                if not self._recovered:
+                    await self.recover()
+                    self._recovered = True
+                processed = await self.run_once()
+            except asyncio.CancelledError:
+                raise
+            except Exception:
+                log.exception("実行係の回りでエラー。%.0f 秒後に続けます", ERROR_BACKOFF_SECONDS)
+                await asyncio.sleep(ERROR_BACKOFF_SECONDS)
+                continue
+            if processed:
+                continue
+            try:
+                await asyncio.wait_for(self._wake.wait(), timeout=self.poll_seconds)
+            except TimeoutError:
+                pass
+            self._wake.clear()
+
+    async def run_once(self) -> bool:
+        """queued を 1 件取って最後まで処理する。無ければ False。"""
+        job = await self._claim()
+        if job is None:
+            return False
+        self.current_job_id = job.id
+        try:
+            await self._broadcast([job])
+            await self._process(job)
+        finally:
+            self.current_job_id = None
+        return True
+
+    async def _claim(self) -> Job | None:
+        async with self.database.session() as s, s.begin():
+            job = await s.scalar(
+                select(Job)
+                .where(Job.status == JobStatus.QUEUED)
+                .order_by(Job.created_at, Job.id)
+                .limit(1)
+                .with_for_update(skip_locked=True)
+            )
+            if job is None:
+                return None
+            job.status = JobStatus.RUNNING
+            job.started_at = utcnow()
+            await s.flush()
+            return job
+
+    async def _process(self, job: Job) -> None:
+        t0 = asyncio.get_running_loop().time()
+        try:
+            if job.kind == JobKind.GENERATE:
+                await self._generate(job)
+            elif job.kind == JobKind.TRANSLATE:
+                await self._translate(job)
+            else:
+                message = f"この種類のジョブはまだ扱えません: {job.kind}"
+                raise VllmError(JobErrorKind.INVALID, message)
+        except JobCancelled:
+            await self._finish(job, JobStatus.CANCELLED, t0)
+        except VllmError as e:
+            log.info("ジョブ %s が失敗: %s %s", job.id, e.kind, e.message)
+            await self._finish(job, JobStatus.FAILED, t0, error=(e.kind, e.message))
+        except asyncio.CancelledError:
+            # 停止（Backend の終了）。running のまま残し、次の起動で server_restart にする
+            raise
+        except Exception as e:
+            log.exception("ジョブ %s の処理で想定外のエラー", job.id)
+            await self._finish(
+                job, JobStatus.FAILED, t0, error=(JobErrorKind.UNKNOWN, f"{type(e).__name__}: {e}")
+            )
+        else:
+            await self._finish(job, JobStatus.DONE, t0)
+
+    async def _finish(
+        self,
+        job: Job,
+        status: JobStatus,
+        t0: float,
+        *,
+        error: tuple[JobErrorKind, str] | None = None,
+    ) -> None:
+        async with self.database.session() as s, s.begin():
+            row = await s.get(Job, job.id, with_for_update=True)
+            assert row is not None
+            row.status = status
+            row.finished_at = utcnow()
+            # 目安の時間の元。generate は vLLM の秒数の合計（result.vllm_seconds）、無ければ経過
+            result = dict(row.result or {})
+            row.seconds = float(
+                result.get("vllm_seconds") or asyncio.get_running_loop().time() - t0
+            )
+            if error is not None:
+                row.error_kind = error[0]
+                row.error_message = error[1][:_MAX_ERROR_MESSAGE]
+            await s.flush()
+            job = row
+        await self._broadcast([job])
+
+    async def _is_cancel_requested(self, job_id: uuid.UUID) -> bool:
+        async with self.database.session() as s:
+            return (
+                await s.scalar(select(Job.cancel_requested_at).where(Job.id == job_id))
+            ) is not None
+
+    async def _broadcast(self, jobs: list[Job]) -> None:
+        try:
+            async with self.database.session() as s:
+                await broadcast(s, self.events, jobs)
+        except Exception:
+            log.exception("イベントの送信に失敗しました")
+
+    def _client(self) -> VllmClient:
+        if self.client is None:
+            self.client = self._client_factory()
+        return self.client
+
+    # ------------------------------------------------------------ generate
+
+    async def _generate(self, job: Job) -> None:
+        p: dict[str, Any] = job.params
+        try:
+            async with self.database.session() as s:
+                refs_rows = await get_own_images_for(s, job.user_id, job.ref_image_ids or [])
+            refs = await asyncio.to_thread(to_ref_images, self.store, refs_rows)
+        except (LookupError, OSError, ValueError) as e:
+            raise VllmError(JobErrorKind.INVALID, f"参考画像を読めません: {e}") from e
+
+        total = job.progress_total
+        base_seed = p.get("seed")
+        vllm_seconds = 0.0
+        peak = None
+        for i in range(job.progress_done, total):
+            if await self._is_cancel_requested(job.id):
+                raise JobCancelled
+            seed = pick_seed(base_seed, i)
+            res = await self._client().generate_image(
+                p["prompt"],
+                size=p["size"],
+                seed=seed,
+                steps=p["steps"],
+                cfg_scale=p["cfg_scale"],
+                negative_prompt=p.get("negative_prompt"),
+                images=refs,
+            )
+            vllm_seconds += res.seconds
+            if isinstance(res.metrics.get("peak_memory_mb"), int | float):
+                peak = max(peak or 0, res.metrics["peak_memory_mb"])
+            await self._save_generated(job, i, seed, res.png, res.seconds, vllm_seconds, peak)
+            await self._broadcast([job])
+
+    async def _save_generated(
+        self,
+        job: Job,
+        index: int,
+        seed: int,
+        png: bytes,
+        seconds: float,
+        vllm_seconds: float,
+        peak: float | None,
+    ) -> None:
+        try:
+            info = await asyncio.to_thread(inspect_image, png)
+        except ValueError as e:
+            raise VllmError(JobErrorKind.UNKNOWN, f"vLLM の画像を読めません: {e}") from e
+        image_id = new_id()
+        now = utcnow()
+        rel = self.store.image_rel(image_id, now)
+        await asyncio.to_thread(self.store.write, rel, png)
+        thumb = await asyncio.to_thread(self.store.save_thumb, image_id, png)
+        p = job.params
+        async with self.database.session() as s, s.begin():
+            s.add(
+                Image(
+                    id=image_id,
+                    user_id=job.user_id,
+                    job_id=job.id,
+                    kind=ImageKind.GENERATED,
+                    path=rel,
+                    thumb_path=thumb,
+                    sha256=info.sha256,
+                    width=info.width,
+                    height=info.height,
+                    format=info.format,
+                    bytes=len(png),
+                    seed=seed,
+                    index_in_job=index,
+                    seconds=round(seconds, 3),
+                    prompt=p.get("prompt"),
+                    prompt_ja=p.get("prompt_ja"),
+                    negative_prompt=p.get("negative_prompt"),
+                    size=p.get("size"),
+                    steps=p.get("steps"),
+                    cfg_scale=p.get("cfg_scale"),
+                )
+            )
+            await s.flush()
+            for pos, ref_id in enumerate(job.ref_image_ids or []):
+                s.add(ImageRef(image_id=image_id, ref_image_id=ref_id, position=pos))
+            row = await s.get(Job, job.id, with_for_update=True)
+            assert row is not None
+            row.progress_done = index + 1
+            result = dict(row.result or {})
+            result["image_ids"] = [*result.get("image_ids", []), str(image_id)]
+            result["seeds"] = [*result.get("seeds", []), seed]
+            result["vllm_seconds"] = round(vllm_seconds, 3)
+            if peak is not None:
+                result["peak_memory_mb"] = peak
+            row.result = result
+            await s.flush()
+        job.progress_done = row.progress_done
+        job.result = row.result
+        job.updated_at = row.updated_at
+
+    # ------------------------------------------------------------ translate
+
+    async def _translate(self, job: Job) -> None:
+        p = job.params
+        res = await self._client().translate(p["text"], p["target"])
+        async with self.database.session() as s, s.begin():
+            tr = Translation(
+                job_id=job.id,
+                user_id=job.user_id,
+                source_text=p["text"],
+                target=p["target"],
+                text=res["text"],
+                usage=res.get("usage") if isinstance(res.get("usage"), dict) else None,
+            )
+            s.add(tr)
+            await s.flush()
+            row = await s.get(Job, job.id, with_for_update=True)
+            assert row is not None
+            row.progress_done = 1
+            row.result = {
+                "text": res["text"],
+                "source_text": p["text"],
+                "target": p["target"],
+                "usage": res.get("usage"),
+                "translation_id": str(tr.id),
+                "vllm_seconds": res.get("seconds"),
+            }
+            await s.flush()
+
+
+# ---------------------------------------------------------------- アプリとの接続
+
+
+async def start_worker(app: FastAPI) -> JobWorker | None:
+    """lifespan から呼ぶ。DB が無ければ起こさない。"""
+    database: Database | None = getattr(app.state, "db", None)
+    if database is None:
+        log.warning("DB が無いので実行係を起こしません")
+        return None
+    worker = JobWorker(database, app.state.settings, app.state.events)
+    await worker.start()
+    app.state.worker = worker
+    return worker
+
+
+async def stop_worker(app: FastAPI) -> None:
+    worker: JobWorker | None = getattr(app.state, "worker", None)
+    if worker is not None:
+        await worker.stop()
+        app.state.worker = None
+
+
+def wake_worker(app: FastAPI) -> None:
+    worker: JobWorker | None = getattr(app.state, "worker", None)
+    if worker is not None:
+        worker.wake()

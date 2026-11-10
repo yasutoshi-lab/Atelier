@@ -146,3 +146,121 @@ export type PasswordResetOut = {
   reset_url?: string | null;
   expires_at?: string | null;
 };
+
+// ── Phase 3: ジョブと生成（設計 5.3 節・7 節）。正本は apps/api/app/service/jobs.py（JobOut・QueueOut・
+//    JobAccepted）・service/images.py（ImageOut）・service/server.py（ServerStatus）・router/jobs.py（JobList） ──
+
+export type JobKind = "generate" | "edit" | "describe" | "translate";
+export type JobStatus = "queued" | "running" | "done" | "failed" | "cancelled";
+/** 失敗の理由（apps/api/app/db/enums.py の JobErrorKind）。画面の文言は lib/errors.ts */
+export type JobErrorKind = "vram" | "timeout" | "server_stopped" | "server_restart" | "invalid" | "unknown";
+export type TranslateTarget = "en" | "ja";
+
+/** ジョブの条件（jobs.params）。種類によって使う項目が違う */
+export type JobParams = {
+  prompt?: string;
+  /** 訳す前の日本語（翻訳ボタンで置き換えたとき） */
+  prompt_ja?: string | null;
+  negative_prompt?: string | null;
+  size?: string;
+  n?: number;
+  steps?: number | null;
+  cfg_scale?: number | null;
+  seed?: number | null;
+  /** 翻訳 */
+  text?: string;
+  target?: TranslateTarget;
+  /** 編集・説明 */
+  instruction?: string;
+  method?: string;
+  [key: string]: unknown;
+};
+
+/** 画像（ImageOut。ジョブの images・GET /api/images/{id}） */
+export type ImageOut = {
+  id: string;
+  kind: "generated" | "edited" | "uploaded" | "mark";
+  job_id: string | null;
+  width: number;
+  height: number;
+  format?: string;
+  bytes?: number;
+  seed: number | null;
+  index_in_job: number | null;
+  seconds: number | null;
+  prompt: string | null;
+  prompt_ja?: string | null;
+  size?: string | null;
+  created_at?: string;
+  file_url?: string;
+  thumb_url?: string;
+};
+
+/** 待ち・実行中のジョブの位置。position は前にあるジョブの数（実行中を含む。0 は実行中か次）、
+ * eta_seconds はこのジョブが**終わるまで**の目安 */
+export type QueuePosition = { position: number; eta_seconds: number };
+
+/** ジョブ（JobOut。GET /api/jobs/{id}・SSE の job） */
+export type Job = {
+  id: string;
+  kind: JobKind;
+  status: JobStatus;
+  params: JobParams;
+  ref_image_ids: string[];
+  progress: { done: number; total: number };
+  cancel_requested: boolean;
+  error: { kind: JobErrorKind | string; message: string | null } | null;
+  /** 説明文・訳文など（jobs.result）。訳文は result.text */
+  result: { text?: string; [key: string]: unknown } | null;
+  /** 生成・編集の結果（index_in_job の順） */
+  images: ImageOut[];
+  queue: QueuePosition | null;
+  created_at: string;
+  started_at: string | null;
+  finished_at: string | null;
+  seconds: number | null;
+};
+
+/** POST /api/jobs/generate・translate・{id}/retry の応答（201） */
+export type JobAccepted = { job: Job; queue: QueuePosition };
+
+/** GET /api/jobs?status=&kind=&limit=&cursor= */
+export type JobList = { items: Job[]; next_cursor: string | null };
+
+/** 待ち行列の 1 件（QueueItem）。ほかの人のジョブは kind・status・eta_seconds だけ（job_id は null） */
+export type QueueItem = {
+  /** 前にあるジョブの数（0 が実行中か、次） */
+  position: number;
+  kind: JobKind;
+  status: "queued" | "running";
+  /** このジョブ自身の目安（実行中なら残り） */
+  eta_seconds: number;
+  mine: boolean;
+  job_id: string | null;
+};
+
+/** GET /api/jobs/queue・SSE の queue（QueueOut） */
+export type QueueState = {
+  length: number;
+  /** 行列が空になるまでの目安（秒） */
+  eta_seconds: number;
+  items: QueueItem[];
+};
+
+export type ServerState = "ready" | "loading" | "stopped";
+
+/** GET /api/server/status */
+export type ServerStatus = {
+  state: ServerState;
+  /** turbo / uc（server.json が無ければ null） */
+  model: string | null;
+  /** 「Turbo 版」など */
+  model_label: string | null;
+  quant: string | null;
+  offload: string | null;
+  started: string | null;
+  served_models: string[] | null;
+  queue_length: number;
+  /** 生成の既定値（モデルが分からなければ Turbo の値） */
+  defaults: { steps: number; cfg_scale: number };
+};

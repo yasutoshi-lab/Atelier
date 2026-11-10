@@ -1,0 +1,912 @@
+/*
+ * 生成（/）。mocks/pc/01_generate.html・mobile/01_generate.html・02_options_sheet.html。
+ * PC: 左に条件の列（360〜420px。下端に「生成する」）、右に結果。
+ * モバイル（767px 以下）: 上に結果、下にプロンプトのカード、「生成する」は画面の下に残す。
+ */
+
+.screen {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(var(--panel-w-min), var(--panel-w-max)) minmax(0, 1fr);
+}
+
+/* ── 左の列 ── */
+.panel {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  border-right: 1px solid var(--line);
+}
+
+.panelBody {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+  padding: 22px 22px 8px;
+}
+
+.labelRow {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 8px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--ink2);
+}
+
+.labelRow :global(.mono) {
+  font-size: 11px;
+  font-weight: 400;
+}
+
+.hint {
+  margin: 8px 0 0;
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.warnText {
+  color: var(--warn);
+}
+
+.errorText {
+  margin: 6px 0 0;
+  font-size: 11px;
+  color: var(--err);
+}
+
+/* プロンプトの枠（欄と翻訳のボタンを 1 つの枠に入れる） */
+.promptBox {
+  border: 1px solid var(--line2);
+  border-radius: 10px;
+  background: var(--s1);
+}
+
+.promptBox:focus-within {
+  outline: var(--focus-ring);
+  outline-offset: var(--focus-offset);
+}
+
+.promptBoxInvalid {
+  border-color: rgba(240, 122, 110, 0.6);
+}
+
+.prompt {
+  border: 0;
+  background: transparent;
+  padding: 12px 14px 6px;
+  min-height: 150px;
+}
+
+.prompt:focus {
+  outline: none;
+}
+
+.prompt[readonly] {
+  color: var(--ink2);
+}
+
+.promptTools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  padding: 6px 8px;
+  border-top: 1px solid var(--line);
+}
+
+.translating {
+  margin-left: auto;
+  font-size: 11px;
+  color: var(--muted);
+}
+
+/* ── 参考画像 ── */
+.refGrid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+  border-radius: 10px;
+}
+
+.refRow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 1;
+  min-width: 0;
+  border-radius: 10px;
+}
+
+.refDrop {
+  outline: 1px dashed var(--accent);
+  outline-offset: 4px;
+}
+
+.refItem {
+  position: relative;
+  aspect-ratio: 1;
+  border-radius: 10px;
+  overflow: hidden;
+  background: var(--s2);
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+
+.refItemCompact {
+  width: 40px;
+  height: 40px;
+  flex: none;
+}
+
+.refItemLast {
+  box-shadow: inset 0 0 0 1px var(--line2);
+}
+
+.refItem:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: var(--focus-offset);
+}
+
+.refDragging {
+  opacity: 0.5;
+  cursor: grabbing;
+}
+
+.refOver {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.refImg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  pointer-events: none;
+}
+
+.refNum,
+.refRatio {
+  position: absolute;
+  font-size: 10px;
+  color: var(--ink2);
+  text-shadow: 0 0 4px rgba(0, 0, 0, 0.8);
+  pointer-events: none;
+}
+
+.refNum {
+  left: 6px;
+  top: 4px;
+}
+
+.refRatio {
+  right: 6px;
+  bottom: 4px;
+}
+
+.refRemove {
+  position: absolute;
+  right: 4px;
+  top: 4px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: rgba(14, 15, 17, 0.72);
+  color: var(--ink2);
+  cursor: pointer;
+  opacity: 0;
+}
+
+.refItem:hover .refRemove,
+.refItem:focus-within .refRemove,
+.refRemove:focus-visible {
+  opacity: 1;
+}
+
+.refRemove:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: 0;
+}
+
+.refAdd {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  aspect-ratio: 1;
+  border: 1px dashed var(--line2);
+  border-radius: 10px;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.refAdd:hover {
+  color: var(--ink);
+  background: var(--s1);
+}
+
+/* 隣の visually-hidden の input にフォーカスがあるとき */
+.refAdd:has(+ input:focus-visible) {
+  outline: var(--focus-ring);
+  outline-offset: var(--focus-offset);
+}
+
+.refAddDisabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.refSlot {
+  aspect-ratio: 1;
+  border-radius: 10px;
+  background: var(--s1);
+}
+
+/* ── 条件 ── */
+.options {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.aspects {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.aspectsSheet {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.aspect {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 58px;
+  padding: 0 2px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.aspect:hover {
+  color: var(--ink2);
+}
+
+.aspect[aria-pressed="true"] {
+  border-color: var(--line2);
+  background: var(--s2);
+  color: var(--ink);
+}
+
+.aspect:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: var(--focus-offset);
+}
+
+.frame {
+  display: block;
+  border: 1.25px solid currentColor;
+  border-radius: 2px;
+}
+
+.frameDashed {
+  border-style: dashed;
+}
+
+.twoCols {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 14px;
+  align-items: start;
+}
+
+.stack {
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+}
+
+.details {
+  border-top: 1px solid var(--line);
+  padding-top: 14px;
+}
+
+.summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 28px;
+  color: var(--ink2);
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  list-style: none;
+}
+
+.summary::-webkit-details-marker {
+  display: none;
+}
+
+.summary :global(.mono) {
+  font-size: 11px;
+  font-weight: 400;
+}
+
+.summary:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: var(--focus-offset);
+}
+
+.detailsBody {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-top: 12px;
+}
+
+/* ── 送信 ── */
+.submitBar {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 16px 22px 20px;
+  border-top: 1px solid var(--line);
+  background: var(--bg);
+}
+
+.estimate {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.notice {
+  font-size: 12px;
+}
+
+/* ── 結果 ── */
+.results {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.status,
+.statusBox {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 18px 28px 0;
+}
+
+.statusLine {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+  min-height: 28px;
+}
+
+.statusLine :global(.mono) {
+  font-size: 11px;
+}
+
+.statusMain {
+  color: var(--ink2);
+}
+
+.statusAction {
+  margin-left: auto;
+}
+
+.statusNote {
+  margin: 0;
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.stage {
+  flex: 1;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding: 24px 28px;
+}
+
+.emptyStage {
+  align-self: center;
+  max-width: 360px;
+  padding: 48px 0;
+  text-align: center;
+}
+
+.emptyStage p {
+  margin: 0;
+  font-size: 12px;
+}
+
+.emptyTitle {
+  margin-bottom: 6px !important;
+  color: var(--ink2);
+  font-size: 13px !important;
+}
+
+.grid {
+  width: 100%;
+  max-width: 760px;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.gridOne {
+  grid-template-columns: minmax(0, 1fr);
+  max-width: 520px;
+}
+
+.figure {
+  margin: 0;
+  min-width: 0;
+}
+
+.figureButton {
+  display: block;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  border-radius: var(--r-image);
+  background: var(--s1);
+  cursor: zoom-in;
+  overflow: hidden;
+}
+
+.figureButton:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: var(--focus-offset);
+}
+
+.figureImg {
+  display: block;
+  width: 100%;
+  height: auto;
+  object-fit: cover;
+}
+
+.placeholder {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+}
+
+.placeholderActive {
+  background-color: #16191d;
+}
+
+.placeholder :global(.mono),
+.caption {
+  font-size: 11px;
+}
+
+.caption {
+  display: block;
+  margin-top: 8px;
+}
+
+.recent {
+  padding: 14px 28px 18px;
+  border-top: 1px solid var(--line);
+}
+
+.recentHead {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+
+.recentNote {
+  font-size: 11px;
+}
+
+.recentLink {
+  margin-left: auto;
+  font-size: 12px;
+  color: var(--ink2);
+  text-decoration: none;
+}
+
+.recentLink:hover {
+  color: var(--ink);
+}
+
+.recentList {
+  display: flex;
+  gap: 10px;
+  margin: 0;
+  padding: 0 0 4px;
+  list-style: none;
+  overflow-x: auto;
+}
+
+.recentList li {
+  flex: none;
+  width: 104px;
+}
+
+.recentItem {
+  display: block;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  border-radius: var(--r-image);
+  background: var(--s1);
+  overflow: hidden;
+  cursor: zoom-in;
+}
+
+.recentItem:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: var(--focus-offset);
+}
+
+.recentImg {
+  display: block;
+  width: 100%;
+  height: auto;
+  object-fit: cover;
+}
+
+.recentSeed {
+  display: block;
+  margin-top: 6px;
+  font-size: 10px;
+}
+
+/* ── 拡大 ── */
+.viewer {
+  width: min(1100px, calc(100vw - 32px));
+  max-height: calc(100dvh - 32px);
+  padding: 0;
+  border: 1px solid var(--line2);
+  border-radius: var(--r-panel);
+  background: var(--s1);
+  color: var(--ink);
+}
+
+.viewer::backdrop {
+  background: rgba(0, 0, 0, 0.7);
+}
+
+.viewerBody {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 14px 16px 16px;
+}
+
+.viewerHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+}
+
+.viewerTitle {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.viewerSeed {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+}
+
+.viewerClose {
+  margin-left: auto;
+}
+
+.viewerImg {
+  display: block;
+  max-width: 100%;
+  max-height: calc(100dvh - 200px);
+  width: auto;
+  height: auto;
+  margin: 0 auto;
+  border-radius: var(--r-image);
+  object-fit: contain;
+}
+
+.viewerActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.viewerLink {
+  display: inline-flex;
+  align-items: center;
+  height: 28px;
+  padding: 0 9px;
+  border: 1px solid var(--line2);
+  border-radius: 7px;
+  color: var(--ink2);
+  font-size: 12px;
+  text-decoration: none;
+}
+
+.viewerLink:hover {
+  background: var(--s2);
+  color: var(--ink);
+}
+
+/* ── モバイルの条件のシート ── */
+.sheet {
+  width: 100%;
+  max-width: 100%;
+  max-height: 92dvh;
+  margin: auto 0 0;
+  padding: 0;
+  border: 0;
+  border-top: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: var(--r-sheet) var(--r-sheet) 0 0;
+  background: var(--s1);
+  color: var(--ink);
+}
+
+.sheet::backdrop {
+  background: rgba(0, 0, 0, 0.6);
+}
+
+.sheetBody {
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+  padding: 8px 18px max(28px, env(safe-area-inset-bottom));
+}
+
+.sheetHandle {
+  align-self: center;
+  width: 36px;
+  height: 4px;
+  border-radius: 2px;
+  background: #3a3f46;
+}
+
+.sheetHead {
+  display: flex;
+  align-items: center;
+}
+
+.sheetHead button {
+  margin-left: auto;
+}
+
+.sheetTitle {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+/* ── PC とモバイルの出し分け ── */
+.mobileRows,
+.mobileOnlyBlock {
+  display: none;
+}
+
+.pcOnlyInline {
+  display: inline;
+}
+
+@media (max-width: 767px) {
+  .screen {
+    display: flex;
+    flex-direction: column;
+    min-height: 100%;
+    flex: 1 0 auto;
+  }
+
+  /* form の子を .screen の並びに入れ、「生成する」を画面の下に留める */
+  .panel {
+    display: contents;
+  }
+
+  .results {
+    order: 1;
+    padding: 14px 16px 0;
+  }
+
+  .panelBody {
+    order: 2;
+    flex: none;
+    gap: 16px;
+    padding: 16px;
+  }
+
+  .submitBar {
+    order: 3;
+    position: sticky;
+    bottom: 0;
+    z-index: 2;
+    margin-top: auto;
+    gap: 8px;
+    padding: 10px 16px 12px;
+  }
+
+  .estimate {
+    font-size: 11px;
+  }
+
+  .pcOnly,
+  .pcOnlyInline {
+    display: none;
+  }
+
+  .mobileOnlyBlock {
+    display: block;
+  }
+
+  .promptBox {
+    border-radius: 12px;
+    overflow: hidden;
+  }
+
+  .prompt {
+    min-height: 0;
+    height: 104px;
+    padding: 12px 14px 4px;
+    font-size: var(--fs-prompt-mobile);
+    line-height: 1.6;
+    resize: none;
+  }
+
+  .promptTools {
+    padding: 0 4px 4px;
+    border-top: 0;
+  }
+
+  .mobileRows {
+    display: block;
+  }
+
+  .mobileRow {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    width: 100%;
+    min-height: 52px;
+    padding: 6px 14px;
+    border: 0;
+    border-top: 1px solid var(--line);
+    background: transparent;
+    color: var(--ink);
+    font: inherit;
+    font-size: 12px;
+    text-align: left;
+  }
+
+  button.mobileRow {
+    cursor: pointer;
+  }
+
+  button.mobileRow:focus-visible {
+    outline: var(--focus-ring);
+    outline-offset: -2px;
+  }
+
+  .mobileRowLabel {
+    flex: none;
+    width: 64px;
+    color: var(--muted);
+    font-size: 12px;
+  }
+
+  .chevron {
+    margin-left: auto;
+    color: var(--muted);
+  }
+
+  .refRemove {
+    opacity: 1;
+    width: 18px;
+    height: 18px;
+    right: 2px;
+    top: 2px;
+  }
+
+  .refAdd {
+    width: 40px;
+    height: 40px;
+  }
+
+  .status,
+  .statusBox {
+    padding: 0;
+    gap: 8px;
+  }
+
+  .statusLine {
+    gap: 4px 8px;
+  }
+
+  .statusLine :global(.mono) {
+    font-size: 10px;
+  }
+
+  .statusMain {
+    font-size: 12px;
+  }
+
+  .statusNote {
+    display: none;
+  }
+
+  .stage {
+    padding: 12px 0 0;
+  }
+
+  .emptyStage {
+    padding: 24px 0 8px;
+  }
+
+  .grid,
+  .gridOne {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+    max-width: none;
+  }
+
+  .recent {
+    margin-top: 16px;
+    padding: 12px 0 0;
+  }
+
+  .recentNote {
+    display: none;
+  }
+
+  .recentList li {
+    width: 80px;
+  }
+
+  .viewer {
+    width: 100vw;
+    max-width: 100vw;
+    max-height: 100dvh;
+    height: 100dvh;
+    border: 0;
+    border-radius: 0;
+  }
+
+  .viewerImg {
+    max-height: calc(100dvh - 220px);
+  }
+}

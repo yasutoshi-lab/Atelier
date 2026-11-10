@@ -1,0 +1,340 @@
+/* ジョブ（/jobs）。mocks/pc/04_jobs.html・mobile/03_jobs.html */
+
+.screen {
+  display: flex;
+  flex-direction: column;
+  gap: 36px;
+  width: 100%;
+  max-width: 1200px;
+  padding: 28px 32px;
+}
+
+.heading {
+  margin: 0;
+}
+
+.sectionHead {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+}
+
+.headNote {
+  font-size: 11px;
+}
+
+.headEnd {
+  margin-left: auto;
+  font-size: 11px;
+}
+
+/* ── 待ち行列 ── */
+.queue {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.queueEmpty {
+  margin: 0;
+  font-size: 12px;
+}
+
+.queueBars {
+  display: flex;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.queueItem {
+  flex: 1 1 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.queueTrack {
+  height: 6px;
+  border-radius: 3px;
+  background: var(--s3);
+  overflow: hidden;
+}
+
+.queueTrackMine {
+  box-shadow: 0 0 0 1px var(--ink2);
+}
+
+.queueFill {
+  height: 100%;
+  background: var(--accent);
+  transition: width 1s linear;
+}
+
+.queueTitle {
+  font-size: 13px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.queueTitleOther {
+  color: var(--ink2);
+}
+
+.queueSub {
+  font-size: 11px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.queueList {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 12px;
+}
+
+.queueListItem {
+  display: flex;
+  gap: 10px;
+}
+
+.queuePos {
+  flex: none;
+  width: 40px;
+  padding-top: 2px;
+  font-size: 10px;
+}
+
+.queueListEnd {
+  margin-left: auto;
+  font-size: 10px;
+  white-space: nowrap;
+}
+
+/* ── 自分のジョブ ── */
+.mine {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.mineHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+
+.filter {
+  margin-left: auto;
+}
+
+.tableWrap {
+  overflow-x: auto;
+  border: 1px solid var(--line);
+  border-radius: var(--r-panel);
+}
+
+.table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.table th {
+  padding: 12px 20px;
+  border-bottom: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 500;
+  text-align: left;
+  white-space: nowrap;
+}
+
+.table td {
+  padding: 14px 20px;
+  border-bottom: 1px solid var(--line);
+  vertical-align: middle;
+}
+
+.table tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+.jobCell {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  min-width: 260px;
+}
+
+.jobText {
+  min-width: 0;
+}
+
+.jobSub {
+  max-width: 420px;
+  font-size: 12px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.resultText {
+  max-width: 560px;
+  margin: 8px 0 0;
+  padding: 10px 12px;
+  border-radius: var(--r-control);
+  background: var(--s1);
+  color: var(--ink2);
+  font-size: 12px;
+  white-space: pre-wrap;
+}
+
+.thumb {
+  flex: none;
+  width: 40px;
+  height: 52px;
+  border-radius: 6px;
+}
+
+.thumbImg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.errorShort {
+  margin-top: 2px;
+  font-size: 11px;
+  color: var(--err);
+}
+
+.actionsCell {
+  text-align: right;
+  white-space: nowrap;
+}
+
+.more {
+  display: flex;
+  justify-content: center;
+}
+
+.skeleton {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.skeletonRow {
+  height: 64px;
+  border-radius: var(--r-control);
+  background-color: var(--s1);
+}
+
+/* モバイルの一覧 */
+.list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.listItem {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.listText {
+  flex: 1;
+  min-width: 0;
+}
+
+.listBadge {
+  font-size: 11px;
+}
+
+.listError,
+.listResult {
+  width: 100%;
+  margin: 0;
+  font-size: 11px;
+}
+
+.listError {
+  color: var(--err);
+}
+
+.listResult {
+  padding: 10px 12px;
+  border-radius: var(--r-control);
+  background: var(--s1);
+  color: var(--ink2);
+  white-space: pre-wrap;
+}
+
+/* ── 出し分け ── */
+.mobileOnly,
+.mobileOnlyBlock {
+  display: none;
+}
+
+@media (max-width: 767px) {
+  .screen {
+    gap: 22px;
+    padding: 16px;
+  }
+
+  .queue {
+    gap: 12px;
+  }
+
+  .queueBars {
+    gap: 3px;
+  }
+
+  .headEnd {
+    font-size: 10px;
+  }
+
+  .pcOnly,
+  .pcOnlyBlock {
+    display: none;
+  }
+
+  .mobileOnly {
+    display: inline;
+  }
+
+  .mobileOnlyBlock {
+    display: block;
+  }
+
+  ol.mobileOnlyBlock {
+    display: flex;
+  }
+
+  .mine {
+    gap: 4px;
+  }
+
+  .filter {
+    margin-left: 0;
+    width: 100%;
+  }
+
+  .mineHead {
+    gap: 8px;
+    margin-bottom: 4px;
+  }
+}

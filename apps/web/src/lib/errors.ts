@@ -13,6 +13,9 @@ export const ERROR_MESSAGES = {
   timeout: "時間内に終わりませんでした。枚数やステップ数を減らして、やり直してください。",
   server_stopped: "生成サーバーが停止しています。管理者に連絡してください。",
   server_restart: "サーバーの再起動で中断されました。やり直してください。",
+  // Phase 3（ジョブ）
+  queue_full: "待ち行列にあなたのジョブが 5 件あります。どれかが終わってから送ってください。",
+  too_large: "画像が大きすぎます。1 枚 20 MB までにしてください。",
   unknown: "予期しない理由で失敗しました。時間をおいてやり直し、続くときは管理者に連絡してください。",
   // Phase 2（認証。apps/api/app/router/auth.py・me.py・admin.py の kind）
   not_registered: "この GitHub アカウントは、このサーバーの利用者として登録されていません。管理者に連絡してください。",
@@ -59,4 +62,21 @@ export function errorMessage(kind: string): string {
  */
 export function describeError(err: unknown): string {
   return err instanceof ApiError ? errorMessage(err.kind) : ERROR_MESSAGES.unknown;
+}
+
+/**
+ * ジョブの失敗の理由の短い形（ジョブの一覧の「状態」の下に出す。mocks/pc/04）。
+ * 直し方まで書いた文は errorMessage(kind) を使う。
+ */
+export const JOB_ERROR_SHORT: Record<string, string> = {
+  vram: "VRAM 不足",
+  timeout: "時間切れ",
+  server_stopped: "サーバーが停止しました",
+  server_restart: "サーバーの再起動で中断",
+  invalid: "入力の誤り",
+  unknown: "原因不明",
+};
+
+export function jobErrorShort(kind: string | null | undefined): string {
+  return (kind && Object.hasOwn(JOB_ERROR_SHORT, kind) ? JOB_ERROR_SHORT[kind] : JOB_ERROR_SHORT.unknown);
 }

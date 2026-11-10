@@ -1,0 +1,153 @@
+"use client";
+
+// 生成の条件（縦横比・枚数・シード・詳細）。PC は左の列にそのまま、モバイルは条件のシートの中に出す
+// （mocks/pc/01・mobile/02）。同じ画面に 2 つ出るので、欄の id は useId で分ける。
+
+import { useId } from "react";
+import { cx, describedBy, Field, Segmented, TextInput } from "@/components/ui";
+import type { Aspect, GenerateFormState } from "@/lib/persist";
+import type { FormErrors } from "./form";
+import styles from "./generate.module.css";
+
+const ASPECT_OPTIONS: Array<{ value: Aspect; label: string; full: string; w: number; h: number }> = [
+  { value: "ref", label: "参考", full: "参考に合わせる", w: 13, h: 17 },
+  { value: "1:1", label: "1:1", full: "1:1", w: 16, h: 16 },
+  { value: "4:3", label: "4:3", full: "4:3", w: 19, h: 14 },
+  { value: "3:4", label: "3:4", full: "3:4", w: 14, h: 19 },
+  { value: "16:9", label: "16:9", full: "16:9", w: 22, h: 12 },
+  { value: "9:16", label: "9:16", full: "9:16", w: 12, h: 22 },
+];
+
+const COUNT_OPTIONS = [1, 2, 3, 4].map((n) => ({ value: n, label: String(n) }));
+
+export type OptionsProps = {
+  form: GenerateFormState;
+  onChange: (patch: Partial<GenerateFormState>) => void;
+  errors: FormErrors;
+  /** 送るサイズ（「896 × 1184」。参考画像の画素が読めなければ null） */
+  dims: [number, number] | null;
+  defaults: { steps: number; cfg_scale: number };
+  /** sheet はモバイルのシート（縦横比を 3 列・ラベルを長く） */
+  variant: "panel" | "sheet";
+  disabled?: boolean;
+};
+
+export function Options({ form, onChange, errors, dims, defaults, variant, disabled }: OptionsProps) {
+  const id = useId();
+  const sheet = variant === "sheet";
+  const cfgValue = form.cfg.trim() ? Number(form.cfg) : defaults.cfg_scale;
+  const negativeIneffective = Number.isFinite(cfgValue) && cfgValue <= 1;
+  const summary = [
+    `steps ${form.steps.trim() || defaults.steps}`,
+    `cfg ${form.cfg.trim() || defaults.cfg_scale.toFixed(1)}`,
+    sheet ? null : `negative ${form.negative.trim() ? "あり" : "なし"}`,
+  ]
+    .filter(Boolean)
+    .join(" · ");
+  const detailsOpen = !!(errors.steps || errors.cfg);
+
+  return (
+    <fieldset className={styles.options} disabled={disabled}>
+      <legend className="visually-hidden">生成の条件</legend>
+      <div>
+        <div className={styles.labelRow}>
+          <span id={`${id}-ar`}>縦横比</span>
+          <span className="muted mono">{dims ? `${dims[0]} × ${dims[1]}` : "参考画像から決めます"}</span>
+        </div>
+        <div role="group" aria-labelledby={`${id}-ar`} className={cx(styles.aspects, sheet && styles.aspectsSheet)}>
+          {ASPECT_OPTIONS.map((o) => (
+            <button
+              key={o.value}
+              type="button"
+              className={styles.aspect}
+              aria-pressed={form.aspect === o.value}
+              aria-label={o.value === "ref" ? "参考画像に合わせる" : o.full}
+              onClick={() => onChange({ aspect: o.value })}
+            >
+              <span
+                className={cx(styles.frame, o.value === "ref" && styles.frameDashed)}
+                style={{ width: o.w, height: o.h }}
+                aria-hidden="true"
+              />
+              {sheet ? o.full : o.label}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      <div className={cx(!sheet && styles.twoCols, sheet && styles.stack)}>
+        <div>
+          <div className={styles.labelRow}>
+            <span id={`${id}-n`}>枚数</span>
+          </div>
+          <Segmented labelledBy={`${id}-n`} options={COUNT_OPTIONS} value={form.n} onChange={(n) => onChange({ n })} />
+        </div>
+        <Field id={`${id}-seed`} label="シード" error={errors.seed}>
+          <TextInput
+            id={`${id}-seed`}
+            mono
+            inputMode="numeric"
+            placeholder="ランダム"
+            autoComplete="off"
+            value={form.seed}
+            invalid={!!errors.seed}
+            aria-describedby={describedBy(`${id}-seed`, { error: errors.seed })}
+            onChange={(e) => onChange({ seed: e.currentTarget.value })}
+          />
+        </Field>
+      </div>
+
+      <details className={styles.details} open={detailsOpen || undefined}>
+        <summary className={styles.summary}>
+          詳細<span className="muted mono">{summary}</span>
+        </summary>
+        <div className={styles.detailsBody}>
+          <div className={styles.twoCols}>
+            <Field id={`${id}-steps`} label="ステップ数" error={errors.steps}>
+              <TextInput
+                id={`${id}-steps`}
+                mono
+                inputMode="numeric"
+                placeholder={String(defaults.steps)}
+                value={form.steps}
+                invalid={!!errors.steps}
+                aria-describedby={describedBy(`${id}-steps`, { error: errors.steps })}
+                onChange={(e) => onChange({ steps: e.currentTarget.value })}
+              />
+            </Field>
+            <Field id={`${id}-cfg`} label="CFG" error={errors.cfg}>
+              <TextInput
+                id={`${id}-cfg`}
+                mono
+                inputMode="decimal"
+                placeholder={defaults.cfg_scale.toFixed(1)}
+                value={form.cfg}
+                invalid={!!errors.cfg}
+                aria-describedby={describedBy(`${id}-cfg`, { error: errors.cfg })}
+                onChange={(e) => onChange({ cfg: e.currentTarget.value })}
+              />
+            </Field>
+          </div>
+          <Field
+            id={`${id}-neg`}
+            label="ネガティブプロンプト"
+            aside={negativeIneffective ? <span className={styles.warnText}>CFG 1.0 では効きません</span> : null}
+          >
+            <TextInput
+              id={`${id}-neg`}
+              placeholder="任意"
+              value={form.negative}
+              onChange={(e) => onChange({ negative: e.currentTarget.value })}
+            />
+          </Field>
+        </div>
+      </details>
+    </fieldset>
+  );
+}
+
+/** モバイルの「条件」の行に出す要約（「3:4 · 2 枚 · seed ランダム」） */
+export function optionsSummary(form: GenerateFormState): string {
+  const ar = form.aspect === "ref" ? "参考" : form.aspect;
+  return `${ar} · ${form.n} 枚 · seed ${form.seed.trim() || "ランダム"}`;
+}

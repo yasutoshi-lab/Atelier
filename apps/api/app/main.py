@@ -6,7 +6,9 @@
   DATABASE_URL が無くても起動はする（/api/health は DB を見ない。DB を使う口は 503）
 - ルートは `app/router/*.py` の `router` を自動で登録する（app/router/__init__.py）。
   ここには足さない
-- 実行係（worker）の起動・停止は Phase 3 が lifespan に足す
+- 実行係（app.worker.queue.JobWorker）は lifespan で起こし、`app.state.worker` に置く。
+  `create_app(start_worker=False)` なら起こさない。SSE の pub/sub（`app.state.events`）は
+  lifespan によらず create_app で作る（テストは lifespan を通らない）
 """
 
 import logging
@@ -20,6 +22,8 @@ from app.core.csrf import OriginCheckMiddleware
 from app.core.errors import install_error_handlers
 from app.db.session import create_database
 from app.router import include_routers
+from app.worker import queue as job_queue
+from app.worker.events import EventBus
 
 log = logging.getLogger(__name__)
 
@@ -35,14 +39,18 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         else:
             log.warning("DATABASE_URL が設定されていません。DB を使う口は 503 を返します")
     try:
+        if app.state.start_worker:
+            await job_queue.start_worker(app)
         yield
     finally:
+        await job_queue.stop_worker(app)
+        app.state.events.close_all()
         if owned is not None:
             await owned.dispose()
             app.state.db = None
 
 
-def create_app(settings: Settings | None = None) -> FastAPI:
+def create_app(settings: Settings | None = None, *, start_worker: bool = True) -> FastAPI:
     settings = settings or get_settings()
     # OpenAPI と docs は DEBUG=1 のときだけ出す
     docs = settings.DEBUG
@@ -56,6 +64,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     )
     app.state.settings = settings
     app.state.db = None
+    app.state.events = EventBus()
+    app.state.worker = None
+    app.state.start_worker = start_worker
 
     install_error_handlers(app)
     app.add_middleware(OriginCheckMiddleware, allowed_origins=settings.ALLOWED_ORIGINS)
