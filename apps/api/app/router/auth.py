@@ -8,7 +8,7 @@
    → state を一時 Cookie `atelier_oauth` に置いて `{GITHUB_OAUTH_URL}/login/oauth/authorize` へ 302
 2. GitHub が `GET /api/auth/github/callback?code=&state=` へ戻す → 結果に応じて画面へ 302
 
-callback の行き先（`{ALLOWED_ORIGINS[0]}` からの相対）:
+callback の行き先（`{app_origin}` からの相対。app/config.py）:
 
 | 結果 | 行き先 |
 |---|---|

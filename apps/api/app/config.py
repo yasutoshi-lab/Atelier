@@ -9,6 +9,7 @@
 from functools import lru_cache
 from pathlib import Path
 from typing import Annotated, Literal
+from urllib.parse import urlsplit
 
 from pydantic import field_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
@@ -85,6 +86,21 @@ class Settings(BaseSettings):
     @classmethod
     def _resolve_path(cls, value: Path) -> Path:
         return _resolve(value)
+
+    @property
+    def app_origin(self) -> str:
+        """画面のオリジン。GitHub から戻ったあとの行き先と、招待リンクの URL に使う。
+
+        GITHUB_REDIRECT_URL があれば、そのオリジンにする。ログイン途中の一時 Cookie は
+        GitHub から戻る先のオリジンに置かれるので、画面もそこへ戻さないと続きができない
+        （LAN の IP で開いているのに localhost の画面へ戻される、ということが起きる）。
+        無ければ ALLOWED_ORIGINS の先頭。
+        """
+        if self.GITHUB_REDIRECT_URL:
+            parts = urlsplit(self.GITHUB_REDIRECT_URL)
+            if parts.scheme and parts.netloc:
+                return f"{parts.scheme}://{parts.netloc}"
+        return self.ALLOWED_ORIGINS[0]
 
     @property
     def github_redirect_url(self) -> str:
