@@ -9,6 +9,7 @@ import { useState } from "react";
 import useSWR from "swr";
 import { Button, ButtonLink, cx, Dialog, Notice, Spinner } from "@/components/ui";
 import { imageTitle } from "@/components/media/format";
+import { FullscreenButton } from "@/components/media/Fullscreen";
 import { StepSides, type Step } from "@/components/media/StepNav";
 import { api, ApiError } from "@/lib/api";
 import { describeError } from "@/lib/errors";
@@ -34,6 +35,8 @@ export type DetailProps = {
   onDeleted: (id: string) => void;
   /** 前後の画像へ移る「‹ ›」を画像の左右に置く（モバイルの詳細。一覧の中の位置と件数） */
   nav?: { index: number; total: number; onStep: Step };
+  /** 「全画面で見る」（#72）。一覧に無い画像では出さない */
+  onFullscreen?: () => void;
 };
 
 function CopyButton({ text, label }: { text: string; label: string }) {
@@ -58,7 +61,7 @@ function CopyButton({ text, label }: { text: string; label: string }) {
   );
 }
 
-export function Detail({ id, item, onSelect, onFavorite, onDeleted, nav }: DetailProps) {
+export function Detail({ id, item, onSelect, onFavorite, onDeleted, nav, onFullscreen }: DetailProps) {
   const router = useRouter();
   const key = `/api/images/${encodeURIComponent(id)}`;
   const { data, error } = useSWR<LibraryImage>(key, { revalidateOnFocus: false });
@@ -132,17 +135,20 @@ export function Detail({ id, item, onSelect, onFavorite, onDeleted, nav }: Detai
   return (
     <div className={styles.detail} data-testid="library-detail" data-image-id={id}>
       <StepSides index={nav?.index ?? 0} total={nav && nav.index >= 0 ? nav.total : 0} onStep={nav?.onStep ?? (() => {})}>
-        <a
-          href={fileUrl(id)}
-          target="_blank"
-          rel="noreferrer"
-          className={styles.detailImageLink}
-          style={{ aspectRatio: `${base.width} / ${base.height}` }}
-          aria-label="元の大きさで開く"
-        >
-          {/* eslint-disable-next-line @next/next/no-img-element -- Backend が配る画像 */}
-          <img src={fileUrl(id)} alt={prompt || imageTitle(base)} width={base.width} height={base.height} className={styles.detailImage} />
-        </a>
+        <div className={styles.detailImageWrap}>
+          <a
+            href={fileUrl(id)}
+            target="_blank"
+            rel="noreferrer"
+            className={styles.detailImageLink}
+            style={{ aspectRatio: `${base.width} / ${base.height}` }}
+            aria-label="元の大きさで開く"
+          >
+            {/* eslint-disable-next-line @next/next/no-img-element -- Backend が配る画像 */}
+            <img src={fileUrl(id)} alt={prompt || imageTitle(base)} width={base.width} height={base.height} className={styles.detailImage} />
+          </a>
+          {onFullscreen ? <FullscreenButton onClick={onFullscreen} /> : null}
+        </div>
       </StepSides>
 
       <div className={styles.detailHead}>

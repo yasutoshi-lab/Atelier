@@ -7,16 +7,17 @@
 // - ← → で選ぶ画像を移す（入力欄にいないとき）
 
 import { useRouter, useSearchParams } from "next/navigation";
-import { useCallback, useEffect, useMemo, useRef } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import useSWR, { mutate as globalMutate } from "swr";
 import useSWRInfinite from "swr/infinite";
 import { Button, ButtonLink, cx, EmptyState, Notice, Spinner } from "@/components/ui";
 import { HeaderActions } from "@/components/shell/HeaderActions";
 import { imageTitle } from "@/components/media/format";
+import { Fullscreen } from "@/components/media/Fullscreen";
 import { useIsMobile } from "@/components/media/useIsMobile";
 import { api } from "@/lib/api";
 import { describeError } from "@/lib/errors";
-import { thumbUrl } from "@/lib/jobs";
+import { fileUrl, thumbUrl } from "@/lib/jobs";
 import type { ImageList, LibraryImage, LibraryListItem, SettingsEnvelope } from "@/lib/types";
 import { parseSettings, SETTINGS_KEY } from "../../settings/_lib/settings";
 import {
@@ -76,6 +77,25 @@ export function LibraryScreen() {
   );
   const setFilters = useCallback((next: LibraryFilters) => navigate(next, null), [navigate]);
   const select = useCallback((id: string | null) => navigate(filters, id), [navigate, filters]);
+  // 全画面（#72）。前後へ移るのは今の一覧の中。閉じたら、最後に見ていた画像を選ぶ
+  const [full, setFull] = useState<number | null>(null);
+  const fullImages = useMemo(
+    () => items.map((i) => ({ src: fileUrl(i.id), alt: i.prompt || imageTitle(i), label: imageTitle(i) })),
+    [items],
+  );
+  const openFull = (id: string) => {
+    const i = items.findIndex((it) => it.id === id);
+    if (i >= 0) setFull(i);
+  };
+  const stepFull = (i: number) => {
+    setFull(i);
+    if (i >= items.length - 2 && hasMore && !isValidating) void setSize((s) => s + 1);
+  };
+  const closeFull = () => {
+    const shown = full != null ? items[full]?.id : undefined;
+    setFull(null);
+    if (shown && shown !== current) select(shown);
+  };
   // モバイルの詳細で前後の画像へ（画像の左右の「‹ ›」と ←→ キー）
   const stepDetail = (delta: -1 | 1) => {
     const next = selectedIndex + delta;
@@ -237,7 +257,15 @@ export function LibraryScreen() {
 
       {current && !isMobile ? (
         <aside className={styles.detailPane} aria-label="詳細">
-          <Detail key={current} id={current} item={currentItem} onSelect={select} onFavorite={onFavorite} onDeleted={onDeleted} />
+          <Detail
+            key={current}
+            id={current}
+            item={currentItem}
+            onSelect={select}
+            onFavorite={onFavorite}
+            onDeleted={onDeleted}
+            onFullscreen={currentItem ? () => openFull(current) : undefined}
+          />
         </aside>
       ) : null}
       {isMobile ? (
@@ -257,10 +285,12 @@ export function LibraryScreen() {
               onFavorite={onFavorite}
               onDeleted={onDeleted}
               nav={{ index: selectedIndex, total: items.length, onStep: stepDetail }}
+              onFullscreen={selectedIndex >= 0 ? () => openFull(selected) : undefined}
             />
           ) : null}
         </MobileDetail>
       ) : null}
+      <Fullscreen images={fullImages} index={full != null && full < fullImages.length ? full : null} onIndex={stepFull} onClose={closeFull} />
     </div>
   );
 }

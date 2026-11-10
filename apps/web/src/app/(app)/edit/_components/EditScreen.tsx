@@ -13,6 +13,7 @@ import { useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExtern
 import useSWR from "swr";
 import { Button, ButtonHint, ButtonLink, cx, Dialog, Notice, Progress, Segmented, Spinner, TextArea } from "@/components/ui";
 import { imageTitle } from "@/components/media/format";
+import { Fullscreen } from "@/components/media/Fullscreen";
 import { useTrackedJob } from "@/components/media/jobs";
 import { LibraryPicker } from "@/components/media/LibraryPicker";
 import { RequestHistory } from "@/components/media/RequestHistory";
@@ -739,7 +740,7 @@ function useLineageChain(id: string | null): LineageChain | null {
   return data ?? null;
 }
 
-/** 元画像と結果（並べる: PC は横、モバイルは縦／重ねる: 押している間は元画像） */
+/** 元画像と結果（並べる: PC は横、モバイルは縦／重ねる: 押している間は元画像）。「全画面」で 2 枚を前後に見る（#72） */
 function Compare({
   source,
   result,
@@ -754,6 +755,24 @@ function Compare({
   markImageId: string | null;
 }) {
   const [peek, setPeek] = useState(false);
+  // 全画面で見ている画像（0 = 元画像、1 = 結果）
+  const [full, setFull] = useState<number | null>(null);
+  const fullscreen = (
+    <Fullscreen
+      images={[
+        { src: fileUrl(source.id), alt: "元画像", label: `元画像 · ${imageTitle(source)}` },
+        { src: fileUrl(result.id), alt: "結果", label: `結果 · ${imageTitle(result)}` },
+      ]}
+      index={full}
+      onIndex={setFull}
+      onClose={() => setFull(null)}
+    />
+  );
+  const fullButton = (index: number, name: string) => (
+    <Button variant="ghost" size="sm" className={styles.captionButton} aria-label={`${name}を全画面で見る`} onClick={() => setFull(index)}>
+      全画面
+    </Button>
+  );
   const mark = markImageId ? (
     // eslint-disable-next-line @next/next/no-img-element -- 印（透過 PNG）を元画像に重ねる
     <img src={fileUrl(markImageId)} alt="" className={styles.markOverlay} data-testid="mark-overlay" />
@@ -782,8 +801,10 @@ function Compare({
           </button>
           <figcaption className={cx("muted mono", styles.caption)}>
             {peek ? `元画像 · ${imageTitle(source)}` : `結果 · ${imageTitle(result)}`} · 押している間は元画像
+            {fullButton(1, "結果")}
           </figcaption>
         </figure>
+        {fullscreen}
       </div>
     );
   }
@@ -795,7 +816,10 @@ function Compare({
           <img src={fileUrl(source.id)} alt="元画像" className={styles.compareImg} />
           {mark}
         </div>
-        <figcaption className={cx("muted mono", styles.caption)}>元画像 · {imageTitle(source)}</figcaption>
+        <figcaption className={cx("muted mono", styles.caption)}>
+          元画像 · {imageTitle(source)}
+          {fullButton(0, "元画像")}
+        </figcaption>
       </figure>
       <figure className={styles.compareFigure} data-testid="edit-result">
         <div className={cx(styles.compareFrame, styles.compareFrameOn)} style={{ aspectRatio: `${result.width} / ${result.height}` }}>
@@ -804,8 +828,10 @@ function Compare({
         </div>
         <figcaption className={cx("mono", styles.caption)}>
           <span>結果</span> <span className="muted">· {imageTitle(result)}</span>
+          {fullButton(1, "結果")}
         </figcaption>
       </figure>
+      {fullscreen}
     </div>
   );
 }

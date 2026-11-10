@@ -285,6 +285,11 @@
   padding: 22px 22px 28px;
 }
 
+.detailImageWrap {
+  position: relative;
+  width: 100%;
+}
+
 .detailImageLink {
   display: block;
   width: 100%;
