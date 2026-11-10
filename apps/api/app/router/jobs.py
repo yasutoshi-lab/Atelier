@@ -67,7 +67,7 @@ from app.worker.queue import wake_worker
 router = APIRouter(prefix="/api/jobs", tags=["jobs"])
 
 # 1 つのジョブで作る枚数の上限（使用量の上限は M2）
-MAX_IMAGES_PER_JOB = 16
+MAX_IMAGES_PER_JOB = 100
 MAX_SIDE = 4096
 MAX_PROMPT = 4000
 MAX_STEPS = 200

@@ -117,7 +117,9 @@ function GenerateForm() {
   const [translating, setTranslating] = useState<TranslateTarget | null>(null);
   const [cancelling, setCancelling] = useState(false);
   const [sheetOpen, setSheetOpen] = useState(false);
-  const [viewer, setViewer] = useState<(ViewerImage & { jobId?: string }) | null>(null);
+  // 拡大表示: 前後へ移る範囲の一覧と、開いている位置
+  const [viewing, setViewing] = useState<{ list: Array<ViewerImage & { jobId?: string }>; index: number } | null>(null);
+  const viewer = viewing ? (viewing.list[viewing.index] ?? null) : null;
   const translateAbort = useRef<AbortController | null>(null);
 
   const patch = useCallback((p: Partial<GenerateFormState>) => setForm((f) => ({ ...f, ...p })), []);
@@ -302,10 +304,10 @@ function GenerateForm() {
       for (const id of job.ref_image_ids ?? []) fd.append("ref_image_ids[]", id);
       const res = await api<JobAccepted>("/api/jobs/generate", { method: "POST", body: fd });
       jobEvents().upsertJob(res.job);
-      setViewer(null);
+      setViewing(null);
       switchJob(res.job.id);
     } catch (e) {
-      setViewer(null);
+      setViewing(null);
       setNotice(describeError(e));
     } finally {
       setSubmitting(false);
@@ -562,7 +564,10 @@ function GenerateForm() {
         cancelling={cancelling}
         onCancel={cancel}
         onRetry={retry}
-        onOpen={(img) => setViewer({ ...img, jobId: (img as ViewerImage & { jobId?: string }).jobId ?? currentJob?.id })}
+        onOpen={(img, list) => {
+          const withJob = list.map((v) => ({ ...v, jobId: (v as ViewerImage & { jobId?: string }).jobId ?? currentJob?.id }));
+          setViewing({ list: withJob, index: Math.max(0, list.findIndex((v) => v.id === img.id)) });
+        }}
       />
 
       <OptionsSheet
@@ -586,7 +591,14 @@ function GenerateForm() {
         dims={dims}
         defaults={defaults}
       />
-      <ImageViewer image={viewer} onClose={() => setViewer(null)} onAgain={again} busy={submitting} />
+      <ImageViewer
+        images={viewing?.list ?? []}
+        index={viewing?.index ?? null}
+        onIndex={(index) => setViewing((v) => (v ? { ...v, index } : v))}
+        onClose={() => setViewing(null)}
+        onAgain={again}
+        busy={submitting}
+      />
     </div>
   );
 }

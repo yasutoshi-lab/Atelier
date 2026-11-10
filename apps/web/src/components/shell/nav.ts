@@ -35,12 +35,14 @@ export const SETTINGS_ITEM: NavItem = { href: "/settings", label: "設定", Icon
 
 /**
  * モバイルのタブバー。`match` のパスにいるときもそのタブを強調する
- * （編集・説明はライブラリから入る。設定・管理はアカウントから入る。mocks/mobile/05・06・07）。
+ * （設定・管理はアカウントから入る。mocks/mobile/05・06・07）。
  */
 export const TAB_ITEMS: Array<NavItem & { match: string[] }> = [
   { href: "/", label: "生成", Icon: GenerateIcon, match: [] },
+  { href: "/edit", label: "編集", Icon: EditIcon, match: [] },
+  { href: "/describe", label: "説明", Icon: DescribeIcon, match: [] },
   { href: "/jobs", label: "ジョブ", Icon: JobsIcon, match: [] },
-  { href: "/library", label: "ライブラリ", Icon: LibraryIcon, match: ["/edit", "/describe"] },
+  { href: "/library", label: "ライブラリ", Icon: LibraryIcon, match: [] },
   { href: "/account", label: "アカウント", Icon: AccountIcon, match: ["/settings", "/admin"] },
 ];
 

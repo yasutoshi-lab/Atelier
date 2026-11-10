@@ -111,13 +111,13 @@ describe("幅・高さの直接入力と、5 枚以上の枚数（ui-requirement
     expect(resolveSize("16:9", [], null).size).toBe("1344x768");
   });
 
-  it("枚数は 1〜16。入れていれば 1〜4 の選択より優先して送る", () => {
-    expect(validateForm(form({ count: "16" }), 0)).toEqual({});
-    expect(validateForm(form({ count: "17" }), 0).count).toMatch(/1〜16/);
+  it("枚数は 1〜100。入れていれば 1〜4 の選択より優先して送る", () => {
+    expect(validateForm(form({ count: "100" }), 0)).toEqual({});
+    expect(validateForm(form({ count: "101" }), 0).count).toMatch(/1〜100/);
     expect(validateForm(form({ count: "2.5" }), 0).count).toBeTruthy();
     expect(effectiveCount({ n: 2, count: "" })).toBe(2);
     expect(effectiveCount({ n: 2, count: "8" })).toBe(8);
-    expect(effectiveCount({ n: 2, count: "99" })).toBe(2);
+    expect(effectiveCount({ n: 2, count: "101" })).toBe(2);
     expect(buildGenerateBody(form({ n: 3, count: "12" }), "1024x1024", []).get("n")).toBe("12");
   });
 
@@ -125,6 +125,6 @@ describe("幅・高さの直接入力と、5 枚以上の枚数（ui-requirement
     expect(fieldsFromParams("896x1152", 2)).toEqual({ aspect: "3:4", width: "", height: "", n: 2, count: "" });
     expect(fieldsFromParams("1536x640", 8)).toEqual({ aspect: "ref", width: "1536", height: "640", n: 1, count: "8" });
     expect(fieldsFromParams("auto", 1)).toEqual({ aspect: "ref", width: "", height: "", n: 1, count: "" });
-    expect(fieldsFromParams(undefined, 99).count).toBe("16");
+    expect(fieldsFromParams(undefined, 999).count).toBe("100");
   });
 });
