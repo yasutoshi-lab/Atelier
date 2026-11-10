@@ -58,6 +58,7 @@ const BACKEND_KINDS = [
   "queue_full",
   "not_cancellable",
   "not_editable",
+  "job_active",
   "not_retryable",
   "invalid_image",
   "too_many_images",

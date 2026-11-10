@@ -194,7 +194,11 @@ export type ImageOut = {
   created_at?: string;
   file_url?: string;
   thumb_url?: string;
+  favorite?: boolean;
 };
+
+/** DELETE /api/jobs/{id}（#70）。images は一緒に消した画像の数 */
+export type JobDeleted = { id: string; images: number };
 
 /** 待ち・実行中のジョブの位置。position は前にあるジョブの数（実行中を含む。0 は実行中か次）、
  * eta_seconds はこのジョブが**終わるまで**の目安 */

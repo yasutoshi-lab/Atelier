@@ -333,7 +333,7 @@ export function Detail({ id, item, onSelect, onFavorite, onDeleted, nav, onFulls
           </>
         }
       >
-        <p>ライブラリから消え、元に戻せません。この画像を元にした編集の系譜からも見えなくなります。</p>
+        <p>画像のファイルと説明文も消え、元に戻せません。この画像を元にした編集の系譜からも見えなくなります。</p>
       </Dialog>
     </div>
   );

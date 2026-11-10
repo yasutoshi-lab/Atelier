@@ -29,7 +29,8 @@ from app.files.store import (
     media_type,
     thumb_media_type,
 )
-from app.service.images import ImageOut, get_own_image, save_upload, utcnow
+from app.service.delete import delete_images, remove_files
+from app.service.images import ImageOut, get_own_image, save_upload
 from app.service.library import (
     LISTABLE_KINDS,
     ImageDetail,
@@ -251,13 +252,17 @@ async def patch_image(
 
 
 @router.delete("/{image_id}", status_code=204)
-async def delete_image(image_id: uuid.UUID, user: CurrentUser, db: DbSession) -> Response:
-    """論理削除（`deleted_at`）。以後は一覧・詳細・実体のどれも 404。
+async def delete_image(
+    request: Request, image_id: uuid.UUID, user: CurrentUser, db: DbSession
+) -> Response:
+    """画像 1 枚を消す（#70）。以後は一覧・詳細・実体のどれも 404。
 
-    ファイルは残す（消すのは M2）。"""
+    行は論理削除（`deleted_at`。利用量の勘定に残すため）で、実体と縮小版のファイル、その画像の説明文は消す
+    （`app.service.delete`）。"""
     image = await get_own_image(db, user, image_id)
-    image.deleted_at = utcnow()
-    await db.flush()
+    files = await delete_images(db, [image])
+    await db.commit()
+    await remove_files(get_store(request), files)
     return Response(status_code=204)
 
 

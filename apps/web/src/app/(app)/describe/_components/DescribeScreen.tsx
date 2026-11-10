@@ -296,6 +296,9 @@ function DescribeForm() {
             currentJobId={form.currentJobId}
             onSelect={openRequest}
             onNew={newRequest}
+            onDeleted={(id) => {
+              if (id === form.currentJobId) newRequest();
+            }}
             disabled={submitting}
           />
           <div className={styles.card}>

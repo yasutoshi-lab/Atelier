@@ -43,8 +43,13 @@ export function Dialog({ open, onClose, title, actions, className, children }: D
       aria-labelledby={titleId}
       onCancel={(e) => {
         e.preventDefault();
+        e.stopPropagation();
         onClose();
       }}
+      // React は入れ子の <dialog> の close・cancel を外側の <dialog> にも伝える。拡大表示・モバイルの詳細の中で
+      // 確認を出したときに、確認を閉じただけで外側まで閉じないよう止める
+      onClose={(e) => e.stopPropagation()}
+      onKeyDown={(e) => e.stopPropagation()}
     >
       <h2 id={titleId} className={styles.title}>
         {title}

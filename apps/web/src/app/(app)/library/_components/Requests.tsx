@@ -2,14 +2,17 @@
 
 // ライブラリの「リクエスト」の表示。1 回のリクエスト（同時に作った n 枚 = 1 つのジョブ）を 1 つのフォルダにして
 // 新しい順に並べる。絞り込み（種類・お気に入り・期間・サイズ・検索）は画像の表示と同じで、枚数と縮小版は
-// 合う画像だけで数える。押すとフォルダを開く（URL の ?job=）。
+// 合う画像だけで数える。押すとフォルダを開く（URL の ?job=）。右上の「削除」でリクエストごと消す（#70）。
 
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import useSWRInfinite from "swr/infinite";
+import { ConfirmDelete, requestDeleteText } from "@/components/media/ConfirmDelete";
+import { TrashIcon } from "@/components/media/RequestHistory";
 import { Button, ButtonLink, cx, EmptyState, Notice, Spinner } from "@/components/ui";
+import { api } from "@/lib/api";
 import { describeError } from "@/lib/errors";
 import { KIND_LABEL } from "@/lib/jobs";
-import type { LibraryRequest, LibraryRequestList } from "@/lib/types";
+import type { JobDeleted, LibraryRequest, LibraryRequestList } from "@/lib/types";
 import { buildRequestsQuery, hasFilters, type LibraryFilters } from "../_lib/query";
 import styles from "./library.module.css";
 
@@ -24,17 +27,28 @@ export function requestTitle(r: Pick<LibraryRequest, "prompt" | "prompt_ja">): s
   return r.prompt_ja || r.prompt || "（プロンプトなし）";
 }
 
+/** リクエストを消す（確認のダイアログの「削除する」から）。消した画像の数を返す */
+export async function deleteRequest(jobId: string): Promise<JobDeleted> {
+  return api<JobDeleted>(`/api/jobs/${encodeURIComponent(jobId)}`, { method: "DELETE" });
+}
+
 export function Requests({
   filters,
   onOpen,
   onClearFilters,
+  onDeleted,
 }: {
   filters: LibraryFilters;
   onOpen: (jobId: string) => void;
   onClearFilters: () => void;
+  /** リクエストを消した（画像の一覧も読み直す） */
+  onDeleted?: (jobId: string) => void;
 }) {
   const sentinel = useRef<HTMLDivElement>(null);
-  const { data, error, isLoading, isValidating, size, setSize } = useSWRInfinite<LibraryRequestList>(
+  const [removing, setRemoving] = useState<LibraryRequest | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [notice, setNotice] = useState<string | null>(null);
+  const { data, error, isLoading, isValidating, size, setSize, mutate } = useSWRInfinite<LibraryRequestList>(
     (i, prev: LibraryRequestList | null) =>
       i === 0 ? buildRequestsQuery(filters) : prev?.next_cursor ? buildRequestsQuery(filters, prev.next_cursor) : null,
     { revalidateFirstPage: false, revalidateOnFocus: false },
@@ -77,11 +91,27 @@ export function Requests({
       />
     );
   }
+  async function remove(r: LibraryRequest) {
+    setBusy(true);
+    setNotice(null);
+    try {
+      await deleteRequest(r.job_id);
+      await mutate();
+      onDeleted?.(r.job_id);
+    } catch (e) {
+      setNotice(describeError(e));
+    } finally {
+      setBusy(false);
+      setRemoving(null);
+    }
+  }
+
   return (
     <>
+      {notice ? <Notice tone="err">{notice}</Notice> : null}
       <ul className={styles.requestGrid} aria-label="リクエスト">
         {items.map((r) => (
-          <li key={r.job_id}>
+          <li key={r.job_id} className={styles.requestItem}>
             <button
               type="button"
               className={styles.requestCard}
@@ -102,9 +132,29 @@ export function Requests({
                 {r.favorite_count ? ` · ♥ ${r.favorite_count}` : ""}
               </span>
             </button>
+            <button
+              type="button"
+              className={styles.requestDelete}
+              aria-label={`${requestTitle(r)}（${requestMeta(r)}）を削除`}
+              title="削除"
+              disabled={busy}
+              data-testid="library-request-delete"
+              onClick={() => setRemoving(r)}
+            >
+              <TrashIcon />
+            </button>
           </li>
         ))}
       </ul>
+      <ConfirmDelete
+        open={!!removing}
+        title="このリクエストを削除しますか"
+        busy={busy}
+        onCancel={() => setRemoving(null)}
+        onConfirm={() => removing && void remove(removing)}
+      >
+        <p>{removing ? requestDeleteText(removing.count, removing.favorite_count) : null}</p>
+      </ConfirmDelete>
       <div ref={sentinel} className={styles.more}>
         {hasMore ? (
           <Button size="sm" disabled={loadingMore} onClick={() => void setSize(size + 1)}>

@@ -37,6 +37,7 @@ from app.db.enums import ACTIVE_JOB_STATUSES, ImageKind, JobKind, JobStatus
 from app.db.models import Description, Job
 from app.db.session import get_database
 from app.router.images import get_store, read_upload
+from app.service.delete import delete_job, remove_files
 from app.service.edit import (
     EditInputError,
     check_instruction,
@@ -548,3 +549,25 @@ def _sse(event: str, data: dict) -> ServerSentEvent:
 @router.get("/{job_id}")
 async def get_job(job_id: uuid.UUID, user: CurrentUser, db: DbSession) -> JobOut:
     return await job_out(db, await get_own_job(db, user, job_id))
+
+
+class JobDeleted(BaseModel):
+    """消したリクエスト。`images` は一緒に消した画像の数（結果と、ほかで使っていない入力）。"""
+
+    id: uuid.UUID
+    images: int
+
+
+@router.delete("/{job_id}")
+async def delete_job_route(
+    request: Request, job_id: uuid.UUID, user: CurrentUser, db: DbSession
+) -> JobDeleted:
+    """リクエストを消す（#70）。作った画像（実体のファイルも）・説明文・訳文を一緒に消す。
+
+    入力（参考画像・編集の元画像・説明の対象）は、ほかで使っていないアップロードと印だけを消す。
+    待ち・実行中は 409 `job_active`（先に取り消す）。中身は `app.service.delete`。"""
+    job = await get_own_job(db, user, job_id)
+    files, count = await delete_job(db, job)
+    await db.commit()
+    await remove_files(get_store(request), files)
+    return JobDeleted(id=job_id, images=count)
