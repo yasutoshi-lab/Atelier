@@ -3,6 +3,8 @@
 イベント:
 - `job`: 自分のジョブの状態・進み具合。data はジョブの JSON（`app.service.jobs.job_out`）。
   持ち主の購読者にだけ届く
+- `partial`: 書いている途中の説明文。data は `{"job_id", "text"}`（途中の全文）。持ち主にだけ届く。
+  DB には残さない（つなぎ直したら、次の `partial` か完了の `job` で追いつく）
 - `queue`: サーバー全体の行列の変化。data は `GET /api/jobs/queue` と同じ形。
   全員に届くが、中身は購読者ごとに作る（他人のジョブは種類と目安だけ。
   `mine` と `job_id` は自分の分だけ）
@@ -29,7 +31,7 @@ SUBSCRIBER_BUFFER = 256
 
 @dataclass(frozen=True)
 class Event:
-    event: str  # "job" / "queue"
+    event: str  # "job" / "partial" / "queue"
     data: dict[str, Any]
 
 
@@ -92,6 +94,12 @@ class EventBus:
 
     def publish_job(self, user_id: uuid.UUID, job: dict[str, Any]) -> None:
         event = Event("job", job)
+        for sub in list(self._subs):
+            if sub.user_id == user_id:
+                sub.put(event)
+
+    def publish_partial(self, user_id: uuid.UUID, job_id: uuid.UUID, text: str) -> None:
+        event = Event("partial", {"job_id": str(job_id), "text": text})
         for sub in list(self._subs):
             if sub.user_id == user_id:
                 sub.put(event)

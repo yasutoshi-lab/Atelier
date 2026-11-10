@@ -103,12 +103,15 @@ SESSION_SECRET=e2e-secret-0123456789abcdef0123456789 VLLM_URL=http://127.0.0.1:8
 - 口: `POST /api/jobs/edit`（multipart。印は `mark` に透過 PNG）・`POST /api/jobs/describe`
   （multipart。`image_ids[]` か `images[]` で 1〜4 枚）・`GET /api/images`（検索・絞り込み・
   カーソル）・`GET /api/images/{id}`（参考画像・印・説明文つき）・`PATCH /api/images/{id}`
-  （`{"favorite": true}`）・`DELETE /api/images/{id}`（論理削除）・`GET /api/images/{id}/lineage`。
-  入力と出力は各ルートの docstring
+  （`{"favorite": true}`）・`DELETE /api/images/{id}`（論理削除）・`GET /api/images/{id}/lineage`・
+  `PATCH /api/jobs/{id}/text`（完了した説明文を直す。`{"text": "…"}`）。入力と出力は各ルートの docstring
+- 説明文は vLLM へ `stream=true` で送り、途中の全文を SSE の `partial` イベント（`{"job_id", "text"}`）で
+  持ち主に流す。DB には残さない
 - 印の合成は `app/service/edit.py`（`scripts/imageedit.py` の `prepare_edit` と同じ手順。
   `tests/jobs/test_edit.py` が prepare_edit を import して画素とプロンプトを比べる）
 - ライブラリの一覧は生成と編集だけ（`kind=uploaded` でアップロードも）。印は出さない
-- モック vLLM の説明文は `POST /_mock/config` の `describe_text`・`describe_tokens`
+- モック vLLM の説明文は `POST /_mock/config` の `describe_text`・`describe_tokens`・`stream_step`
+  （stream のときに途中の文を送る間隔）
   （completion_tokens。max_tokens と小さいほう）で変えられる。`image[]` の中身は
   `state.blobs[sha256]`、大きさは記録の `width`・`height`
 

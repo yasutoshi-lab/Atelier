@@ -34,6 +34,8 @@ export type JobEventsSnapshot = {
   mode: EventsMode;
   queue: QueueState | null;
   jobs: Readonly<Record<string, Job>>;
+  /** 書いている途中の説明文（ジョブの id → 途中の全文）。SSE の `partial` だけが入れる（ポーリングでは出ない） */
+  partials: Readonly<Record<string, string>>;
 };
 
 /** EventSource のうち使う部分（テストで差し替える） */
@@ -87,6 +89,13 @@ export function jobFromEvent(data: unknown): Job | null {
 }
 
 /** `queue` のイベントの本文は QueueState か {queue: QueueState} */
+/** `partial` イベントの data（`{job_id, text}`） */
+export function partialFromEvent(data: unknown): { jobId: string; text: string } | null {
+  if (!data || typeof data !== "object") return null;
+  const d = data as { job_id?: unknown; text?: unknown };
+  return typeof d.job_id === "string" && typeof d.text === "string" ? { jobId: d.job_id, text: d.text } : null;
+}
+
 export function queueFromEvent(data: unknown): QueueState | null {
   if (typeof data !== "object" || data === null) return null;
   if (Array.isArray((data as QueueState).items)) return data as QueueState;
@@ -100,7 +109,7 @@ export function queueFromEvent(data: unknown): QueueState | null {
 export class JobEventsClient {
   private deps: JobEventsDeps;
   private listeners = new Set<() => void>();
-  private snapshot: JobEventsSnapshot = { mode: "idle", queue: null, jobs: {} };
+  private snapshot: JobEventsSnapshot = { mode: "idle", queue: null, jobs: {}, partials: {} };
   private refs = 0;
   private es: EventSourceLike | null = null;
   private pollTimer: unknown = null;
@@ -233,6 +242,12 @@ export class JobEventsClient {
       const job = jobFromEvent(parseData(ev));
       if (job) this.upsertJob(job);
     });
+    es.addEventListener("partial", (ev) => {
+      if (this.es !== es) return;
+      alive();
+      const p = partialFromEvent(parseData(ev));
+      if (p) this.set({ partials: { ...this.snapshot.partials, [p.jobId]: p.text } });
+    });
   }
 
   private clearSilence(): void {
@@ -302,7 +317,7 @@ export function jobEvents(): JobEventsClient {
   return shared;
 }
 
-const SERVER_SNAPSHOT: JobEventsSnapshot = { mode: "idle", queue: null, jobs: {} };
+const SERVER_SNAPSHOT: JobEventsSnapshot = { mode: "idle", queue: null, jobs: {}, partials: {} };
 
 /** 待ち行列と自分のジョブ（SSE か、切れていればポーリング）。 */
 export function useJobEvents(): JobEventsSnapshot {

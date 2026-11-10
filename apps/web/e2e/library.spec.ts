@@ -5,6 +5,8 @@
 import { expect, test, type APIRequestContext, type BrowserContext, type Page } from "@playwright/test";
 
 const SESSION = process.env.E2E_SESSION ?? "";
+// モック vLLM（説明文の文と、途中の文を送る間隔を変える。run-generate.mjs が渡す）
+const VLLM_URL = process.env.E2E_VLLM_URL ?? "";
 const SHOTS = process.env.E2E_SCREENSHOTS ?? "";
 
 test.skip(!SESSION, "E2E_SESSION（tests.seed_session の出力）が要る。node e2e/run-library.mjs から流す");
@@ -152,14 +154,42 @@ test("ライブラリから生成画面・編集・説明文へ", async ({ page,
   await expect(page.getByRole("img", { name: "画像 1", exact: true })).toBeVisible();
   await page.getByRole("button", { name: "一文で要約する" }).click();
   await expect(page.getByRole("textbox", { name: "指示" })).toHaveValue("この画像を一文で要約してください。");
+  // 書いた分から順に出る（モックは 1 語ずつ 0.3 秒おきに送る）
+  const sentence = "a quiet harbor at dawn with fishing boats and gulls";
+  if (VLLM_URL) {
+    await page.request.post(`${VLLM_URL}/_mock/config`, { data: { describe_text: sentence, stream_step: 0.3 } });
+  }
   await page.getByRole("button", { name: /^説明文を作る/ }).click();
-  await expect(page.getByTestId("describe-text")).toContainText("mock description of 1 image(s)", { timeout: 60_000 });
+  if (VLLM_URL) {
+    const partial = page.getByTestId("describe-partial");
+    await expect(partial).toContainText("a quiet", { timeout: 60_000 });
+    await expect(partial).not.toContainText("gulls");
+    if (SHOTS) await page.screenshot({ path: `${SHOTS}/pc-describe-streaming.png` });
+    // 書いている途中は直せない
+    await expect(page.getByRole("button", { name: "直す" })).toHaveCount(0);
+  }
+  const text = page.getByTestId("describe-text");
+  await expect(text).toContainText(VLLM_URL ? sentence : "mock description of 1 image(s)", { timeout: 60_000 });
   await expect(page.getByRole("button", { name: "生成のプロンプトに入れる" })).toBeVisible();
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/pc-describe.png` });
 
-  // 説明文は画像に紐づいて残る
+  // 書き終わったら直せる。やめると元のまま、保存すると書き換わる
+  await page.getByRole("button", { name: "直す" }).click();
+  const box = page.getByTestId("describe-edit");
+  await box.fill("直す前に、やめる");
+  await page.getByRole("button", { name: "やめる" }).click();
+  await expect(text).not.toContainText("やめる");
+  await page.getByRole("button", { name: "直す" }).click();
+  await box.fill("夜明けの静かな港。漁船とカモメ。");
+  if (SHOTS) await page.screenshot({ path: `${SHOTS}/pc-describe-edit.png` });
+  await page.getByRole("button", { name: "保存" }).click();
+  await expect(text).toHaveText("夜明けの静かな港。漁船とカモメ。");
+  await expect(page.getByText("直した文です。")).toBeVisible();
+  if (VLLM_URL) await page.request.post(`${VLLM_URL}/_mock/config`, { data: { describe_text: null, stream_step: 0.02 } });
+
+  // 説明文は画像に紐づいて残る（直した文で）
   await page.goto(`/library?image=${imageId}`);
-  await expect(page.getByTestId("library-detail")).toContainText("mock description of 1 image(s)");
+  await expect(page.getByTestId("library-detail")).toContainText("夜明けの静かな港。漁船とカモメ。");
 
   // ── 削除（確認つき） ──
   await page.goto(`/library?image=${editedId}`);

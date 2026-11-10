@@ -237,7 +237,7 @@ async function main() {
   log(`playwright test ${SPEC}`);
   const res = spawnSync("pnpm", ["exec", "playwright", "test", ...SPECS, ...playwrightArgs], {
     cwd: WEB_DIR,
-    env: { ...env, E2E_BASE_URL: WEB_ORIGIN, E2E_SESSION: session },
+    env: { ...env, E2E_BASE_URL: WEB_ORIGIN, E2E_SESSION: session, E2E_VLLM_URL: VLLM_URL },
     stdio: "inherit",
   });
   return res.status ?? 1;

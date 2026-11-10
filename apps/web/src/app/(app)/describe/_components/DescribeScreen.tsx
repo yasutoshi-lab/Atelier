@@ -85,9 +85,48 @@ function DescribeForm() {
     if (imageParam) router.replace("/describe", { scroll: false });
   }, [imageParam, router]);
 
-  const { job, startIn, queueEta } = useTrackedJob(form.currentJobId, () => patch({ currentJobId: null }));
+  const { job, startIn, queueEta, partial } = useTrackedJob(form.currentJobId, () => patch({ currentJobId: null }));
   const active = job?.status === "queued" || job?.status === "running";
   const result = job?.status === "done" ? describeResult(job) : null;
+
+  // 完了した説明文を直す（書いている途中は直せない）。直している最中のジョブの id を持ち、
+  // 別のジョブに移ったら自然に閉じる
+  const [editingJobId, setEditingJobId] = useState<string | null>(null);
+  const editing = job != null && editingJobId === job.id;
+  const setEditing = (on: boolean) => setEditingJobId(on && job ? job.id : null);
+  const [draft, setDraft] = useState("");
+  const [saving, setSaving] = useState(false);
+  const [editError, setEditError] = useState<string | null>(null);
+  const editId = useId();
+
+  function startEdit(text: string) {
+    setDraft(text);
+    setEditError(null);
+    setEditing(true);
+  }
+
+  async function saveText() {
+    if (!job || saving) return;
+    if (!draft.trim()) {
+      setEditError("説明文を入れてください。");
+      return;
+    }
+    setSaving(true);
+    setEditError(null);
+    try {
+      const res = await api<Job | { job: Job }>(`/api/jobs/${encodeURIComponent(job.id)}/text`, {
+        method: "PATCH",
+        json: { text: draft },
+      });
+      const updated = jobFromEvent(res);
+      if (updated) jobEvents().upsertJob(updated);
+      setEditing(false);
+    } catch (e) {
+      setEditError(describeError(e));
+    } finally {
+      setSaving(false);
+    }
+  }
 
   function addIds(ids: string[]) {
     setForm((f) => {
@@ -368,7 +407,33 @@ function DescribeForm() {
               <div className={styles.outputHead}>
                 <JobImages ids={job.ref_image_ids ?? []} />
               </div>
-              {result ? (
+              {result && editing ? (
+                <div className={styles.editBox}>
+                  <label htmlFor={editId} className="cap">
+                    説明文を直す
+                  </label>
+                  <TextArea
+                    id={editId}
+                    value={draft}
+                    rows={8}
+                    invalid={!!editError}
+                    className={styles.editArea}
+                    data-testid="describe-edit"
+                    autoFocus
+                    onChange={(e) => setDraft(e.currentTarget.value)}
+                  />
+                  {editError ? <p className={styles.errorText}>{editError}</p> : null}
+                  <div className={styles.outputActions}>
+                    <Button size="sm" variant="primary" disabled={saving} aria-busy={saving || undefined} onClick={() => void saveText()}>
+                      {saving ? "保存中" : "保存"}
+                    </Button>
+                    <Button size="sm" variant="ghost" disabled={saving} onClick={() => setEditing(false)}>
+                      やめる
+                    </Button>
+                    <span className={styles.outputNote}>画像に紐づけた説明文も書き換わります</span>
+                  </div>
+                </div>
+              ) : result ? (
                 <>
                   <p className={styles.text} data-testid="describe-text">
                     {result.text}
@@ -380,7 +445,10 @@ function DescribeForm() {
                     <Button size="sm" onClick={() => toGenerate(result.text)}>
                       生成のプロンプトに入れる
                     </Button>
-                    <span className={styles.outputNote}>画像に紐づけて残ります</span>
+                    <Button size="sm" onClick={() => startEdit(result.text)}>
+                      直す
+                    </Button>
+                    <span className={styles.outputNote}>{result.edited ? "直した文です。" : ""}画像に紐づけて残ります</span>
                   </div>
                   {result.truncated ? (
                     <p className={styles.warnText} data-testid="describe-truncated">
@@ -394,8 +462,13 @@ function DescribeForm() {
                 </Notice>
               ) : job.status === "cancelled" ? (
                 <p className="muted">取り消しました。</p>
+              ) : partial ? (
+                <p className={cx(styles.text, styles.streaming)} data-testid="describe-partial">
+                  {partial}
+                  <span className={styles.caret} aria-hidden="true" />
+                </p>
               ) : (
-                <p className={cx("muted", styles.writing)}>書き終わると、ここに説明文が出ます。</p>
+                <p className={cx("muted", styles.writing)}>書いた分から、ここに説明文が出ます。</p>
               )}
             </div>
           </>

@@ -36,6 +36,7 @@ export const ERROR_MESSAGES = {
   // ── ジョブの受付・操作（apps/api/app/router/jobs.py・images.py・service/edit.py）──
   queue_full: "待ち行列にあなたのジョブが 5 件あります。どれかが終わってから送ってください。",
   not_cancellable: "このジョブはもう終わっているので、取り消せません。",
+  not_editable: "直せるのは、書き終わった説明文だけです。",
   not_retryable: "やり直せるのは、失敗したか取り消したジョブだけです。",
   invalid_image: "画像を読めませんでした。PNG・JPEG・WEBP・HEIC の画像を選んでください。",
   too_many_images: "画像は 4 枚までです。",

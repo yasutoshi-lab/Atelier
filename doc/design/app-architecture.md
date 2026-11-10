@@ -157,7 +157,7 @@ apps/api/
 | 取り消し | `queued` なら即時に `cancelled`。`running` なら「取り消し要求」を立て、いま vLLM に送っている 1 枚が終わった時点で止める（vLLM には中断の API が無い。#33 の 5.2 節と同じ文言を画面に出す） |
 | 再起動 | 起動時に `running` のジョブを `failed`（理由 `server_restart`）にし、`queued` はそのまま続ける |
 | 目安の時間 | 同じ種類・同じサイズ・同じ参考画像の枚数の、直近 20 件の中央値（`jobs.seconds`）。無ければ既定値（生成 20 秒／枚、編集 20 秒、説明 60 秒、翻訳 10 秒） |
-| 通知 | `GET /api/jobs/events`（SSE）。イベントは `queue`（行列の変化）・`job`（自分のジョブの状態・進み具合）・`token`（説明文・訳文の途中経過。M2。vLLM 側のストリーミング対応が要る）。プロセス内の pub/sub で配り、接続時に現在の状態を 1 度送る |
+| 通知 | `GET /api/jobs/events`（SSE）。イベントは `queue`（行列の変化）・`job`（自分のジョブの状態・進み具合）・`partial`（書いている途中の説明文。`{job_id, text}` で途中の全文。訳文の途中経過は M2）。プロセス内の pub/sub で配り、接続時に現在の状態を 1 度送る |
 | 失敗の理由 | `vram`（HTTP 507 か CUDA OOM の文言）・`timeout`・`server_stopped`（接続不可）・`server_restart`・`invalid`（入力の検証）・`unknown`。画面の文言は理由ごとに固定 |
 | 使用量 | ジョブの完了時に `images` の件数を数える。上限（M2）は `users.daily_limit` / `weekly_limit` と `settings` の既定値 |
 | タイムアウト | 1 枚あたり 30 分（`scripts/cli.py` と同じ既定）。説明文は 5 分、翻訳は 2 分 |
@@ -353,12 +353,13 @@ OpenAPI（`/api/openapi.json`）は開発時だけ出す（`DEBUG=1`）。
 | 2026-11-09 | 共用コード | `scripts/` の純粋関数を `packages/qwen_image_core` へ移し、CLI と Backend で共用 |
 | 2026-11-09 | 画面と API | 同一オリジン（Next.js の rewrites）。SSE で進み具合 |
 | 2026-11-09 | Gradio | M1 がそろうまで残す。外すのは別 issue |
+| 2026-11-10 | 説明文のストリーミング | plugin の `/v1/images/describe` に `stream` を足した（指定しなければ今までどおり）。ワーカーは別のプロセスなので、途中の文は一時ディレクトリのファイルで受け渡す。Backend は途中の文を SSE の `partial` で流し、DB には残さない |
+| 2026-11-10 | 説明文の修正 | 完了した説明文だけ、`PATCH /api/jobs/{id}/text` で直せる。descriptions の行も書き換え、最初の文は `job.result.generated_text` に残す |
 | 2026-11-10 | Gradio | #57 で外した（`scripts/webui.py`・`outputs_browser.py`・`server_info.py` と `gradio` の依存）。`outputs/` は取り込みの道具（M2）を作るまで残す |
 
 | 決めていないこと | 決め方 |
 |---|---|
 | vLLM のイメージの土台（公式イメージ＋追加か、`setup.sh` と同じ手順か） | Phase 5 で公式イメージのタグと中の vLLM の版を確かめて決める |
-| 説明文のトークン単位のストリーミング | vLLM 側（`plugin/describe.py`）に SSE の口を足す必要がある。M2 |
 | 使用量の上限の既定値 | 使ってみて決める（M2） |
 | https の入口（Caddy）と証明書の配り方 | M2。最初の版は http |
 | `outputs/history.jsonl` の取り込み | M2。取り込む道具を `scripts/` に置く |

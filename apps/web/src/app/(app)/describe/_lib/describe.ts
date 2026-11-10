@@ -68,6 +68,8 @@ export function describeResult(job: Pick<Job, "result" | "params"> | null | unde
   truncated: boolean;
   completion: number | null;
   maxTokens: number | null;
+  /** 利用者が直した文か（result.edited_at がある） */
+  edited: boolean;
 } | null {
   const r = job?.result;
   if (!r || typeof r.text !== "string") return null;
@@ -75,7 +77,7 @@ export function describeResult(job: Pick<Job, "result" | "params"> | null | unde
   const completion = typeof usage?.completion_tokens === "number" ? usage.completion_tokens : null;
   const maxTokens = typeof job?.params?.max_tokens === "number" ? (job.params.max_tokens as number) : null;
   const truncated = typeof r.truncated === "boolean" ? r.truncated : completion != null && maxTokens != null && completion >= maxTokens;
-  return { text: r.text, truncated, completion, maxTokens };
+  return { text: r.text, truncated, completion, maxTokens, edited: typeof r.edited_at === "string" };
 }
 
 export const DESCRIBE_STORAGE_KEY = "atelier:describe:v1";

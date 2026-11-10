@@ -8,7 +8,8 @@
 - edit は元画像と印から送る画像とプロンプトを作り（`app.service.edit.compose_edit`。
   scripts/imageedit.py の prepare_edit と同じ手順）、edits へ 1 枚送る。結果は images
   （kind=edited・parent_image_id=元画像）
-- describe は画像を 1024² 相当に縮めて describe へ送り、descriptions に画像ごとに 1 行残す
+- describe は画像を 1024² 相当に縮めて describe へ stream で送り、途中の文を `partial` のイベントで
+  流す。終わったら descriptions に画像ごとに 1 行残す
 - 取り消し: 実行中のジョブは cancel_requested_at を見て、いまの 1 枚が終わった時点で
   cancelled にする（queued の取り消しはルートが即時に行う）
 - 新しいジョブはルートが `wake()` で知らせる。知らせが無くても POLL_SECONDS ごとに見る
@@ -432,8 +433,17 @@ class JobWorker:
         if not refs:
             raise VllmError(JobErrorKind.INVALID, "画像がありません")
         max_tokens = int(p["max_tokens"])
+
+        async def on_partial(text: str) -> None:
+            # 書いている途中の文は画面へ流すだけで、DB には残さない
+            self.events.publish_partial(job.user_id, job.id, text)
+
         res = await self._client().describe(
-            refs, p["prompt"], max_tokens=max_tokens, temperature=float(p["temperature"])
+            refs,
+            p["prompt"],
+            max_tokens=max_tokens,
+            temperature=float(p["temperature"]),
+            on_partial=on_partial,
         )
         usage = res.get("usage") if isinstance(res.get("usage"), dict) else None
         completion = (usage or {}).get("completion_tokens")
