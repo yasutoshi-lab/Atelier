@@ -94,8 +94,8 @@ test("モバイルで 生成 → ジョブ → ライブラリ → アカウン�
   // ── 生成 ──
   await page.goto("/");
   const tabs = tabBar(page);
-  await expect(tabs.getByRole("link")).toHaveCount(4);
-  for (const name of ["生成", "ジョブ", "ライブラリ", "アカウント"]) {
+  await expect(tabs.getByRole("link")).toHaveCount(6);
+  for (const name of ["生成", "編集", "説明", "ジョブ", "ライブラリ", "アカウント"]) {
     await expectTapSize(tabs.getByRole("link", { name }));
   }
   await expect(tabs.getByRole("link", { name: "生成" })).toHaveAttribute("aria-current", "page");
@@ -112,11 +112,20 @@ test("モバイルで 生成 → ジョブ → ライブラリ → アカウン�
   const submitBox = (await submit.boundingBox())!;
   expect(submitBox.y + submitBox.height).toBeLessThanOrEqual(barBox.y + 1);
 
-  // 条件はボトムシート
+  // 条件はボトムシート。上の暗い部分のタップ・「閉じる」・「決定」のどれでも閉じる
   const conditions = page.getByRole("button", { name: /^条件/ });
   await expectTapSize(conditions);
-  await conditions.tap();
   const sheet = page.getByRole("dialog", { name: "条件" });
+  await conditions.tap();
+  await expect(sheet).toBeVisible();
+  await page.touchscreen.tap(195, 20);
+  await expect(sheet).toBeHidden();
+  await conditions.tap();
+  await expect(sheet).toBeVisible();
+  await expectTapSize(sheet.getByRole("button", { name: "閉じる" }));
+  await sheet.getByRole("button", { name: "閉じる" }).tap();
+  await expect(sheet).toBeHidden();
+  await conditions.tap();
   await expect(sheet).toBeVisible();
   const two = sheet.getByRole("group", { name: "枚数" }).getByRole("button", { name: "2" });
   await expectTapSize(two);
@@ -140,6 +149,21 @@ test("モバイルで 生成 → ジョブ → ライブラリ → アカウン�
   expect(b.x).toBeGreaterThan(a.x);
   await expectMinimumTargets(page);
   await shot(page, "generate-done");
+
+  // 拡大した結果は「‹ ›」で前後の画像へ移る
+  await results.nth(0).getByRole("button").tap();
+  const viewer = page.getByRole("dialog", { name: /^結果/ });
+  await expect(viewer).toBeVisible();
+  await expect(viewer.getByRole("heading")).toHaveText("結果 01");
+  await expect(viewer.getByRole("button", { name: "前の画像" })).toBeDisabled();
+  await expectTapSize(viewer.getByRole("button", { name: "次の画像" }));
+  await viewer.getByRole("button", { name: "次の画像" }).tap();
+  await expect(viewer.getByRole("heading")).toHaveText("結果 02");
+  await expect(viewer.getByRole("button", { name: "次の画像" })).toBeDisabled();
+  await viewer.getByRole("button", { name: "前の画像" }).tap();
+  await expect(viewer.getByRole("heading")).toHaveText("結果 01");
+  await viewer.getByRole("button", { name: "閉じる" }).tap();
+  await expect(viewer).toBeHidden();
 
   // ── ジョブ ──
   await tabs.getByRole("link", { name: "ジョブ" }).tap();
@@ -167,6 +191,14 @@ test("モバイルで 生成 → ジョブ → ライブラリ → アカウン�
   await expect(detail).toContainText("e2e mobile");
   await expectMinimumTargets(page);
   await shot(page, "library-detail");
+  // 詳細から前後の画像へ
+  const count = await thumbs.count();
+  await expect(detail.getByText(`1 / ${count}`)).toBeVisible();
+  await detail.getByRole("button", { name: "次の画像" }).tap();
+  await expect(detail.getByText(`2 / ${count}`)).toBeVisible();
+  await expect(page).toHaveURL(new RegExp(`image=${await thumbs.nth(1).getAttribute("data-image-id")}`));
+  await detail.getByRole("button", { name: "前の画像" }).tap();
+  await expect(detail.getByText(`1 / ${count}`)).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(detail).toBeHidden();
 

@@ -6,7 +6,7 @@ import styles from "./AppShell.module.css";
 import { JobsBadge } from "./JobNotifier";
 import { isActive, TAB_ITEMS } from "./nav";
 
-/** モバイルの下のタブバー（生成・ジョブ・ライブラリ・アカウント）。 */
+/** モバイルの下のタブバー（生成・編集・説明・ジョブ・ライブラリ・アカウント）。 */
 export function TabBar() {
   const pathname = usePathname();
   return (

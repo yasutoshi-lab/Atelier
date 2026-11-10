@@ -61,6 +61,7 @@ export function LibraryScreen() {
   // PC では何も選んでいなければ先頭を出す（URL は変えない）
   const current = selected ?? (isMobile ? null : (items[0]?.id ?? null));
   const currentItem = items.find((i) => i.id === current) ?? null;
+  const selectedIndex = selected ? items.findIndex((i) => i.id === selected) : -1;
 
   const navigate = useCallback(
     (next: LibraryFilters, imageId: string | null) => {
@@ -202,7 +203,19 @@ export function LibraryScreen() {
         </aside>
       ) : null}
       {isMobile ? (
-        <MobileDetail open={!!selected} onClose={() => select(null)}>
+        <MobileDetail
+          open={!!selected}
+          onClose={() => select(null)}
+          index={selectedIndex}
+          total={items.length}
+          onStep={(delta) => {
+            const next = selectedIndex + delta;
+            if (selectedIndex < 0 || next < 0 || next >= items.length) return;
+            select(items[next].id);
+            // 末尾に近づいたら続きを読む（「次」で読み込み済みの端を越えられるように）
+            if (next >= items.length - 2 && hasMore && !isValidating) void setSize((s) => s + 1);
+          }}
+        >
           {selected ? (
             <Detail key={selected} id={selected} item={currentItem} onSelect={select} onFavorite={onFavorite} onDeleted={onDeleted} />
           ) : null}

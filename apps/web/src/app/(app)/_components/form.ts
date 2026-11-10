@@ -16,7 +16,7 @@ export const SIDE_STEP = 32;
 export const SIDE_MIN = 32;
 export const SIDE_MAX = 4096;
 /** 1 回の枚数（Backend の MAX_IMAGES_PER_JOB）。1〜4 は選択、5 以上は詳細の数値入力 */
-export const COUNT_MAX = 16;
+export const COUNT_MAX = 100;
 export const COUNT_CHOICES = 4;
 
 /** 縦横比のプリセット */

@@ -1,9 +1,11 @@
 "use client";
 
 // 結果の拡大（ui-requirements 5.1 節「結果の表示」）。<dialog> で開き、Esc・背景・「閉じる」で閉じる。
+// 同じ一覧（ジョブの結果・この画面の結果）の前後の画像へは「‹ ›」・←→ キー・左右のスワイプで移る。
 // 「編集」「同じ条件でもう 1 枚」「シードを固定してもう 1 枚」「ダウンロード」「ライブラリで開く」。
 
 import { useEffect, useId, useRef, useState } from "react";
+import { StepNav, stepKeys, useSwipe } from "@/components/media/StepNav";
 import { Button, ButtonLink } from "@/components/ui";
 import { fileUrl } from "@/lib/jobs";
 import styles from "./generate.module.css";
@@ -19,17 +21,28 @@ export type ViewerImage = {
 };
 
 export type ImageViewerProps = {
-  image: ViewerImage | null;
+  /** 開いている画像が入っている一覧（前後へ移る範囲） */
+  images: ViewerImage[];
+  /** 開いている画像の位置。null なら閉じる */
+  index: number | null;
+  onIndex: (index: number) => void;
   onClose: () => void;
   /** seed が null なら「同じ条件でもう 1 枚」（シードはランダム） */
   onAgain: (seed: number | null) => void;
   busy?: boolean;
 };
 
-export function ImageViewer({ image, onClose, onAgain, busy }: ImageViewerProps) {
+export function ImageViewer({ images, index, onIndex, onClose, onAgain, busy }: ImageViewerProps) {
   const ref = useRef<HTMLDialogElement>(null);
   const titleId = useId();
   const [copied, setCopied] = useState(false);
+  const image = index != null ? (images[index] ?? null) : null;
+  const step = (delta: -1 | 1) => {
+    if (index == null) return;
+    const next = index + delta;
+    if (next >= 0 && next < images.length) onIndex(next);
+  };
+  const swipe = useSwipe(step);
 
   useEffect(() => {
     const el = ref.current;
@@ -54,6 +67,7 @@ export function ImageViewer({ image, onClose, onAgain, busy }: ImageViewerProps)
       className={styles.viewer}
       aria-labelledby={titleId}
       onClose={onClose}
+      onKeyDown={stepKeys(step)}
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
@@ -73,7 +87,10 @@ export function ImageViewer({ image, onClose, onAgain, busy }: ImageViewerProps)
                 </Button>
               </span>
             ) : null}
-            <Button variant="ghost" size="sm" className={styles.viewerClose} onClick={onClose}>
+            <span className={styles.viewerClose}>
+              <StepNav index={index ?? 0} total={images.length} onStep={step} />
+            </span>
+            <Button variant="ghost" size="sm" onClick={onClose}>
               閉じる
             </Button>
           </div>
@@ -84,6 +101,8 @@ export function ImageViewer({ image, onClose, onAgain, busy }: ImageViewerProps)
             width={image.width ?? undefined}
             height={image.height ?? undefined}
             className={styles.viewerImg}
+            draggable={false}
+            {...swipe}
           />
           <div className={styles.viewerActions}>
             <ButtonLink href={`/edit?image=${encodeURIComponent(image.id)}`} size="sm">

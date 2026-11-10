@@ -22,7 +22,8 @@ export type ResultPaneProps = {
   onCancel: () => void;
   onRetry: () => void;
   cancelling: boolean;
-  onOpen: (image: ViewerImage) => void;
+  /** 画像と、前後へ移る範囲の一覧 */
+  onOpen: (image: ViewerImage, list: ViewerImage[]) => void;
 };
 
 function pad2(i: number) {
@@ -71,7 +72,7 @@ export function ResultPane({ job, startIn, perImage, recent, onCancel, onRetry, 
                 <button
                   type="button"
                   className={styles.recentItem}
-                  onClick={() => onOpen({ ...img })}
+                  onClick={() => onOpen({ ...img }, recent.map((r) => ({ ...r })))}
                   aria-label={`結果を拡大（seed ${img.seed ?? "不明"}）`}
                 >
                   {/* eslint-disable-next-line @next/next/no-img-element -- 縮小版は Backend が作る */}
@@ -200,11 +201,20 @@ function JobStatusRow({
   );
 }
 
-function JobGrid({ job, onOpen }: { job: Job; onOpen: (image: ViewerImage) => void }) {
+function JobGrid({ job, onOpen }: { job: Job; onOpen: ResultPaneProps["onOpen"] }) {
   const slots = imagesOf(job);
   const dims = parseSize(job.params.size);
   const ratio = dims ? `${dims[0]} / ${dims[1]}` : "1 / 1";
   const prompt = String(job.params.prompt ?? "");
+  const toViewer = (img: ImageOut, i: number): ViewerImage => ({
+    id: img.id,
+    seed: img.seed ?? null,
+    width: img.width ?? dims?.[0] ?? null,
+    height: img.height ?? dims?.[1] ?? null,
+    prompt,
+    label: pad2(i),
+  });
+  const done = slots.flatMap((img, i) => (img ? [toViewer(img, i)] : []));
   return (
     <div className={cx(styles.grid, slots.length === 1 && styles.gridOne)}>
       {slots.map((img, i) => {
@@ -216,7 +226,7 @@ function JobGrid({ job, onOpen }: { job: Job; onOpen: (image: ViewerImage) => vo
               <button
                 type="button"
                 className={styles.figureButton}
-                onClick={() => onOpen({ id: img.id, seed: img.seed ?? null, width: w, height: h, prompt, label: pad2(i) })}
+                onClick={() => onOpen(toViewer(img, i), done)}
                 aria-label={`${pad2(i)} を拡大`}
               >
                 {/* eslint-disable-next-line @next/next/no-img-element -- 縮小版は Backend が作る */}
