@@ -34,7 +34,7 @@ from sse_starlette import EventSourceResponse, ServerSentEvent
 from app.core.deps import AppSettings, CurrentUser, DbSession
 from app.core.errors import ApiError
 from app.db.enums import ACTIVE_JOB_STATUSES, ImageKind, JobKind, JobStatus
-from app.db.models import Job
+from app.db.models import Description, Job
 from app.db.session import get_database
 from app.router.images import get_store, read_upload
 from app.service.edit import (
@@ -77,6 +77,8 @@ SSE_PING_SECONDS = 15
 DESCRIBE_DEFAULT_PROMPT = "この画像を詳しく説明してください。"
 DESCRIBE_DEFAULT_MAX_TOKENS = 2048
 DESCRIBE_MAX_TOKENS = 4096
+# 直した説明文の長さの上限（文字数。最大トークン数の上限で作れる長さより十分に大きく）
+DESCRIBE_TEXT_MAX = 20_000
 MAX_TEMPERATURE = 2.0
 
 
@@ -397,6 +399,37 @@ async def cancel(request: Request, job_id: uuid.UUID, user: CurrentUser, db: DbS
     await db.commit()
     await db.refresh(job)
     snapshot = await broadcast(db, request.app.state.events, [job])
+    return await job_out(db, job, snapshot)
+
+
+class DescribeTextIn(BaseModel):
+    text: str = Field(max_length=DESCRIBE_TEXT_MAX)
+
+
+@router.patch("/{job_id}/text")
+async def edit_describe_text(
+    request: Request, job_id: uuid.UUID, body: DescribeTextIn, user: CurrentUser, db: DbSession
+) -> JobOut:
+    """説明文のジョブの文を直す（完了したものだけ）。
+
+    `job.result.text` と、そのジョブの descriptions の行の `text` を書き換える。
+    最初に作った文は `job.result.generated_text` に残し、直した日時を `edited_at` に入れる。
+    """
+    job = await get_own_job(db, user, job_id)
+    if job.kind != JobKind.DESCRIBE or job.status != JobStatus.DONE or not job.result:
+        raise ApiError(409, "not_editable", "直せるのは、完了した説明文だけです")
+    text = body.text.strip()
+    if not text:
+        raise _invalid("text", "説明文を入れてください")
+    result = dict(job.result)
+    result.setdefault("generated_text", result.get("text"))
+    result["text"] = text
+    result["edited_at"] = utcnow().isoformat()
+    job.result = result
+    await db.execute(update(Description).where(Description.job_id == job.id).values(text=text))
+    await db.commit()
+    await db.refresh(job)
+    snapshot = await broadcast(db, request.app.state.events, [job], queue=False)
     return await job_out(db, job, snapshot)
 
 

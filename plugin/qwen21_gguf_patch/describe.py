@@ -9,6 +9,10 @@ Qwen-Image-2.1 の text encoder は ``Qwen3VLForConditionalGeneration`` その�
   リクエストの合間に（画像生成とは直列に）実行される
 - API 側: OpenAI 互換サーバーのルーターに ``POST /v1/images/describe`` を足す。JSON（base64・data URL）と
   multipart/form-data（``/v1/images/edits`` と同じ ``image`` 欄）のどちらでも受け付ける
+- ``stream`` を真にすると、応答を SSE（``text/event-stream``）にして、できた分から順に返す
+  （``partial`` に途中の全文、最後に ``done`` に通常の応答と同じ JSON、失敗は ``error``）。
+  ワーカーは別のプロセスなので、途中の文は一時ディレクトリのファイル（``STREAM_DIR``）に書いて受け渡す。
+  ``stream`` を付けなければ、今までどおり終わってから 1 回で返す
 
 text encoder を層単位でオフロードしている構成（te-layer・full-layer）では、1 トークンごとに全層を CPU から
 GPU へ送るので遅い。そこで説明文を作る間だけ、空いている VRAM に収まる数の層を GPU に置いたままにし
@@ -24,10 +28,13 @@ import base64
 import binascii
 import contextlib
 import io
+import json
 import logging
 import os
 import sys
+import tempfile
 import time
+import uuid
 from collections.abc import Iterator
 from typing import Any
 
@@ -52,6 +59,11 @@ RPC_TIMEOUT_S = 1800.0
 RESIDENT_MARGIN_GIB = float(os.environ.get("QWEN21_DESCRIBE_MARGIN_GIB", "2.5"))
 # 常駐させる層数の既定。-1 は空き VRAM から自動、0 は常駐させない（毎トークン全層を転送する）
 DEFAULT_RESIDENT_LAYERS = int(os.environ.get("QWEN21_DESCRIBE_RESIDENT_LAYERS", "-1"))
+# stream のときに途中の文を受け渡すファイルの置き場所（ワーカーと API のプロセスで共有する）
+STREAM_DIR = os.path.join(tempfile.gettempdir(), "qwen21-describe-stream")
+# 途中の文をファイルに書く間隔（秒）と、API が読みに行く間隔（秒）
+STREAM_WRITE_S = 0.2
+STREAM_POLL_S = 0.25
 
 
 def _block_tensors(hook) -> list:
@@ -204,6 +216,48 @@ def _load_image(data: bytes):
     return img
 
 
+class _FileStreamer:
+    """``generate`` の ``streamer``。できたトークンを溜め、途中の全文を ``path`` に書く（``stream`` のとき）。
+
+    transformers の streamer と同じく、最初の ``put`` はプロンプトの全トークンなので読み飛ばす。
+    書くときは別名に書いてから置き換えるので、読む側が書きかけを読むことはない。
+    """
+
+    def __init__(self, processor, path: str) -> None:
+        self.processor = processor
+        self.path = path
+        self.ids: list[int] = []
+        self.prompt_seen = False
+        self.written = 0.0
+
+    def put(self, value) -> None:
+        if not self.prompt_seen:
+            self.prompt_seen = True
+            return
+        self.ids.extend(int(t) for t in value.reshape(-1).tolist())
+        if time.monotonic() - self.written >= STREAM_WRITE_S:
+            self._write()
+
+    def end(self) -> None:
+        self._write()
+
+    def _write(self) -> None:
+        self.written = time.monotonic()
+        text = self.processor.decode(self.ids, skip_special_tokens=True).strip().rstrip("\ufffd")
+        tmp = f"{self.path}.tmp"
+        try:
+            with open(tmp, "w", encoding="utf-8") as f:
+                f.write(text)
+            os.replace(tmp, self.path)
+        except OSError as e:  # 途中の文が出ないだけで、説明文そのものは作り続ける
+            _log("stream: %s に書けません: %s", self.path, e)
+
+
+def _stream_path_ok(path: str) -> bool:
+    """ワーカーが書いてよい場所か（``STREAM_DIR`` の直下だけ）。"""
+    return os.path.dirname(os.path.abspath(path)) == os.path.abspath(STREAM_DIR)
+
+
 def generate_text(
     worker,
     content: list[dict[str, Any]],
@@ -214,6 +268,7 @@ def generate_text(
     seed: int | None = None,
     resident_layers: int | None = None,
     label: str = "",
+    stream_path: str | None = None,
 ) -> dict[str, Any]:
     """ワーカー上で text encoder の ``generate`` を呼び、文章を返す（説明文・翻訳で共用）。
 
@@ -226,6 +281,7 @@ def generate_text(
         seed: サンプリングのシード。
         resident_layers: GPU に置いたままにする層数（-1 で自動、0 で無効）。None なら ``DEFAULT_RESIDENT_LAYERS``。
         label: ログに出す処理の名前。
+        stream_path: 途中の全文を書くファイル（``STREAM_DIR`` の直下）。None なら書かない。
 
     Returns:
         dict: ``text``・``prompt_tokens``・``completion_tokens``・``seconds``・``resident_layers``。失敗時は ``error`` と ``status``。
@@ -251,6 +307,10 @@ def generate_text(
             gen_kwargs.update(do_sample=False, temperature=None, top_p=None, top_k=None)
         if seed is not None:
             torch.manual_seed(seed)
+        if stream_path is not None:
+            if not _stream_path_ok(stream_path):
+                return {"error": "stream_path が不正です", "status": 400}
+            gen_kwargs["streamer"] = _FileStreamer(processor, stream_path)
         n_in = inputs["input_ids"].shape[1]
         want = DEFAULT_RESIDENT_LAYERS if resident_layers is None else resident_layers
         t0 = time.monotonic()
@@ -303,6 +363,7 @@ def _worker_describe(
     top_p: float = 1.0,
     seed: int | None = None,
     resident_layers: int | None = None,
+    stream_path: str | None = None,
 ) -> dict[str, Any]:
     """ワーカー上で画像の説明文を作る。``collective_rpc("qwen21_describe", ...)`` で呼ばれる。
 
@@ -315,6 +376,7 @@ def _worker_describe(
         top_p: サンプリング時の top-p。
         seed: サンプリングのシード。
         resident_layers: GPU に置いたままにする層数（-1 で自動、0 で無効）。
+        stream_path: 途中の全文を書くファイル（``stream`` のとき。``generate_text`` を参照）。
 
     Returns:
         dict: ``generate_text`` の結果。画像が読めなければ ``error``（400）。
@@ -333,6 +395,7 @@ def _worker_describe(
         seed=seed,
         resident_layers=resident_layers,
         label=f"describe ({len(pil)} images)",
+        stream_path=stream_path,
     )
 
 
@@ -378,7 +441,8 @@ def _unwrap_rpc_result(result: Any) -> Any:
     return result
 
 
-_FIELDS = ("prompt", "max_tokens", "temperature", "top_p", "seed", "resident_layers")
+_FIELDS = ("prompt", "max_tokens", "temperature", "top_p", "seed", "resident_layers", "stream")
+_TRUE = ("1", "true", "yes", "on")
 
 
 async def _parse_request(raw_request) -> dict[str, Any]:
@@ -427,6 +491,7 @@ async def _parse_request(raw_request) -> dict[str, Any]:
         "top_p": top_p,
         "seed": seed,
         "resident_layers": resident,
+        "stream": fields["stream"] is True or str(fields["stream"] or "").strip().lower() in _TRUE,
     }
 
 
@@ -468,6 +533,71 @@ async def rpc_response(raw_request, method: str, kwargs: dict[str, Any], extra: 
     }
 
 
+def _sse(event: str, data: Any) -> bytes:
+    return f"event: {event}\ndata: {json.dumps(data, ensure_ascii=False)}\n\n".encode()
+
+
+def _read_partial(path: str) -> str | None:
+    try:
+        with open(path, encoding="utf-8") as f:
+            return f.read()
+    except OSError:
+        return None
+
+
+def _remove(path: str) -> None:
+    for p in (path, f"{path}.tmp"):
+        with contextlib.suppress(OSError):
+            os.remove(p)
+
+
+async def stream_response(raw_request, method: str, kwargs: dict[str, Any]):
+    """``stream`` のときの応答（SSE）。ワーカーを呼びながら、途中の全文のファイルを読んで送る。
+
+    イベント: ``partial``（``{"text": 途中の全文}``。変わったときだけ）、最後に ``done``（``rpc_response`` の成功と
+    同じ JSON）か ``error``（``{"error": {...}, "status": HTTP の状態}``）。
+    途中で接続が切れても、ワーカーの処理は止められないので最後まで走らせ、終わってからファイルを消す。
+    """
+    import asyncio
+
+    from fastapi.responses import JSONResponse, StreamingResponse
+
+    os.makedirs(STREAM_DIR, exist_ok=True)
+    path = os.path.join(STREAM_DIR, f"{uuid.uuid4().hex}.txt")
+    task = asyncio.ensure_future(rpc_response(raw_request, method, {**kwargs, "stream_path": path}))
+
+    async def events():
+        last: str | None = None
+        try:
+            while True:
+                finished = task.done()
+                text = _read_partial(path)
+                if text is not None and text != last:
+                    last = text
+                    yield _sse("partial", {"text": text})
+                if finished:
+                    break
+                await asyncio.sleep(STREAM_POLL_S)
+            result = task.result()
+            if isinstance(result, JSONResponse):
+                yield _sse("error", {**json.loads(bytes(result.body)), "status": result.status_code})
+            else:
+                yield _sse("done", result)
+        except Exception as e:  # noqa: BLE001 - 応答の途中なので、HTTP の状態ではなくイベントで返す
+            yield _sse("error", {"error": {"message": f"{type(e).__name__}: {e}", "type": "server_error"}, "status": 500})
+        finally:
+            if task.done():
+                _remove(path)
+            else:
+                task.add_done_callback(lambda _t: _remove(path))
+
+    return StreamingResponse(
+        events(),
+        media_type="text/event-stream",
+        headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+    )
+
+
 def _patch_api_router() -> None:
     """OpenAI 互換サーバーのルーターに ``POST /v1/images/describe`` を足す（冪等）。
 
@@ -485,6 +615,8 @@ def _patch_api_router() -> None:
             kwargs = await _parse_request(raw_request)
         except ValueError as e:
             return JSONResponse({"error": {"message": str(e), "type": "invalid_request_error"}}, status_code=400)
+        if kwargs.pop("stream"):
+            return await stream_response(raw_request, WORKER_METHOD, kwargs)
         return await rpc_response(raw_request, WORKER_METHOD, kwargs)
 
     # ``from __future__ import annotations`` で注釈が文字列になり、FastAPI がローカルの Request を解決できないので実体を入れる

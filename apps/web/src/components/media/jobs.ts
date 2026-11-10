@@ -38,5 +38,7 @@ export function useTrackedJob(jobId: string | null, onMissing?: () => void) {
     startIn: job?.status === "queued" ? jobStartIn(job, items) : null,
     /** 送る前の「開始まで」（行列が空になるまで） */
     queueEta: events.queue ? events.queue.eta_seconds : null,
+    /** 書いている途中の説明文（SSE の partial。無ければ null） */
+    partial: jobId ? (events.partials[jobId] ?? null) : null,
   };
 }

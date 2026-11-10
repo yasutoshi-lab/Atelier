@@ -305,6 +305,46 @@
   font-size: 14px;
 }
 
+/* 書いている途中の文（SSE の partial）。末尾に点滅する縦線 */
+.streaming {
+  color: var(--ink2);
+}
+
+.caret {
+  display: inline-block;
+  width: 2px;
+  height: 1.1em;
+  margin-left: 2px;
+  vertical-align: -0.15em;
+  background: var(--accent);
+  animation: caret 1s steps(1) infinite;
+}
+
+@keyframes caret {
+  50% {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .caret {
+    animation: none;
+  }
+}
+
+/* 完了した説明文を直す */
+.editBox {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.editArea {
+  min-height: 12em;
+  font-size: 15px;
+  line-height: 1.8;
+}
+
 .outputActions {
   display: flex;
   flex-wrap: wrap;

@@ -5,7 +5,10 @@
 
 - 参考画像が無ければ `POST /v1/images/generations`（JSON）、あれば `POST /v1/images/edits`
   （multipart）。どちらも n=1（n 枚は実行係が 1 枚ずつ送る）
-- 説明文は `POST /v1/images/describe`（multipart）、翻訳は `POST /v1/text/translate`（JSON）
+- 説明文は `POST /v1/images/describe`（multipart）、翻訳は `POST /v1/text/translate`（JSON）。
+  説明文は `on_partial` を渡すと `stream=true` で送り、SSE の `partial`（途中の全文）を
+  受けるたびに呼ぶ。
+  stream に対応していない vLLM（古い plugin）は JSON で返すので、そのときは途中の文なしで終わる
 - 状態は `GET /health`・`GET /v1/models`
 
 失敗はすべて `VllmError` にし、`kind`（`JobErrorKind`）に分類する:
@@ -21,8 +24,9 @@
 from __future__ import annotations
 
 import base64
+import json
 import time
-from collections.abc import Sequence
+from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -88,6 +92,35 @@ def classify_exception(e: Exception) -> VllmError:
     return VllmError(JobErrorKind.UNKNOWN, f"{type(e).__name__}: {e}")
 
 
+def _http_error(status: int, body: str) -> VllmError:
+    return VllmError(classify_status(status, body), f"HTTP {status} {body[:300]}", status=status)
+
+
+def _describe_error(data: dict[str, Any]) -> VllmError:
+    """SSE の `error` イベントを VllmError にする（HTTP の失敗の応答と同じ分類）。"""
+    status = int(data.get("status") or 500)
+    return _http_error(status, json.dumps(data.get("error", data), ensure_ascii=False))
+
+
+async def _sse_events(res: httpx.Response):
+    """SSE の本文を (event, data) に分けて返す（data は 1 行の JSON）。"""
+    event, data = "message", []
+    async for line in res.aiter_lines():
+        if line == "":
+            if data:
+                yield event, "\n".join(data)
+            event, data = "message", []
+        elif line.startswith("event:"):
+            event = line[6:].strip()
+        elif line.startswith("data:"):
+            data.append(line[5:].lstrip())
+    if data:
+        yield event, "\n".join(data)
+
+
+PartialCallback = Callable[[str], Awaitable[None]]
+
+
 def _image_files(images: Sequence[RefImage]) -> list[tuple[str, tuple[str, bytes, str]]]:
     # ファイル名はサーバーでは使わない。imagegen._multipart と同じく連番にする
     return [("image[]", (f"image{i}{ref.ext}", ref.data, ref.mime)) for i, ref in enumerate(images)]
@@ -136,9 +169,7 @@ class VllmClient:
         except httpx.HTTPError as e:
             raise classify_exception(e) from e
         if res.status_code >= 400:
-            body = res.text
-            kind = classify_status(res.status_code, body)
-            raise VllmError(kind, f"HTTP {res.status_code} {body[:300]}", status=res.status_code)
+            raise _http_error(res.status_code, res.text)
         try:
             data = res.json()
         except ValueError as e:
@@ -236,18 +267,70 @@ class VllmClient:
         *,
         max_tokens: int,
         temperature: float,
+        on_partial: PartialCallback | None = None,
     ) -> dict[str, Any]:
-        """`POST /v1/images/describe`。`text`・`usage`・`seconds` を返す。"""
-        fields = {"prompt": prompt, "max_tokens": max_tokens, "temperature": temperature}
-        data = await self._post(
-            "/v1/images/describe",
-            self.describe_timeout,
-            data=_form(fields),
-            files=_image_files(images),
-        )
+        """`POST /v1/images/describe`。`text`・`usage`・`seconds` を返す。
+
+        `on_partial` を渡すと stream で受け、途中の全文が変わるたびに呼ぶ。
+        """
+        fields: dict[str, Any] = {
+            "prompt": prompt,
+            "max_tokens": max_tokens,
+            "temperature": temperature,
+        }
+        if on_partial is None:
+            data = await self._post(
+                "/v1/images/describe",
+                self.describe_timeout,
+                data=_form(fields),
+                files=_image_files(images),
+            )
+        else:
+            data = await self._describe_stream(images, {**fields, "stream": "true"}, on_partial)
         if not isinstance(data.get("text"), str):
             raise VllmError(JobErrorKind.UNKNOWN, "説明文の応答に text がありません")
         return data
+
+    async def _describe_stream(
+        self, images: Sequence[RefImage], fields: dict[str, Any], on_partial: PartialCallback
+    ) -> dict[str, Any]:
+        # 1 回の読み取りの待ちではなく、全体で describe_timeout に収める
+        deadline = time.monotonic() + self.describe_timeout
+        try:
+            async with self._http.stream(
+                "POST",
+                "/v1/images/describe",
+                timeout=self._timeout(self.describe_timeout),
+                data=_form(fields),
+                files=_image_files(images),
+            ) as res:
+                if res.status_code >= 400:
+                    body = (await res.aread()).decode(errors="replace")
+                    raise _http_error(res.status_code, body)
+                if not res.headers.get("content-type", "").startswith("text/event-stream"):
+                    data = json.loads(await res.aread())  # stream に対応していない vLLM
+                    if not isinstance(data, dict):
+                        raise VllmError(
+                            JobErrorKind.UNKNOWN, "vLLM の応答が JSON のオブジェクトではありません"
+                        )
+                    return data
+                async for event, raw in _sse_events(res):
+                    if time.monotonic() > deadline:
+                        raise VllmError(
+                            JobErrorKind.TIMEOUT, "vLLM の応答が時間内に終わりませんでした"
+                        )
+                    payload = json.loads(raw)
+                    if event == "partial" and isinstance(payload.get("text"), str):
+                        await on_partial(payload["text"])
+                    elif event == "done" and isinstance(payload, dict):
+                        return payload
+                    elif event == "error" and isinstance(payload, dict):
+                        raise _describe_error(payload)
+        except httpx.HTTPError as e:
+            raise classify_exception(e) from e
+        except ValueError as e:
+            raise classify_exception(e) from e
+        raise VllmError(JobErrorKind.SERVER_STOPPED, "vLLM の応答が終わる前に切れました")
 
     async def translate(self, text: str, target: str) -> dict[str, Any]:
         """`POST /v1/text/translate`。`text`・`usage`・`seconds` を返す。"""

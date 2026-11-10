@@ -6,7 +6,9 @@
     POST /v1/images/generations     JSON。小さい PNG（シードで色が変わる）を b64_json で返す
     POST /v1/images/edits           multipart（`image[]`）。同上
     POST /v1/images/describe        multipart。{"text", "usage", "seconds"}。completion_tokens は
-                                    `describe_tokens`（既定 5）と max_tokens の小さいほう
+                                    `describe_tokens`（既定 5）と max_tokens の小さいほう。
+                                    `stream=true` なら SSE（単語を 1 つずつ足した `partial` を
+                                    `stream_step` 秒おきに送り、最後に `done`）
     POST /v1/text/translate         JSON {text, target}。{"text": "[en] …", "usage", "seconds"}
 
 PNG の大きさは要求の size の 1/64（1024x1024 → 16x16。縦横比は保つ）。
@@ -20,7 +22,8 @@ PNG の大きさは要求の size の 1/64（1024x1024 → 16x16。縦横比は�
   `MOCK_VLLM_FAIL`（HTTP の状態。`507` で VRAM 不足 = CUDA out of memory を返す。
   画像の口だけ）
 - 動いている最中に: `POST /_mock/config` に `{"delay": 0.5, "fail": 507, "health_status": 503,
-  "describe_text": "…", "describe_tokens": 512}`（送った鍵だけ変わる。`fail: null` で戻す）
+  "describe_text": "…", "describe_tokens": 512, "stream_step": 0.2}`（送った鍵だけ変わる。
+  `fail: null` で戻す）
 - 記録: `GET /_mock/requests`（一覧と max_in_flight）、`DELETE /_mock/requests`
   （記録を消し、設定を起動時の値に戻す）
 
@@ -46,6 +49,7 @@ import asyncio
 import base64
 import hashlib
 import io
+import json
 import os
 import socket
 import threading
@@ -57,7 +61,7 @@ import uvicorn
 from PIL import Image
 from starlette.applications import Starlette
 from starlette.requests import Request
-from starlette.responses import JSONResponse, Response
+from starlette.responses import JSONResponse, Response, StreamingResponse
 from starlette.routing import Route
 
 MODEL_ID = "Qwen/Qwen-Image-2.1"
@@ -72,6 +76,8 @@ class MockState:
     # 説明文の応答（None なら "mock description of N image(s)"・completion_tokens 5）
     describe_text: str | None = None
     describe_tokens: int | None = None
+    # stream のとき、partial を送る間隔（秒）
+    stream_step: float = 0.02
     requests: list[dict[str, Any]] = field(default_factory=list)
     # 受けた image[] の中身（sha256 → bytes）
     blobs: dict[str, bytes] = field(default_factory=dict)
@@ -105,6 +111,7 @@ class MockState:
             self.health_status = 200
             self.describe_text = None
             self.describe_tokens = None
+            self.stream_step = 0.02
             self.requests.clear()
             self.blobs.clear()
             self.in_flight = 0
@@ -241,7 +248,19 @@ def create_mock_app(state: MockState | None = None) -> Starlette:
         except ValueError:
             pass
         usage = {"prompt_tokens": 10, "completion_tokens": tokens, "total_tokens": 10 + tokens}
-        return JSONResponse({"text": text, "usage": usage, "seconds": 0.01})
+        done = {"text": text, "usage": usage, "seconds": 0.01}
+        if str(fields.get("stream", "")).lower() not in ("1", "true"):
+            return JSONResponse(done)
+
+        async def events():
+            words = text.split(" ")
+            for i in range(1, len(words) + 1):
+                partial = json.dumps({"text": " ".join(words[:i])}, ensure_ascii=False)
+                yield f"event: partial\ndata: {partial}\n\n"
+                await asyncio.sleep(state.stream_step)
+            yield f"event: done\ndata: {json.dumps(done, ensure_ascii=False)}\n\n"
+
+        return StreamingResponse(events(), media_type="text/event-stream")
 
     async def translate(request: Request) -> Response:
         body = await request.json()
@@ -275,6 +294,8 @@ def create_mock_app(state: MockState | None = None) -> Starlette:
             if "describe_tokens" in body:
                 v = body["describe_tokens"]
                 state.describe_tokens = int(v) if v is not None else None
+            if "stream_step" in body:
+                state.stream_step = float(body["stream_step"] or 0)
             return JSONResponse(
                 {
                     "delay": state.delay,
@@ -282,6 +303,7 @@ def create_mock_app(state: MockState | None = None) -> Starlette:
                     "health_status": state.health_status,
                     "describe_text": state.describe_text,
                     "describe_tokens": state.describe_tokens,
+                    "stream_step": state.stream_step,
                 }
             )
 

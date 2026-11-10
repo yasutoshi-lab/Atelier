@@ -1,4 +1,4 @@
-"""説明文のジョブ（Phase 4）: 受付・縮小・descriptions・truncated・権限。"""
+"""説明文のジョブ（Phase 4）: 受付・縮小・descriptions・truncated・権限・途中の文・文の修正。"""
 
 import hashlib
 import uuid
@@ -51,6 +51,7 @@ async def test_describe_two_images_one_text(
         "prompt": "2 枚の違いを挙げてください。",
         "max_tokens": "300",
         "temperature": "0.5",
+        "stream": "true",
     }
     first, second = req["images"]
     assert first["sha256"] == hashlib.sha256(small).hexdigest()  # 小さい画像はそのまま
@@ -116,3 +117,92 @@ async def test_describe_validation_and_permissions(client, other_client, user, o
     assert res.status_code == 404 and res.json()["error"]["missing"] == [others]
     res = await client.post("/api/jobs/describe", data={"image_ids[]": [str(uuid.uuid4())]})
     assert res.status_code == 404
+
+
+async def test_describe_streams_partial_text(
+    app, client, user, worker, mock_vllm: MockVllm, wait_job
+) -> None:
+    """書いている途中の文が、持ち主にだけ `partial` のイベントで届く（DB には残さない）。"""
+    (iid,) = await upload(client, png_bytes((3, 3, 3)))
+    mock_vllm.state.describe_text = "a red kite over the sea"
+    bus = app.state.events
+    mine = bus.subscribe(user.id)
+    stranger = bus.subscribe(uuid.uuid4())
+    try:
+        res = await client.post("/api/jobs/describe", data={"image_ids[]": [iid]})
+        job_id = res.json()["job"]["id"]
+        await wait_job(job_id, JobStatus.DONE)
+        partials = []
+        while not mine.queue.empty():
+            ev = mine.queue.get_nowait()
+            if ev is not None and ev.event == "partial":
+                partials.append(ev.data)
+        assert [p["text"] for p in partials] == [
+            "a",
+            "a red",
+            "a red kite",
+            "a red kite over",
+            "a red kite over the",
+            "a red kite over the sea",
+        ]
+        assert {p["job_id"] for p in partials} == {job_id}
+        others = []
+        while not stranger.queue.empty():
+            others.append(stranger.queue.get_nowait())
+        assert not [e for e in others if e is not None and e.event == "partial"]
+    finally:
+        bus.unsubscribe(mine)
+        bus.unsubscribe(stranger)
+
+
+async def test_edit_describe_text(
+    client, other_client, user, other, worker, mock_vllm: MockVllm, wait_job, db
+) -> None:
+    """完了した説明文は直せる。descriptions も変わり、最初の文は generated_text に残る。"""
+    ids = await upload(client, png_bytes((4, 4, 4)), png_bytes((5, 5, 5)))
+    mock_vllm.state.describe_text = "最初の文"
+    res = await client.post("/api/jobs/describe", data={"image_ids[]": ids})
+    job_id = res.json()["job"]["id"]
+    await wait_job(job_id, JobStatus.DONE)
+
+    res = await client.patch(f"/api/jobs/{job_id}/text", json={"text": "  直した文  "})
+    assert res.status_code == 200, res.text
+    out = res.json()
+    assert out["result"]["text"] == "直した文"
+    assert out["result"]["generated_text"] == "最初の文"
+    assert out["result"]["edited_at"]
+    rows = (await db.scalars(select(Description).where(Description.job_id == job_id))).all()
+    assert len(rows) == 2 and {r.text for r in rows} == {"直した文"}
+    detail = (await client.get(f"/api/images/{ids[0]}")).json()
+    assert detail["descriptions"][0]["text"] == "直した文"
+
+    # 2 回目も最初の文は残る
+    res = await client.patch(f"/api/jobs/{job_id}/text", json={"text": "もう一度"})
+    assert res.json()["result"]["generated_text"] == "最初の文"
+    assert res.json()["result"]["text"] == "もう一度"
+
+    # 空・他人・ほかの種類のジョブは直せない
+    res = await client.patch(f"/api/jobs/{job_id}/text", json={"text": "   "})
+    assert res.status_code == 422
+    res = await other_client.patch(f"/api/jobs/{job_id}/text", json={"text": "x"})
+    assert res.status_code == 404
+    res = await client.post("/api/jobs/generate", data={"prompt": "p", "size": "512x512", "n": "1"})
+    gen_id = res.json()["job"]["id"]
+    await wait_job(gen_id, JobStatus.DONE)
+    res = await client.patch(f"/api/jobs/{gen_id}/text", json={"text": "x"})
+    assert res.status_code == 409 and res.json()["error"]["kind"] == "not_editable"
+
+
+async def test_edit_describe_text_only_after_done(
+    client, user, worker, mock_vllm: MockVllm, wait_job
+) -> None:
+    """書いている途中（実行中）は直せない。"""
+    (iid,) = await upload(client, png_bytes((6, 6, 6)))
+    mock_vllm.state.describe_text = " ".join(["w"] * 40)
+    mock_vllm.state.stream_step = 0.05
+    res = await client.post("/api/jobs/describe", data={"image_ids[]": [iid]})
+    job_id = res.json()["job"]["id"]
+    await wait_job(job_id, JobStatus.RUNNING)
+    res = await client.patch(f"/api/jobs/{job_id}/text", json={"text": "x"})
+    assert res.status_code == 409
+    await wait_job(job_id, JobStatus.DONE)

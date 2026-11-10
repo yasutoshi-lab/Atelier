@@ -110,6 +110,19 @@ describe("JobEventsClient", () => {
     release();
   });
 
+  it("partial のイベントで、書いている途中の説明文をジョブごとに持つ", () => {
+    const release = client.retain();
+    const es = FakeEventSource.instances[0];
+    es.open();
+    es.emit("partial", { job_id: "j1", text: "猫が" });
+    es.emit("partial", { job_id: "j1", text: "猫が窓辺で" });
+    es.emit("partial", { job_id: "j2", text: "犬" });
+    es.emit("partial", { text: "job_id が無いものは捨てる" });
+    expect(client.getSnapshot().partials).toEqual({ j1: "猫が窓辺で", j2: "犬" });
+    expect(client.getSnapshot().mode).toBe("sse");
+    release();
+  });
+
   it("購読者に変化を知らせる", () => {
     const listener = vi.fn();
     client.subscribe(listener);

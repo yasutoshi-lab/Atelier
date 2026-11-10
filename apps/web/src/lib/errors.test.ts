@@ -57,6 +57,7 @@ const BACKEND_KINDS = [
   // router/jobs.py・images.py・service/jobs.py・service/images.py・service/edit.py
   "queue_full",
   "not_cancellable",
+  "not_editable",
   "not_retryable",
   "invalid_image",
   "too_many_images",
