@@ -172,6 +172,13 @@ install_units() {
     echo "書いた: ${UNIT_DIR}/$(unit "$n")"
   done
   sudo systemctl daemon-reload
+  # systemd-logind は既定（RemoveIPC=yes）で、利用者の最後のログインが終わると、その利用者の共有メモリとセマフォを消す。
+  # サービスも同じ利用者で動くので、ssh を抜けたときなどに vLLM の worker 間の共有メモリが消えて落ちる（複数 GPU で確認、2026-11-10）。
+  # linger にすると、ログインしていなくても利用者が居続ける扱いになり、消されない
+  if [[ $(loginctl show-user "$(id -un)" -p Linger --value 2>/dev/null) != yes ]]; then
+    sudo loginctl enable-linger "$(id -un)"
+    echo "linger を有効にした（ログアウトしても共有メモリを消さないため。やめるときは sudo loginctl disable-linger $(id -un)）"
+  fi
   if [[ $ENABLE -eq 1 ]]; then
     sudo systemctl enable $(units)
     echo "起動時に自動で起こします（やめるときは sudo systemctl disable $(units | xargs)）"

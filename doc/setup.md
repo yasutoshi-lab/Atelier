@@ -328,6 +328,48 @@ QWEN_PREFIX_KV=fp8 scripts/run_job.sh qwen-serve scripts/serve.sh 8091   # 参�
 sudo systemctl stop qwen-serve                        # 止める
 ```
 
+## GPU が複数あるとき
+
+サーバー（`scripts/serve.sh`）は 1 枚の GPU で動かす。使う GPU は `CUDA_VISIBLE_DEVICES` で選ぶ（既定は 0 番）。
+`scripts/autoconfig.py` の見積もりも 1 枚分で、GPU が 2 枚以上見えているときはその旨を表示する。
+
+```bash
+CUDA_VISIBLE_DEVICES=1 scripts/serve.sh 8091                      # 1 番の GPU で動かす
+CUDA_VISIBLE_DEVICES=0 scripts/service.sh install vllm --now      # サービスにするときも同じ（unit に書き写す）
+```
+
+vLLM-Omni には複数枚で 1 枚の画像を分担する並列化がある。`QWEN_SERVE_ARGS` に書けば `serve.sh` が vLLM に渡す（`run_job.sh`・`service.sh` も引き継ぐ）。
+
+| 並列化 | 引数 | 中身 |
+|---|---|---|
+| 系列並列（Ulysses） | `--usp 2` | 画像のトークンを GPU で分けて計算する。重みは各 GPU が全部持つ |
+| 系列並列（Ring） | `--ring 2` | 同上で、通信の仕方が違う |
+| テンソル並列 | `--tensor-parallel-size 2` | DiT の重みを GPU で分けて持つ |
+| CFG 並列 | `--cfg-parallel-size 2` | CFG（> 1.0）の 2 回の計算を GPU で分ける。Turbo 版の既定（CFG 1.0）では効かない |
+
+RTX 3060 12 GB×2・Core i5-11400F・RAM 46.9 GiB の端末で試した結果（2026-11-10、Turbo 版・Q8_0・1024×1024）:
+
+| 構成 | 結果 |
+|---|---|
+| 1 枚・full-layer（並列化なし） | text-to-image 26.4 秒、参考画像 1 枚 33.0 秒。VRAM 6.4 GiB（参考画像ありで 8.3 GiB）、RAM 31 GiB |
+| `--usp 2`・full-layer | 600 秒たってもロードが終わらない。worker 2 つがそれぞれ 22 GiB ほど RAM を使い、メモリの上限（MemoryHigh 44G・MemoryMax 46G）で詰まった |
+| `--usp 2`・full-layer・DiT を分けて持つ（`weight_transfer: allgather`） | 同上。text encoder は `allgather` にできず（vLLM-Omni が拒む）、worker ごとに持つため |
+| `--tensor-parallel-size 2`・te-layer | 同上（text encoder を worker ごとに持つ） |
+
+- **2 枚での並列化は、worker ごとに text encoder（BF16 で約 17.5 GB）を RAM に持つので、RAM を 1 枚のときの約 2 倍使う。** RAM 48 GB 級の端末では収まらない。
+  この端末では 1 枚で動かし、もう 1 枚はほかの用途に空けておくのがよい
+- 並列化の効き目は測れていない。RTX 3060 は 1 ステップの計算に 2.4 秒かかる（転送ではなく計算で決まる）ので、`--usp 2` が動けば速くなる見込みがある（推測）。
+  1 枚のときの RAM（31 GiB）の 2 倍より RAM が多い端末なら収まる見込みだが、試していない（推測）
+- 試すときの例（DiT の重みを 2 枚で分けて持ち、RAM を少し減らす）:
+
+```bash
+CUDA_VISIBLE_DEVICES=0,1 QWEN_OFFLOAD=full-layer \
+QWEN_SERVE_ARGS='--usp 2 --diffusion-offload-config {"mode":"layer","components":["dit","text_encoder"],"layer_options":{"dit":{"weight_transfer":"allgather"},"text_encoder":{"weight_transfer":"rank-local"}}}' \
+scripts/run_job.sh qwen-serve scripts/serve.sh 8091
+```
+
+`QWEN_SERVE_ARGS` は空白で区切って渡すので、JSON の中に空白を入れない。あとから書いた `--diffusion-offload-config` が、`serve.sh` の決めたもの（`QWEN_OFFLOAD`）に代わる。
+
 ## 起動時に自動で起動する
 
 Linux では、`scripts/service.sh` で vLLM と Web アプリを systemd のサービスにできる（任意）。
@@ -350,6 +392,8 @@ scripts/service.sh uninstall           # 止めて、unit を消す
 ```
 
 - unit は `/etc/systemd/system` に置き、`install` を流した利用者の権限で動かす。ログインセッションの外で動くので、デスクトップの systemd-oomd に巻き込まれない（前節）
+- `install` は、その利用者の linger（`loginctl enable-linger`）も有効にする。systemd-logind は既定（`RemoveIPC=yes`）で、利用者の最後のログインが終わるとその利用者の共有メモリを消す。
+  サービスも同じ利用者で動くので、linger が無いと ssh を抜けたときなどに vLLM の worker 間の共有メモリが消え、起動に失敗する（GPU 2 枚の端末で確認）
 - `install` を流したときのリポジトリの場所、`PATH`（node・pnpm・uv の場所）、`HOME` を unit に書き込む。リポジトリを動かしたとき、node を入れ替えたときは `install` し直す
 - vLLM の構成（`QWEN_MODEL`・`QWEN_QUANT`・`QWEN_OFFLOAD`・`QWEN_PREFIX_KV`・`HOST`）、メモリ上限（`MEM_HIGH`・`MEM_MAX`・`MEM_SWAP_MAX`）、
   Web のポートなど（`FRONTEND_PORT`・`API_PORT`・`DB_PORT`・`VLLM_URL`）は、`install` のときに環境変数で付ければ unit に書き写す
