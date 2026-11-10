@@ -76,6 +76,14 @@ export function LibraryScreen() {
   );
   const setFilters = useCallback((next: LibraryFilters) => navigate(next, null), [navigate]);
   const select = useCallback((id: string | null) => navigate(filters, id), [navigate, filters]);
+  // モバイルの詳細で前後の画像へ（画像の左右の「‹ ›」と ←→ キー）
+  const stepDetail = (delta: -1 | 1) => {
+    const next = selectedIndex + delta;
+    if (selectedIndex < 0 || next < 0 || next >= items.length) return;
+    select(items[next].id);
+    // 末尾に近づいたら続きを読む（「次」で読み込み済みの端を越えられるように）
+    if (next >= items.length - 2 && hasMore && !isValidating) void setSize((s) => s + 1);
+  };
 
   // 下端が見えたら次を読む
   useEffect(() => {
@@ -238,16 +246,18 @@ export function LibraryScreen() {
           onClose={() => select(null)}
           index={selectedIndex}
           total={items.length}
-          onStep={(delta) => {
-            const next = selectedIndex + delta;
-            if (selectedIndex < 0 || next < 0 || next >= items.length) return;
-            select(items[next].id);
-            // 末尾に近づいたら続きを読む（「次」で読み込み済みの端を越えられるように）
-            if (next >= items.length - 2 && hasMore && !isValidating) void setSize((s) => s + 1);
-          }}
+          onStep={stepDetail}
         >
           {selected ? (
-            <Detail key={selected} id={selected} item={currentItem} onSelect={select} onFavorite={onFavorite} onDeleted={onDeleted} />
+            <Detail
+              key={selected}
+              id={selected}
+              item={currentItem}
+              onSelect={select}
+              onFavorite={onFavorite}
+              onDeleted={onDeleted}
+              nav={{ index: selectedIndex, total: items.length, onStep: stepDetail }}
+            />
           ) : null}
         </MobileDetail>
       ) : null}

@@ -1,36 +1,67 @@
 "use client";
 
-// 拡大表示・詳細で、前後の画像へ移る「‹ 2 / 5 ›」と、←→ キー・左右のスワイプ。
-// 生成の結果の拡大（ImageViewer）と、モバイルのライブラリの詳細（MobileDetail）が使う。
+// 拡大表示・詳細で、前後の画像へ移る「‹ ›」と、←→ キー・左右のスワイプ（#71）。
+// 「‹」「›」は画像の左右に縦長で置き（StepSides）、位置の「2 / 5」はヘッダーに残す（StepCount）。
+// モバイルでも親指で押しやすく、画像とボタンが重ならない。
+// 生成の結果の拡大（ImageViewer）と、モバイルのライブラリの詳細（Detail）が使う。
 
 import { useRef } from "react";
+import { cx } from "@/components/ui";
 import styles from "./media.module.css";
 
 /** -1 で前、+1 で次へ。 */
 export type Step = (delta: -1 | 1) => void;
 
-export function StepNav({ index, total, onStep }: { index: number; total: number; onStep: Step }) {
+function Chevron({ dir }: { dir: "prev" | "next" }) {
+  return (
+    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+      <path d={dir === "prev" ? "M15 6l-6 6 6 6" : "M9 6l6 6-6 6"} />
+    </svg>
+  );
+}
+
+/** 位置（「2 / 5」）。1 枚だけなら出さない。 */
+export function StepCount({ index, total }: { index: number; total: number }) {
   if (total < 2) return null;
   return (
-    <div className={styles.stepNav} role="group" aria-label="画像の切り替え">
-      <button type="button" className={styles.stepButton} aria-label="前の画像" disabled={index <= 0} onClick={() => onStep(-1)}>
-        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
-          <path d="M15 6l-6 6 6 6" />
-        </svg>
+    <span className={styles.stepCount} aria-live="polite">
+      {index + 1} / {total}
+    </span>
+  );
+}
+
+/**
+ * 画像（children）を真ん中に、左右に縦長の「‹」「›」を置く。1 枚だけならボタンを出さない。
+ * ボタンは画像と重ねず、列を分ける（画像は残りの幅に収まるように縮む）。
+ */
+export function StepSides({
+  index,
+  total,
+  onStep,
+  children,
+  className,
+}: {
+  index: number;
+  total: number;
+  onStep: Step;
+  children: React.ReactNode;
+  className?: string;
+}) {
+  if (total < 2) return <>{children}</>;
+  return (
+    <div className={cx(styles.stepSides, className)} role="group" aria-label="画像の切り替え">
+      <button type="button" className={styles.stepSide} aria-label="前の画像" disabled={index <= 0} onClick={() => onStep(-1)}>
+        <Chevron dir="prev" />
       </button>
-      <span className={styles.stepCount} aria-live="polite">
-        {index + 1} / {total}
-      </span>
+      <div className={styles.stepMain}>{children}</div>
       <button
         type="button"
-        className={styles.stepButton}
+        className={styles.stepSide}
         aria-label="次の画像"
         disabled={index >= total - 1}
         onClick={() => onStep(1)}
       >
-        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
-          <path d="M9 6l6 6-6 6" />
-        </svg>
+        <Chevron dir="next" />
       </button>
     </div>
   );

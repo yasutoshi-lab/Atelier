@@ -1,10 +1,10 @@
 "use client";
 
 // モバイルの詳細（全画面の <dialog>）。「閉じる」・Esc・戻るで一覧へ。
-// 一覧の前後の画像へは、右上の「‹ ›」と ←→ キーで移る。
+// 一覧の前後の画像へは、画像の左右の「‹ ›」（Detail の nav）と ←→ キーで移る。位置の「2 / 5」はヘッダーに出す。
 
 import { useEffect, useRef } from "react";
-import { StepNav, stepKeys, type Step } from "@/components/media/StepNav";
+import { StepCount, stepKeys, type Step } from "@/components/media/StepNav";
 import { Button } from "@/components/ui";
 import styles from "./library.module.css";
 
@@ -49,7 +49,7 @@ export function MobileDetail({
             <Button variant="ghost" size="sm" onClick={onClose}>
               ← 一覧へ
             </Button>
-            {index >= 0 ? <StepNav index={index} total={total} onStep={onStep} /> : null}
+            {index >= 0 ? <StepCount index={index} total={total} /> : null}
           </div>
           {children}
         </div>

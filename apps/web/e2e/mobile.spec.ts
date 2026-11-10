@@ -37,6 +37,19 @@ async function expectTapSize(target: Locator, size = PRIMARY) {
   expect.soft(Math.round(box!.height), `${await describe(target)} の高さ`).toBeGreaterThanOrEqual(size);
 }
 
+/** 「前の画像」「次の画像」が画像の左右にあり、画像と重ならず、縦長か（#71）。 */
+async function expectSidesBeside(scope: Locator, image: Locator) {
+  const prev = (await scope.getByRole("button", { name: "前の画像" }).boundingBox())!;
+  const next = (await scope.getByRole("button", { name: "次の画像" }).boundingBox())!;
+  const img = (await image.boundingBox())!;
+  expect(prev.x + prev.width, "「前の画像」が画像の左にある").toBeLessThanOrEqual(img.x + 1);
+  expect(next.x, "「次の画像」が画像の右にある").toBeGreaterThanOrEqual(img.x + img.width - 1);
+  for (const b of [prev, next]) {
+    expect(b.width).toBeGreaterThanOrEqual(PRIMARY);
+    expect(b.height, "縦長").toBeGreaterThan(b.width);
+  }
+}
+
 async function describe(target: Locator): Promise<string> {
   return target.evaluate((el) => {
     const label = el.getAttribute("aria-label") ?? el.textContent?.trim().slice(0, 30) ?? "";
@@ -155,6 +168,8 @@ test("モバイルで 生成 → ジョブ → ライブラリ → アカウン�
   const viewer = page.getByRole("dialog", { name: /^結果/ });
   await expect(viewer).toBeVisible();
   await expect(viewer.getByRole("heading")).toHaveText("結果 01");
+  await expect(viewer.getByText("1 / 2")).toBeVisible();
+  await expectSidesBeside(viewer, viewer.getByRole("img"));
   await expect(viewer.getByRole("button", { name: "前の画像" })).toBeDisabled();
   await expectTapSize(viewer.getByRole("button", { name: "次の画像" }));
   await viewer.getByRole("button", { name: "次の画像" }).tap();
@@ -194,6 +209,7 @@ test("モバイルで 生成 → ジョブ → ライブラリ → アカウン�
   // 詳細から前後の画像へ
   const count = await thumbs.count();
   await expect(detail.getByText(`1 / ${count}`)).toBeVisible();
+  await expectSidesBeside(detail, detail.getByRole("link", { name: "元の大きさで開く" }));
   await detail.getByRole("button", { name: "次の画像" }).tap();
   await expect(detail.getByText(`2 / ${count}`)).toBeVisible();
   await expect(page).toHaveURL(new RegExp(`image=${await thumbs.nth(1).getAttribute("data-image-id")}`));
