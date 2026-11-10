@@ -9,6 +9,7 @@
 import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import useSWR from "swr";
+import { RequestHistory } from "@/components/media/RequestHistory";
 import { Button, ButtonHint, cx, Notice, Spinner, TextArea } from "@/components/ui";
 import { api, ApiError } from "@/lib/api";
 import { describeError, errorMessage, needsNewConditions } from "@/lib/errors";
@@ -173,10 +174,81 @@ function GenerateForm() {
     [currentJob, patch],
   );
 
+  const addRef = refs.add;
+  const removeRef = refs.remove;
+  // 参考画像を入れ替えるときに、その時点の一覧を読む（非同期の処理の途中で変わるため）
+  const refIdsNow = useRef(form.refIds);
+  useEffect(() => {
+    refIdsNow.current = form.refIds;
+  }, [form.refIds]);
+
+  /** ジョブの条件（プロンプト・参考画像・縦横比・枚数・シードなど）を欄に戻す。alive が偽になったら途中でやめる */
+  const applyJobConditions = useCallback(
+    async (job: Job, alive: () => boolean = () => true) => {
+      const p = job.params;
+      patch({
+        prompt: String(p.prompt ?? ""),
+        promptJa: p.prompt_ja ? String(p.prompt_ja) : null,
+        undoPrompt: null,
+        ...fieldsFromParams(p.size, p.n ?? job.progress?.total ?? 1),
+        seed: p.seed != null ? String(p.seed) : "",
+        steps: p.steps != null ? String(p.steps) : "",
+        cfg: p.cfg_scale != null ? String(p.cfg_scale) : "",
+        negative: String(p.negative_prompt ?? ""),
+      });
+      const ids = job.ref_image_ids ?? [];
+      const blobs = await Promise.all(
+        ids.slice(0, MAX_REF_IMAGES).map((id) =>
+          fetch(fileUrl(id), { credentials: "same-origin" })
+            .then((r) => (r.ok ? r.blob() : null))
+            .catch(() => null),
+        ),
+      );
+      if (!alive()) return;
+      const files = blobs.filter((b): b is Blob => !!b).map((b, i) => new File([b], `ref-${i + 1}`, { type: b.type }));
+      for (const id of [...refIdsNow.current]) removeRef(id);
+      if (files.length) await addRef(files);
+    },
+    [patch, addRef, removeRef],
+  );
+
+  /** 履歴から選んだリクエスト: 条件を欄に戻し、その結果を出す */
+  async function openRequest(job: Job) {
+    setErrors({});
+    setNotice(null);
+    switchJob(job.id);
+    try {
+      await applyJobConditions(job);
+    } catch (e) {
+      setNotice(describeError(e));
+    }
+  }
+
+  /** 「＋ 新規」: 欄を空にする（縦横比・枚数は設定の既定値。前のリクエストは履歴に残る） */
+  function newRequest() {
+    for (const id of [...form.refIds]) removeRef(id);
+    patch({
+      prompt: "",
+      promptJa: null,
+      undoPrompt: null,
+      negative: "",
+      seed: "",
+      steps: "",
+      cfg: "",
+      width: "",
+      height: "",
+      count: "",
+      ...generateDefaults(),
+    });
+    switchJob(null);
+    setErrors({});
+    setNotice(null);
+    promptRef.current?.focus();
+  }
+
   // ?job= / ?from= を読み終えたら URL から外す
   const fromParam = search.get("from");
   const jobParam = search.get("job");
-  const addRef = refs.add;
   useEffect(() => {
     if (!fromParam && !jobParam) return;
     let alive = true;
@@ -185,32 +257,7 @@ function GenerateForm() {
         try {
           const job = jobFromEvent(await api<Job | { job: Job }>(`/api/jobs/${encodeURIComponent(fromParam)}`));
           if (job && alive) {
-            const p = job.params;
-            patch({
-              prompt: String(p.prompt ?? ""),
-              promptJa: p.prompt_ja ? String(p.prompt_ja) : null,
-              undoPrompt: null,
-              ...fieldsFromParams(p.size, p.n ?? job.progress?.total ?? 1),
-              seed: p.seed != null ? String(p.seed) : "",
-              steps: p.steps != null ? String(p.steps) : "",
-              cfg: p.cfg_scale != null ? String(p.cfg_scale) : "",
-              negative: String(p.negative_prompt ?? ""),
-            });
-            const ids = job.ref_image_ids ?? [];
-            if (ids.length) {
-              const blobs = await Promise.all(
-                ids.slice(0, MAX_REF_IMAGES).map((id) =>
-                  fetch(fileUrl(id), { credentials: "same-origin" })
-                    .then((r) => (r.ok ? r.blob() : null))
-                    .catch(() => null),
-                ),
-              );
-              const files = blobs.filter((b): b is Blob => !!b).map((b, i) => new File([b], `ref-${i + 1}`, { type: b.type }));
-              if (alive) {
-                for (const id of [...form.refIds]) refs.remove(id);
-                await addRef(files);
-              }
-            }
+            await applyJobConditions(job, () => alive);
             if (alive) setNotice(null);
           }
         } catch (e) {
@@ -439,6 +486,13 @@ function GenerateForm() {
         }}
       >
         <div className={styles.panelBody}>
+          <RequestHistory
+            kind="generate"
+            currentJobId={form.currentJobId}
+            onSelect={(job) => void openRequest(job)}
+            onNew={newRequest}
+            disabled={submitting}
+          />
           {/* プロンプト */}
           <div>
             <div className={cx(styles.labelRow, styles.pcOnly)}>

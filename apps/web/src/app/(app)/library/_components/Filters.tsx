@@ -5,7 +5,7 @@
 
 import { useEffect, useId, useRef, useState } from "react";
 import { Chip, cx, Segmented } from "@/components/ui";
-import { periodLabel, SIZE_OPTIONS, type LibraryFilters, type LibraryKind } from "../_lib/query";
+import { periodLabel, SIZE_OPTIONS, type LibraryFilters, type LibraryKind, type LibraryView } from "../_lib/query";
 import styles from "./library.module.css";
 
 export const DEBOUNCE_MS = 350;
@@ -22,7 +22,21 @@ const KIND_OPTIONS: Array<{ value: LibraryKind; label: string }> = [
   { value: "edited", label: "編集" },
 ];
 
+const VIEW_OPTIONS: Array<{ value: LibraryView; label: string }> = [
+  { value: "images", label: "画像" },
+  { value: "requests", label: "リクエスト" },
+];
+
 export function Filters({ filters, onChange, variant }: FiltersProps) {
+  // 表示を変えたら、開いていたフォルダは閉じる
+  const view = (
+    <Segmented
+      label="表示"
+      value={filters.view}
+      onChange={(v) => onChange({ ...filters, view: v, job: "" })}
+      options={VIEW_OPTIONS}
+    />
+  );
   const searchId = useId();
   const [text, setText] = useState(filters.q);
   const latest = useRef(filters);
@@ -70,6 +84,10 @@ export function Filters({ filters, onChange, variant }: FiltersProps) {
     return (
       <div className={styles.filtersMobile}>
         {search}
+        <div className={styles.viewRow}>
+          <span className="cap">表示</span>
+          {view}
+        </div>
         <div className={styles.chips} role="group" aria-label="絞り込み">
           {KIND_OPTIONS.map((o) => (
             <Chip
@@ -105,6 +123,7 @@ export function Filters({ filters, onChange, variant }: FiltersProps) {
       >
         お気に入り
       </button>
+      {view}
     </div>
   );
 }

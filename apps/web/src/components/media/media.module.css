@@ -216,6 +216,29 @@
   }
 }
 
+/* PC では右から出る欄（side） */
+@media (min-width: 768px) {
+  .sheetSide[open] {
+    flex-direction: row;
+  }
+
+  .sheetSide .sheetPanel {
+    width: min(440px, 92vw);
+    max-height: 100%;
+    border-top: 0;
+    border-left: 1px solid rgba(255, 255, 255, 0.1);
+    border-radius: var(--r-sheet) 0 0 var(--r-sheet);
+  }
+
+  .sheetSide .sheetHandle {
+    display: none;
+  }
+
+  .sheetSide .sheetHead {
+    padding-top: 14px;
+  }
+}
+
 /* ── 前後の画像へ（StepNav） ── */
 .stepNav {
   display: inline-flex;
@@ -256,4 +279,84 @@
   font-family: var(--font-mono, monospace);
   font-size: 12px;
   text-align: center;
+}
+
+/* ── リクエストの履歴（RequestHistory） ── */
+.historyBar {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.historyNote {
+  margin: 0;
+  font-size: 12px;
+}
+
+.historyList {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.historyItem {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 64px;
+  padding: 8px;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--ink);
+  text-align: left;
+  cursor: pointer;
+}
+
+.historyItem:hover {
+  background: var(--s2);
+}
+
+.historyItem[aria-current="true"] {
+  border-color: var(--line2);
+  background: var(--s2);
+}
+
+.historyItem:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: var(--focus-offset);
+}
+
+.historyThumb {
+  flex: none;
+  width: 48px;
+  height: 48px;
+  border-radius: 8px;
+  object-fit: cover;
+}
+
+.historyBody {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.historyText {
+  display: -webkit-box;
+  overflow: hidden;
+  font-size: 13px;
+  line-height: 1.5;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow-wrap: anywhere;
+}
+
+.historyMeta {
+  font-size: 11px;
 }

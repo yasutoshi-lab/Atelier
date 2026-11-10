@@ -678,3 +678,106 @@
     grid-template-columns: 96px minmax(0, 1fr);
   }
 }
+
+/* ── リクエストの表示（フォルダ） ── */
+.viewRow {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.requestGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+  gap: 14px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.requestCard {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: 100%;
+  padding: 8px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--s1);
+  color: var(--ink);
+  text-align: left;
+  cursor: pointer;
+}
+
+.requestCard:hover {
+  border-color: var(--line2);
+  background: var(--s2);
+}
+
+.requestCard:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: var(--focus-offset);
+}
+
+.requestCovers {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 2px;
+  aspect-ratio: 1 / 1;
+  overflow: hidden;
+  border-radius: 8px;
+  background: var(--s2);
+}
+
+.requestCoversOne {
+  grid-template-columns: 1fr;
+}
+
+.requestCover {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.requestCoversOne .requestCover {
+  grid-row: span 2;
+}
+
+.requestText {
+  display: -webkit-box;
+  overflow: hidden;
+  font-size: 13px;
+  line-height: 1.5;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow-wrap: anywhere;
+}
+
+.requestMeta {
+  font-size: 11px;
+}
+
+.folderHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  margin-bottom: 12px;
+}
+
+.folderTitle {
+  margin: 0;
+  overflow: hidden;
+  font-size: 14px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 100%;
+}
+
+@media (max-width: 767px) {
+  .requestGrid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+}
