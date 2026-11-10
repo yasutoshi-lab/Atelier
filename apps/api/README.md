@@ -95,3 +95,17 @@ SESSION_SECRET=e2e-secret-0123456789abcdef0123456789 VLLM_URL=http://127.0.0.1:8
   VLLM_INFO_FILE=/tmp/atelier-e2e/none.json DATA_DIR=/tmp/atelier-e2e/data \
   uv run uvicorn app.main:app --port 8000
 ```
+
+## 編集・説明・ライブラリ（Phase 4）
+
+- 口: `POST /api/jobs/edit`（multipart。印は `mark` に透過 PNG）・`POST /api/jobs/describe`
+  （multipart。`image_ids[]` か `images[]` で 1〜4 枚）・`GET /api/images`（検索・絞り込み・
+  カーソル）・`GET /api/images/{id}`（参考画像・印・説明文つき）・`PATCH /api/images/{id}`
+  （`{"favorite": true}`）・`DELETE /api/images/{id}`（論理削除）・`GET /api/images/{id}/lineage`。
+  入力と出力は各ルートの docstring
+- 印の合成は `app/service/edit.py`（`scripts/imageedit.py` の `prepare_edit` と同じ手順。
+  `tests/jobs/test_edit.py` が prepare_edit を import して画素とプロンプトを比べる）
+- ライブラリの一覧は生成と編集だけ（`kind=uploaded` でアップロードも）。印は出さない
+- モック vLLM の説明文は `POST /_mock/config` の `describe_text`・`describe_tokens`
+  （completion_tokens。max_tokens と小さいほう）で変えられる。`image[]` の中身は
+  `state.blobs[sha256]`、大きさは記録の `width`・`height`

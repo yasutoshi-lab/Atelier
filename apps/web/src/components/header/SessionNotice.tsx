@@ -36,14 +36,19 @@ export function SessionNotice() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const left = msLeft(me?.session.expires_at, now);
-  const hasExpiry = left != null;
 
-  // 15 秒ごとに時刻を進める（帯の出し始めと「あと N 分」の更新）
+  // 15 秒ごとに時刻を進める（帯の出し始めと「あと N 分」の更新）。期限が変わったとき（取得・延長のあと）は
+  // すぐに 1 回進める。表示した時点の時刻のままだと、残りを長く見積もる
+  const expiresAt = me?.session.expires_at;
   useEffect(() => {
-    if (!hasExpiry) return;
+    if (!expiresAt) return;
+    const first = window.setTimeout(() => setNow(Date.now()), 0);
     const id = window.setInterval(() => setNow(Date.now()), 15_000);
-    return () => window.clearInterval(id);
-  }, [hasExpiry]);
+    return () => {
+      window.clearTimeout(first);
+      window.clearInterval(id);
+    };
+  }, [expiresAt]);
 
   // 期限を過ぎたら取り直す（401 → ログインへ）
   useEffect(() => {

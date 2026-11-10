@@ -1,0 +1,254 @@
+"use client";
+
+// ライブラリ（/library）。見た目の正本は mocks/pc/05・mobile/04、機能は ui-requirements 5.5 節。
+// - 絞り込みと選んだ画像は URL（?q=&kind=&from=&to=&size=&favorite=&image=）に持つ（戻る・共有で戻せる）
+// - 一覧は GET /api/images をカーソルで続けて読む（下端が見えたら次を読む。ボタンでも読める）
+// - PC は右の列に詳細。モバイルは画像を押すと全画面の詳細
+// - ← → で選ぶ画像を移す（入力欄にいないとき）
+
+import { useRouter, useSearchParams } from "next/navigation";
+import { useCallback, useEffect, useMemo, useRef } from "react";
+import useSWR, { mutate as globalMutate } from "swr";
+import useSWRInfinite from "swr/infinite";
+import { Button, ButtonLink, cx, EmptyState, Notice, Spinner } from "@/components/ui";
+import { HeaderActions } from "@/components/shell/HeaderActions";
+import { imageTitle } from "@/components/media/format";
+import { useIsMobile } from "@/components/media/useIsMobile";
+import { api } from "@/lib/api";
+import { describeError } from "@/lib/errors";
+import { thumbUrl } from "@/lib/jobs";
+import type { ImageList, LibraryImage, LibraryListItem, SettingsEnvelope } from "@/lib/types";
+import { parseSettings, SETTINGS_KEY } from "../../settings/_lib/settings";
+import {
+  buildImagesQuery,
+  DEFAULT_FILTERS,
+  filtersFromSearch,
+  filtersToSearch,
+  groupByDay,
+  hasFilters,
+  type LibraryFilters,
+} from "../_lib/query";
+import { Detail } from "./Detail";
+import { Filters } from "./Filters";
+import styles from "./library.module.css";
+import { MobileDetail } from "./MobileDetail";
+
+export function LibraryScreen() {
+  const router = useRouter();
+  const search = useSearchParams();
+  const isMobile = useIsMobile();
+  const searchKey = search.toString();
+  const filters = useMemo(() => filtersFromSearch(new URLSearchParams(searchKey)), [searchKey]);
+  const selected = search.get("image");
+  const sentinel = useRef<HTMLDivElement>(null);
+  const gridRef = useRef<HTMLDivElement>(null);
+
+  const { data: settingsData } = useSWR<SettingsEnvelope>(SETTINGS_KEY, { revalidateOnFocus: false });
+  const view = parseSettings(settingsData?.settings).library;
+
+  const { data, error, isLoading, isValidating, size, setSize, mutate } = useSWRInfinite<ImageList>(
+    (index, prev: ImageList | null) => {
+      if (index === 0) return buildImagesQuery(filters);
+      return prev?.next_cursor ? buildImagesQuery(filters, prev.next_cursor) : null;
+    },
+    { revalidateFirstPage: false, revalidateOnFocus: false },
+  );
+  const items = useMemo(() => (data ?? []).flatMap((p) => p.items ?? []), [data]);
+  const hasMore = !!data?.[data.length - 1]?.next_cursor;
+  const loadingMore = isValidating && size > (data?.length ?? 0);
+  const groups = useMemo(() => groupByDay(items), [items]);
+
+  // PC では何も選んでいなければ先頭を出す（URL は変えない）
+  const current = selected ?? (isMobile ? null : (items[0]?.id ?? null));
+  const currentItem = items.find((i) => i.id === current) ?? null;
+
+  const navigate = useCallback(
+    (next: LibraryFilters, imageId: string | null) => {
+      router.replace(`/library${filtersToSearch(next, imageId)}`, { scroll: false });
+    },
+    [router],
+  );
+  const setFilters = useCallback((next: LibraryFilters) => navigate(next, null), [navigate]);
+  const select = useCallback((id: string | null) => navigate(filters, id), [navigate, filters]);
+
+  // 下端が見えたら次を読む
+  useEffect(() => {
+    const el = sentinel.current;
+    if (!el || !hasMore || typeof IntersectionObserver !== "function") return;
+    const io = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((e) => e.isIntersecting) && !isValidating) void setSize((s) => s + 1);
+      },
+      { rootMargin: "400px 0px" },
+    );
+    io.observe(el);
+    return () => io.disconnect();
+  }, [hasMore, isValidating, setSize]);
+
+  // ← → で選ぶ画像を移す
+  useEffect(() => {
+    function onKey(e: KeyboardEvent) {
+      if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
+      const t = e.target as HTMLElement | null;
+      if (t?.closest("input, textarea, select, [contenteditable], dialog[open]")) return;
+      if (!items.length) return;
+      const at = items.findIndex((i) => i.id === current);
+      const next = e.key === "ArrowRight" ? Math.min(items.length - 1, at + 1) : Math.max(0, at - 1);
+      if (next === at || next < 0) return;
+      e.preventDefault();
+      select(items[next].id);
+      requestAnimationFrame(() => {
+        gridRef.current?.querySelector<HTMLElement>(`[data-image-id="${items[next].id}"]`)?.focus();
+      });
+    }
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [items, current, select]);
+
+  const onFavorite = useCallback(
+    async (id: string, favorite: boolean) => {
+      const patchPages = (pages: ImageList[] | undefined) =>
+        pages?.map((p) => ({ ...p, items: p.items.map((i) => (i.id === id ? { ...i, favorite } : i)) }));
+      const detailKey = `/api/images/${encodeURIComponent(id)}`;
+      await mutate(patchPages, { revalidate: false });
+      await mutateDetail(detailKey, (d) => (d ? { ...d, favorite } : d));
+      try {
+        await api(detailKey, { method: "PATCH", json: { favorite } });
+      } catch (e) {
+        await mutate(
+          (pages) => pages?.map((p) => ({ ...p, items: p.items.map((i) => (i.id === id ? { ...i, favorite: !favorite } : i)) })),
+          { revalidate: false },
+        );
+        await mutateDetail(detailKey, (d) => (d ? { ...d, favorite: !favorite } : d));
+        throw e;
+      }
+      if (filters.favorite) void mutate();
+    },
+    [mutate, filters.favorite],
+  );
+
+  const onDeleted = useCallback(
+    (id: string) => {
+      const at = items.findIndex((i) => i.id === id);
+      const rest = items.filter((i) => i.id !== id);
+      const next = rest[Math.min(Math.max(at, 0), rest.length - 1)]?.id ?? null;
+      void mutate((pages) => pages?.map((p) => ({ ...p, items: p.items.filter((i) => i.id !== id) })), { revalidate: false });
+      select(isMobile ? null : next);
+    },
+    [items, mutate, select, isMobile],
+  );
+
+  const filtersUi = <Filters filters={filters} onChange={setFilters} variant={isMobile ? "mobile" : "header"} />;
+  const filtered = hasFilters(filters);
+
+  return (
+    <div className={cx(styles.screen, current && !isMobile && styles.withDetail)}>
+      {isMobile ? filtersUi : <HeaderActions>{filtersUi}</HeaderActions>}
+
+      <div className={styles.listPane}>
+        {error && !data ? <Notice tone="err">{describeError(error)}</Notice> : null}
+        {isLoading ? <Skeleton columns={view.columns} /> : null}
+        {!isLoading && !error && items.length === 0 ? (
+          filtered ? (
+            <EmptyState
+              title="条件に合う画像がありません"
+              description="検索の言葉や絞り込みを変えてみてください。"
+              action={<Button onClick={() => setFilters(DEFAULT_FILTERS)}>絞り込みを外す</Button>}
+            />
+          ) : (
+            <EmptyState
+              title="まだ画像がありません"
+              description="生成や編集をすると、ここに新しい順に並びます。"
+              action={
+                <ButtonLink href="/" variant="primary">
+                  生成する
+                </ButtonLink>
+              }
+            />
+          )
+        ) : null}
+
+        <div ref={gridRef}>
+          {groups.map((g) => (
+            <section key={g.key} className={styles.group} aria-label={g.label}>
+              <h2 className={styles.groupTitle}>{g.label}</h2>
+              <ul
+                className={cx(styles.grid, view.thumb === "square" && styles.gridSquare)}
+                style={{ "--cols": view.columns } as React.CSSProperties}
+              >
+                {g.items.map((img) => (
+                  <li key={img.id}>
+                    <Thumb img={img} selected={img.id === current} onSelect={select} />
+                  </li>
+                ))}
+              </ul>
+            </section>
+          ))}
+        </div>
+
+        <div ref={sentinel} className={styles.more}>
+          {hasMore ? (
+            <Button size="sm" disabled={loadingMore} onClick={() => void setSize(size + 1)}>
+              {loadingMore ? "読み込み中" : "さらに読み込む"}
+            </Button>
+          ) : null}
+          {loadingMore ? <Spinner label="読み込み中" /> : null}
+        </div>
+      </div>
+
+      {current && !isMobile ? (
+        <aside className={styles.detailPane} aria-label="詳細">
+          <Detail key={current} id={current} item={currentItem} onSelect={select} onFavorite={onFavorite} onDeleted={onDeleted} />
+        </aside>
+      ) : null}
+      {isMobile ? (
+        <MobileDetail open={!!selected} onClose={() => select(null)}>
+          {selected ? (
+            <Detail key={selected} id={selected} item={currentItem} onSelect={select} onFavorite={onFavorite} onDeleted={onDeleted} />
+          ) : null}
+        </MobileDetail>
+      ) : null}
+    </div>
+  );
+}
+
+// 詳細の SWR を外から書き換える（お気に入りの切り替え）
+function mutateDetail(key: string, fn: (d: LibraryImage | undefined) => LibraryImage | undefined) {
+  return globalMutate<LibraryImage>(key, fn, { revalidate: false });
+}
+
+function Thumb({ img, selected, onSelect }: { img: LibraryListItem; selected: boolean; onSelect: (id: string) => void }) {
+  const label = `${imageTitle(img)}${img.favorite ? "・お気に入り" : ""}${img.prompt_ja || img.prompt ? `（${img.prompt_ja || img.prompt}）` : ""}`;
+  return (
+    <button
+      type="button"
+      className={cx(styles.thumb, selected && styles.thumbOn)}
+      aria-pressed={selected}
+      aria-label={label}
+      data-testid="library-item"
+      data-image-id={img.id}
+      onClick={() => onSelect(img.id)}
+    >
+      {/* eslint-disable-next-line @next/next/no-img-element -- 縮小版は Backend が作る */}
+      <img src={img.thumb_url || thumbUrl(img.id)} alt="" loading="lazy" width={img.width} height={img.height} className={styles.thumbImg} />
+      {img.favorite ? (
+        <svg className={styles.thumbHeart} width="12" height="12" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+          <path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z" />
+        </svg>
+      ) : null}
+      {img.kind === "edited" ? <span className={styles.thumbKind}>編集</span> : null}
+    </button>
+  );
+}
+
+function Skeleton({ columns }: { columns: number }) {
+  return (
+    <ul className={styles.grid} style={{ "--cols": columns } as React.CSSProperties} aria-hidden="true">
+      {Array.from({ length: columns * 2 }, (_, i) => (
+        <li key={i}>
+          <div className={cx("img-placeholder shimmer", styles.thumbSkeleton)} />
+        </li>
+      ))}
+    </ul>
+  );
+}

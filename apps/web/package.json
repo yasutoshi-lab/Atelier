@@ -10,9 +10,10 @@
     "typecheck": "next typegen && tsc --noEmit",
     "test": "vitest run",
     "test:watch": "vitest",
-    "test:e2e": "node e2e/run.mjs && node e2e/run-generate.mjs",
+    "test:e2e": "node e2e/run.mjs && node e2e/run-generate.mjs && node e2e/run-library.mjs",
     "test:e2e:auth": "node e2e/run.mjs",
-    "test:e2e:generate": "node e2e/run-generate.mjs"
+    "test:e2e:generate": "node e2e/run-generate.mjs",
+    "test:e2e:library": "node e2e/run-library.mjs"
   },
   "dependencies": {
     "next": "16.4.5",

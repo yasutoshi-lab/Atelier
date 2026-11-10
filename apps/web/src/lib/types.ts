@@ -264,3 +264,84 @@ export type ServerStatus = {
   /** 生成の既定値（モデルが分からなければ Turbo の値） */
   defaults: { steps: number; cfg_scale: number };
 };
+
+// ── Phase 4: 編集・説明・ライブラリ・設定（設計 7 節）。正本は apps/api/app/router/images.py・jobs.py・me.py、
+//    app/service/library.py（ImageListItem・ImageDetail・LineageOut・DescriptionOut） ──
+
+export type EditMethod = "whole" | "mark";
+
+/** ライブラリの一覧の 1 件（ImageListItem。縮小版だけ） */
+export type LibraryListItem = {
+  id: string;
+  kind: ImageOut["kind"];
+  width: number;
+  height: number;
+  size: string | null;
+  seed: number | null;
+  prompt: string | null;
+  prompt_ja: string | null;
+  edit_method: EditMethod | string | null;
+  parent_image_id: string | null;
+  favorite: boolean;
+  created_at: string;
+  thumb_url: string;
+  description_count?: number;
+  description_excerpt?: string | null;
+};
+
+/** 画像の詳細（ImageDetail = ImageOut ＋ Phase 4 の項目。GET /api/images/{id}） */
+export type LibraryImage = ImageOut & {
+  sha256?: string;
+  negative_prompt?: string | null;
+  steps?: number | null;
+  cfg_scale?: number | null;
+  /** 編集の結果だけ（whole / mark と利用者の指示。送ったプロンプトは prompt） */
+  edit_method?: EditMethod | string | null;
+  edit_instruction?: string | null;
+  /** 編集の元（系譜） */
+  parent_image_id?: string | null;
+  favorite?: boolean;
+  /** 生成に渡した参考画像（渡した順） */
+  ref_image_ids?: string[];
+  /** 印で編集した結果の印の画像（kind=mark） */
+  mark_image_id?: string | null;
+  /** 説明文（新しい順） */
+  descriptions?: Description[];
+};
+
+/** GET /api/images?q=&kind=&from=&to=&size=&favorite=&cursor=&limit= */
+export type ImageList = { items: LibraryListItem[]; next_cursor: string | null };
+
+/** GET /api/images/{id}/lineage。親（編集の元）と子（この画像を元にした編集。古い順） */
+export type Lineage = { image: LibraryListItem; parent: LibraryListItem | null; children: LibraryListItem[] };
+
+/** 説明文（DescriptionOut） */
+export type Description = {
+  id: string;
+  image_id: string;
+  job_id: string | null;
+  /** 同じ説明文を共有する画像（まとめて説明したとき） */
+  image_ids?: string[];
+  prompt: string | null;
+  text: string;
+  max_tokens: number | null;
+  temperature: number | null;
+  truncated: boolean;
+  usage?: { prompt_tokens?: number; completion_tokens?: number; total_tokens?: number } | null;
+  created_at: string;
+};
+
+/** 編集のジョブ（JobOut に元画像と印の id が付く） */
+export type EditJob = Job & { source_image_id?: string | null; mark_image_id?: string | null };
+
+/** 受付の注意（編集の mark_not_circled・mark_ignored） */
+export type JobWarning = { kind: string; message: string };
+
+/** 編集・説明の受付の応答（JobAccepted ＋ warnings） */
+export type JobAcceptedWithWarnings = JobAccepted & { warnings?: JobWarning[] };
+
+/** POST /api/images/upload の応答 */
+export type UploadResult = { images: ImageOut[] };
+
+/** GET・PUT /api/me/settings（中身の形は画面が決める。app/(app)/settings/_lib/settings.ts） */
+export type SettingsEnvelope = { settings: Record<string, unknown> };

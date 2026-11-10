@@ -1,0 +1,698 @@
+/*
+ * 編集（/edit）。mocks/pc/02_edit.html・14_edit_result.html・mobile/05_edit.html。
+ * PC: 左に条件の列（元画像・場所・指示・送るプロンプト。下端に「編集する」）、右にキャンバスと系譜。
+ * モバイル（767px 以下）: 上にキャンバス、下に条件、「編集する」は画面の下に残す。
+ */
+
+.screen {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(var(--panel-w-min), var(--panel-w-max)) minmax(0, 1fr);
+}
+
+/* ── 左の列 ── */
+.panel {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  border-right: 1px solid var(--line);
+}
+
+.panelBody {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+  padding: 22px 22px 8px;
+}
+
+.block {
+  min-width: 0;
+}
+
+.labelRow {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 8px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--ink2);
+}
+
+.labelRow :global(.mono) {
+  font-size: 11px;
+  font-weight: 400;
+}
+
+.linkButton {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  font-size: 11px;
+  font-weight: 400;
+  cursor: pointer;
+}
+
+.linkButton:hover {
+  color: var(--ink);
+}
+
+.linkButton:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: var(--focus-offset);
+}
+
+.disabled {
+  opacity: 0.5;
+  pointer-events: none;
+}
+
+.source {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 52px;
+}
+
+.sourceThumb {
+  flex: none;
+  width: 48px;
+  height: 64px;
+  border-radius: 8px;
+  object-fit: cover;
+  background: var(--s2);
+}
+
+.sourceText {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  font-size: 13px;
+}
+
+.sourceText :global(.mono) {
+  font-size: 11px;
+}
+
+.sourceTitle {
+  font-weight: 500;
+}
+
+.sourceTools {
+  margin-top: 8px;
+}
+
+.errorText {
+  margin: 6px 0 0;
+  font-size: 11px;
+  color: var(--err);
+}
+
+.warn {
+  display: flex;
+  gap: 6px;
+  margin: 8px 0 0;
+  font-size: 11px;
+  line-height: 1.6;
+  color: var(--warn);
+}
+
+.warn svg {
+  flex: none;
+  margin-top: 2px;
+}
+
+/* 指示の枠（欄と翻訳のボタンを 1 つの枠に入れる。生成のプロンプトと同じ） */
+.promptBox {
+  border: 1px solid var(--line2);
+  border-radius: 10px;
+  background: var(--s1);
+}
+
+.promptBox:focus-within {
+  outline: var(--focus-ring);
+  outline-offset: var(--focus-offset);
+}
+
+.promptBoxInvalid {
+  border-color: rgba(240, 122, 110, 0.6);
+}
+
+.prompt {
+  border: 0;
+  background: transparent;
+  padding: 12px 14px 6px;
+  min-height: 120px;
+}
+
+.prompt:focus {
+  outline: none;
+}
+
+.prompt[readonly] {
+  color: var(--ink2);
+}
+
+.promptTools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  padding: 6px 8px;
+  border-top: 1px solid var(--line);
+}
+
+.translating {
+  margin-left: auto;
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.sendPrompt {
+  margin: 0;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--s1);
+  font-size: 12px;
+  line-height: 1.7;
+  color: var(--ink2);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.suffix {
+  color: var(--muted);
+}
+
+/* ── 送信 ── */
+.submitBar {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 16px 22px 20px;
+  border-top: 1px solid var(--line);
+  background: var(--bg);
+}
+
+.estimate {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.notice {
+  font-size: 12px;
+}
+
+/* ── 右: キャンバス ── */
+.stage {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 12px;
+  min-height: 64px;
+  padding: 12px 22px;
+  border-bottom: 1px solid var(--line);
+}
+
+.toolbarEnd {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-left: auto;
+}
+
+.pushRight {
+  margin-left: auto;
+}
+
+.doneLine {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+}
+
+.doneLine :global(.mono) {
+  font-size: 11px;
+}
+
+.dotOk {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--ok);
+}
+
+.jobLine {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: 100%;
+}
+
+.jobLineHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+  font-size: 13px;
+}
+
+.jobLineHead :global(.mono) {
+  font-size: 11px;
+}
+
+.jobNotice {
+  width: 100%;
+}
+
+.canvasArea {
+  position: relative;
+  display: flex;
+  height: max(360px, calc(100dvh - var(--header-h) - 300px));
+  padding: 20px 22px;
+  background-image: radial-gradient(rgba(255, 255, 255, 0.035) 1px, transparent 1px);
+  background-size: 16px 16px;
+}
+
+.canvasStage {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.canvasDraw {
+  cursor: crosshair;
+}
+
+.canvasView {
+  cursor: grab;
+}
+
+.canvasFrame {
+  position: absolute;
+  transform-origin: 0 0;
+  border-radius: var(--r-image);
+  overflow: hidden;
+  background: var(--s2);
+  box-shadow: var(--shadow-canvas);
+}
+
+.canvasImg,
+.canvasLayer {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.zoom {
+  position: absolute;
+  right: 8px;
+  top: 8px;
+  padding: 3px 8px;
+  border: 0;
+  border-radius: 6px;
+  background: rgba(14, 15, 17, 0.7);
+  color: var(--ink2);
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.zoom:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: var(--focus-offset);
+}
+
+.canvasHint {
+  margin: 0;
+  padding: 0 22px 12px;
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.emptyStage {
+  margin: auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  text-align: center;
+}
+
+.emptyStage p {
+  margin: 0;
+}
+
+.emptyTitle {
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.emptyActions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.uploadButton {
+  display: inline-flex;
+  align-items: center;
+  height: 32px;
+  padding: 0 12px;
+  border: 1px solid var(--line2);
+  border-radius: var(--r-control);
+  color: var(--ink);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.uploadButton:hover {
+  background: var(--s2);
+}
+
+/* ── 元画像と結果 ── */
+.compare {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 24px;
+}
+
+.compareOne {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  justify-content: center;
+}
+
+.compareFigure {
+  margin: 0;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+
+.compareFrame {
+  position: relative;
+  display: block;
+  max-width: 100%;
+  height: calc(100% - 28px);
+  padding: 0;
+  border: 0;
+  border-radius: var(--r-image);
+  overflow: hidden;
+  background: var(--s2);
+  box-shadow: var(--shadow-canvas);
+}
+
+button.compareFrame {
+  cursor: pointer;
+}
+
+.compareFrameOn {
+  box-shadow: 0 0 0 2px var(--ink), var(--shadow-canvas);
+}
+
+.compareImg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.caption {
+  font-size: 11px;
+}
+
+.resultActions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 0 22px 16px;
+}
+
+.actionLink {
+  display: inline-flex;
+  align-items: center;
+  height: 28px;
+  padding: 0 10px;
+  border: 1px solid var(--line2);
+  border-radius: var(--r-control);
+  color: var(--ink);
+  font-size: 12px;
+  text-decoration: none;
+}
+
+.actionLink:hover {
+  background: var(--s2);
+}
+
+/* ── 系譜 ── */
+.lineage {
+  padding: 14px 22px 18px;
+  border-top: 1px solid var(--line);
+}
+
+.lineageHead {
+  display: flex;
+  gap: 12px;
+  margin-bottom: 10px;
+  font-size: 12px;
+}
+
+.lineageList {
+  display: flex;
+  align-items: flex-start;
+  gap: 28px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  overflow-x: auto;
+}
+
+.lineageItem {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.lineageItem + .lineageItem::before {
+  content: "→";
+  position: absolute;
+  left: -20px;
+  top: 30px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.lineageThumb {
+  display: block;
+  width: 56px;
+  height: 72px;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  overflow: hidden;
+  background: var(--s2);
+}
+
+button.lineageThumb {
+  cursor: pointer;
+}
+
+button.lineageThumb:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: var(--focus-offset);
+}
+
+.lineageOn {
+  box-shadow: 0 0 0 2px var(--ink);
+}
+
+.lineageNext {
+  background: transparent;
+  border: 1px dashed var(--line2);
+}
+
+.lineageImg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.lineageLabel {
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.lineageLabelNow {
+  color: var(--ink);
+}
+
+/* ── PC とモバイルの出し分け ── */
+.mobileOnly {
+  display: none;
+}
+
+.pcOnlyInline {
+  display: inline;
+}
+
+.pcOnlyFlex {
+  display: inline-flex;
+}
+
+@media (max-width: 767px) {
+  .screen {
+    display: flex;
+    flex-direction: column;
+    min-height: 100%;
+    flex: 1 0 auto;
+  }
+
+  .panel {
+    display: contents;
+  }
+
+  .stage {
+    order: 1;
+  }
+
+  .panelBody {
+    order: 2;
+    flex: none;
+    gap: 18px;
+    padding: 16px;
+    border-top: 1px solid var(--line);
+  }
+
+  .submitBar {
+    order: 3;
+    position: sticky;
+    bottom: 0;
+    z-index: 2;
+    margin-top: auto;
+    gap: 8px;
+    padding: 10px 16px 12px;
+  }
+
+  .estimate {
+    font-size: 11px;
+  }
+
+  .pcOnly,
+  .pcOnlyInline,
+  .pcOnlyFlex {
+    display: none;
+  }
+
+  .mobileOnly {
+    display: inline;
+    margin-left: auto;
+  }
+
+  .toolbar {
+    min-height: 0;
+    padding: 12px 16px 10px;
+    border-bottom: 0;
+  }
+
+  .toolbar > :last-child:not(:first-child) {
+    margin-left: auto;
+  }
+
+  .canvasArea {
+    height: 58dvh;
+    padding: 0 16px;
+    background-image: none;
+  }
+
+  .canvasStage {
+    border-radius: var(--r-image);
+  }
+
+  .zoom {
+    top: auto;
+    bottom: 8px;
+  }
+
+  .canvasHint {
+    padding: 10px 16px 14px;
+  }
+
+  .prompt {
+    min-height: 0;
+    height: 96px;
+    font-size: var(--fs-prompt-mobile);
+    resize: none;
+  }
+
+  .compare {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 14px;
+  }
+
+  .canvasArea:has(.compare) {
+    height: auto;
+    padding: 0 16px 12px;
+  }
+
+  .compareFigure {
+    height: auto;
+  }
+
+  .compareFrame {
+    height: auto;
+    width: 100%;
+  }
+
+  .resultActions {
+    padding: 0 16px 14px;
+  }
+
+  .lineage {
+    padding: 12px 16px;
+  }
+}
+
+.markOverlay {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}

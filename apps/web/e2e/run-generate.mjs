@@ -40,6 +40,8 @@ const API_ORIGIN = `http://127.0.0.1:${PORT.api}`;
 const VLLM_URL = `http://127.0.0.1:${PORT.vllm}`;
 const DELAY = env.MOCK_VLLM_DELAY ?? "6";
 const LOGIN = env.E2E_LOGIN ?? "e2e-user";
+// 流す spec（run-library.mjs が e2e/library.spec.ts に変える）
+const SPEC = env.E2E_SPEC ?? "e2e/generate.spec.ts";
 
 if (PORT.vllm === 8091) {
   console.error("8091 は利用者の実機の vLLM。e2e のモックには別のポートを使ってください");
@@ -228,8 +230,8 @@ async function main() {
   // /login はログイン不要の画面なので、コンパイルが済めば 200 になる
   await waitFor("next dev", `${WEB_ORIGIN}/login`, { timeoutMs: 180_000 });
 
-  log("playwright test e2e/generate.spec.ts");
-  const res = spawnSync("pnpm", ["exec", "playwright", "test", "e2e/generate.spec.ts", ...playwrightArgs], {
+  log(`playwright test ${SPEC}`);
+  const res = spawnSync("pnpm", ["exec", "playwright", "test", SPEC, ...playwrightArgs], {
     cwd: WEB_DIR,
     env: { ...env, E2E_BASE_URL: WEB_ORIGIN, E2E_SESSION: session },
     stdio: "inherit",
