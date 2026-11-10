@@ -10,6 +10,7 @@ import { ServerStatus } from "@/components/header/ServerStatus";
 import { SessionNotice } from "@/components/header/SessionNotice";
 import styles from "./AppShell.module.css";
 import { HeaderSlotContext } from "./HeaderActions";
+import { JobNotifier } from "./JobNotifier";
 import { titleFor } from "./nav";
 import { Rail } from "./Rail";
 import { TabBar } from "./TabBar";
@@ -42,12 +43,13 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               </span>
             </div>
           </header>
-          <div className={styles.content}>{children}</div>
+          <main className={styles.content}>{children}</main>
           <footer className={styles.footer}>
             モデルと生成物は Qwen Research License に従い、非商用に限ります。
           </footer>
         </div>
         <TabBar />
+        <JobNotifier />
       </div>
     </HeaderSlotContext.Provider>
   );

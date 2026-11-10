@@ -41,7 +41,7 @@ export async function serverApi<T = unknown>(
       body: payload,
     });
   } catch {
-    throw new ApiError(0, "unknown", "Backend につながりませんでした");
+    throw new ApiError(0, "network", "Backend につながりませんでした");
   }
   if (!res.ok) throw await toApiError(res);
   if (res.status === 204) return undefined as T;

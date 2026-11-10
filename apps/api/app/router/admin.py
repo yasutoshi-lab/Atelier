@@ -39,6 +39,7 @@ from app.service.login import (
     normalize_login,
     still_permitted,
 )
+from app.service.usage import count_usage, user_usage
 
 router = APIRouter(prefix="/api/admin", tags=["admin"])
 
@@ -62,7 +63,7 @@ async def _actors(db: DbSession, ids: set[uuid.UUID | None]) -> dict[uuid.UUID, 
 
 
 class AdminUserRow(UserOut):
-    # 今日の使用量（Phase 3 でジョブから数える。いまは 0）
+    # 今日の生成・編集の枚数（日本時間。app/service/usage.py）
     usage_today: int
     disabled_at: datetime | None
 
@@ -71,14 +72,17 @@ class UserList(BaseModel):
     users: list[AdminUserRow]
 
 
-def _row(user: User) -> AdminUserRow:
-    return AdminUserRow(**user_out(user).model_dump(), usage_today=0, disabled_at=user.disabled_at)
+def _row(user: User, usage_today: int = 0) -> AdminUserRow:
+    return AdminUserRow(
+        **user_out(user).model_dump(), usage_today=usage_today, disabled_at=user.disabled_at
+    )
 
 
 @router.get("/users")
 async def list_users(_: AdminUser, db: DbSession) -> UserList:
     users = (await db.scalars(select(User).order_by(User.created_at))).all()
-    return UserList(users=[_row(u) for u in users])
+    usage = await count_usage(db, [u.id for u in users])
+    return UserList(users=[_row(u, usage[u.id].today if u.id in usage else 0) for u in users])
 
 
 class UserPatch(BaseModel):
@@ -109,7 +113,7 @@ async def patch_user(
     elif body.disabled is False:
         user.disabled_at = None
     await db.flush()
-    return _row(user)
+    return _row(user, (await user_usage(db, user.id)).today)
 
 
 class PasswordResetIn(BaseModel):

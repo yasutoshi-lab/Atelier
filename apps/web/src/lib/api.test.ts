@@ -71,7 +71,7 @@ describe("api", () => {
 
   it("通信できなければ status 0 の ApiError", async () => {
     fetchMock.mockRejectedValue(new TypeError("Failed to fetch"));
-    await expect(api("/api/me")).rejects.toMatchObject({ status: 0, kind: "unknown" });
+    await expect(api("/api/me")).rejects.toMatchObject({ status: 0, kind: "network" });
   });
 
   it("401 は今のパスを next に付けてログインへ送る", async () => {

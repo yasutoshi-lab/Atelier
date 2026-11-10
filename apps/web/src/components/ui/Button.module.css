@@ -108,9 +108,13 @@
 }
 
 @media (max-width: 767px) {
-  /* モバイルの押せる大きさ（36 px 以上、主な操作は 44 px） */
-  .sm,
-  .md {
+  /* モバイルの押せる大きさ（ui-requirements 6.3 節）。sm（補助の操作）は 36 px、
+     md（既定。行の操作・ログアウトなど主な操作）と lg は 44 px */
+  .sm {
     min-height: 36px;
+  }
+
+  .md {
+    min-height: 44px;
   }
 }

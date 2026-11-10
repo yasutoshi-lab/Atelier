@@ -6,7 +6,7 @@
 import { useId } from "react";
 import { cx, describedBy, Field, Segmented, TextInput } from "@/components/ui";
 import type { Aspect, GenerateFormState } from "@/lib/persist";
-import type { FormErrors } from "./form";
+import { COUNT_CHOICES, COUNT_MAX, effectiveCount, hasCustomSize, SIDE_MAX, SIDE_STEP, type FormErrors } from "./form";
 import styles from "./generate.module.css";
 
 const ASPECT_OPTIONS: Array<{ value: Aspect; label: string; full: string; w: number; h: number }> = [
@@ -44,7 +44,9 @@ export function Options({ form, onChange, errors, dims, defaults, variant, disab
   ]
     .filter(Boolean)
     .join(" · ");
-  const detailsOpen = !!(errors.steps || errors.cfg);
+  const custom = hasCustomSize(form);
+  const counting = !!form.count.trim();
+  const detailsOpen = !!(errors.steps || errors.cfg || errors.width || errors.height || errors.count || custom || counting);
 
   return (
     <fieldset className={styles.options} disabled={disabled}>
@@ -52,7 +54,10 @@ export function Options({ form, onChange, errors, dims, defaults, variant, disab
       <div>
         <div className={styles.labelRow}>
           <span id={`${id}-ar`}>縦横比</span>
-          <span className="muted mono">{dims ? `${dims[0]} × ${dims[1]}` : "参考画像から決めます"}</span>
+          <span className="muted mono">
+            {dims ? `${dims[0]} × ${dims[1]}` : "参考画像から決めます"}
+            {custom ? " · 直接入力" : ""}
+          </span>
         </div>
         <div role="group" aria-labelledby={`${id}-ar`} className={cx(styles.aspects, sheet && styles.aspectsSheet)}>
           {ASPECT_OPTIONS.map((o) => (
@@ -60,9 +65,11 @@ export function Options({ form, onChange, errors, dims, defaults, variant, disab
               key={o.value}
               type="button"
               className={styles.aspect}
-              aria-pressed={form.aspect === o.value}
-              aria-label={o.value === "ref" ? "参考画像に合わせる" : o.full}
-              onClick={() => onChange({ aspect: o.value })}
+              aria-pressed={!custom && form.aspect === o.value}
+              // 見えている文字を名前に含める（WCAG 2.5.3）。シートは「参考に合わせる」と書いてあるのでそのまま
+              aria-label={sheet ? undefined : o.value === "ref" ? "参考画像に合わせる" : o.full}
+              // プリセットを選んだら、直接入れた幅・高さは外す
+              onClick={() => onChange({ aspect: o.value, width: "", height: "" })}
             >
               <span
                 className={cx(styles.frame, o.value === "ref" && styles.frameDashed)}
@@ -80,7 +87,13 @@ export function Options({ form, onChange, errors, dims, defaults, variant, disab
           <div className={styles.labelRow}>
             <span id={`${id}-n`}>枚数</span>
           </div>
-          <Segmented labelledBy={`${id}-n`} options={COUNT_OPTIONS} value={form.n} onChange={(n) => onChange({ n })} />
+          {/* 5 枚以上を詳細で入れているときは、どれも選んでいない形にする */}
+          <Segmented
+            labelledBy={`${id}-n`}
+            options={COUNT_OPTIONS}
+            value={counting ? 0 : form.n}
+            onChange={(n) => onChange({ n, count: "" })}
+          />
         </div>
         <Field id={`${id}-seed`} label="シード" error={errors.seed}>
           <TextInput
@@ -102,6 +115,52 @@ export function Options({ form, onChange, errors, dims, defaults, variant, disab
           詳細<span className="muted mono">{summary}</span>
         </summary>
         <div className={styles.detailsBody}>
+          <div className={styles.twoCols}>
+            <Field id={`${id}-width`} label="幅" hint={`${SIDE_STEP} の倍数 · ${SIDE_MAX} まで`} error={errors.width}>
+              <TextInput
+                id={`${id}-width`}
+                mono
+                inputMode="numeric"
+                autoComplete="off"
+                placeholder={dims ? String(dims[0]) : "自動"}
+                value={form.width}
+                invalid={!!errors.width}
+                aria-describedby={describedBy(`${id}-width`, { hint: true, error: errors.width })}
+                onChange={(e) => onChange({ width: e.currentTarget.value })}
+              />
+            </Field>
+            <Field id={`${id}-height`} label="高さ" hint="入れると縦横比の選択より優先" error={errors.height}>
+              <TextInput
+                id={`${id}-height`}
+                mono
+                inputMode="numeric"
+                autoComplete="off"
+                placeholder={dims ? String(dims[1]) : "自動"}
+                value={form.height}
+                invalid={!!errors.height}
+                aria-describedby={describedBy(`${id}-height`, { hint: true, error: errors.height })}
+                onChange={(e) => onChange({ height: e.currentTarget.value })}
+              />
+            </Field>
+          </div>
+          <Field
+            id={`${id}-count`}
+            label="枚数（5 枚以上）"
+            hint={`${COUNT_CHOICES + 1}〜${COUNT_MAX}。入れると上の枚数の選択より優先`}
+            error={errors.count}
+          >
+            <TextInput
+              id={`${id}-count`}
+              mono
+              inputMode="numeric"
+              autoComplete="off"
+              placeholder={String(effectiveCount(form))}
+              value={form.count}
+              invalid={!!errors.count}
+              aria-describedby={describedBy(`${id}-count`, { hint: true, error: errors.count })}
+              onChange={(e) => onChange({ count: e.currentTarget.value })}
+            />
+          </Field>
           <div className={styles.twoCols}>
             <Field id={`${id}-steps`} label="ステップ数" error={errors.steps}>
               <TextInput
@@ -148,6 +207,6 @@ export function Options({ form, onChange, errors, dims, defaults, variant, disab
 
 /** モバイルの「条件」の行に出す要約（「3:4 · 2 枚 · seed ランダム」） */
 export function optionsSummary(form: GenerateFormState): string {
-  const ar = form.aspect === "ref" ? "参考" : form.aspect;
-  return `${ar} · ${form.n} 枚 · seed ${form.seed.trim() || "ランダム"}`;
+  const ar = hasCustomSize(form) ? `${form.width.trim() || "?"}×${form.height.trim() || "?"}` : form.aspect === "ref" ? "参考" : form.aspect;
+  return `${ar} · ${effectiveCount(form)} 枚 · seed ${form.seed.trim() || "ランダム"}`;
 }

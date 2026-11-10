@@ -111,13 +111,12 @@ function SignupFields({ info, next }: { info: SignupInfo; next: string }) {
       if (err instanceof ApiError && err.kind === "invalid") {
         const nameErr = err.fields.find((f) => f.loc.includes("display_name"));
         if (nameErr) {
-          setErrors({ displayName: "表示名を確かめてください。" });
+          setErrors({ displayName: errorMessage("invalid", "display_name") });
           setPending(false);
           return;
         }
       }
-      const expired = err instanceof ApiError && (err.status === 401 || err.kind === "signup_expired");
-      setFailure(expired ? errorMessage("signup_expired") : describeError(err));
+      setFailure(describeError(err, "signup"));
       setPending(false);
     }
   }

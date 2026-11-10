@@ -8,7 +8,7 @@
 import { useCallback, useRef, useState } from "react";
 import { Button, describedBy, Dialog, Field } from "@/components/ui";
 import { ApiError, api } from "@/lib/api";
-import { describeError } from "@/lib/errors";
+import { describeError, errorMessage } from "@/lib/errors";
 import type { Me } from "@/lib/types";
 import { PasswordInput } from "@/app/(auth)/_components/AuthUi";
 import { githubStartUrl, navigation } from "@/app/(auth)/_lib/auth";
@@ -99,7 +99,7 @@ function ReauthDialog({
     } catch (err) {
       setError(
         err instanceof ApiError && (err.status === 401 || err.status === 403)
-          ? "パスワードが違います。"
+          ? errorMessage("invalid_credentials", "reauth")
           : describeError(err),
       );
     } finally {

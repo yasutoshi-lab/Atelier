@@ -10,10 +10,11 @@
     "typecheck": "next typegen && tsc --noEmit",
     "test": "vitest run",
     "test:watch": "vitest",
-    "test:e2e": "node e2e/run.mjs && node e2e/run-generate.mjs && node e2e/run-library.mjs",
+    "test:e2e": "node e2e/run.mjs && node e2e/run-generate.mjs && node e2e/run-library.mjs && node e2e/run-polish.mjs",
     "test:e2e:auth": "node e2e/run.mjs",
     "test:e2e:generate": "node e2e/run-generate.mjs",
-    "test:e2e:library": "node e2e/run-library.mjs"
+    "test:e2e:library": "node e2e/run-library.mjs",
+    "test:e2e:polish": "node e2e/run-polish.mjs"
   },
   "dependencies": {
     "next": "16.4.5",
@@ -23,6 +24,7 @@
     "swr": "^2.5.1"
   },
   "devDependencies": {
+    "@axe-core/playwright": "^4.14.0",
     "@playwright/test": "^1.65.0",
     "@testing-library/dom": "^10.4.2",
     "@testing-library/jest-dom": "^7.0.1",

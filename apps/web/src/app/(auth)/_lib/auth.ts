@@ -1,6 +1,7 @@
 // ログイン系の画面とアカウント画面が使う決まりごと（ui-requirements 4 節、app-architecture 5.4 節）。
 // 画面を持たない純粋な関数だけを置く（単体テストは auth.test.ts）。
 
+import { ERROR_MESSAGES, errorMessage } from "@/lib/errors";
 import { safeNext } from "@/lib/routes";
 
 /** パスワードの決まり（12 文字以上。種類は問わない）。 */
@@ -83,36 +84,33 @@ export function parseLoginResult(params: { error?: string | null; result?: strin
 
 export type ResultNotice = { tone: "err" | "neutral" | "ok"; text: string; login?: string | null };
 
-/** 結果の表示（文言と色）。not_registered は GitHub のユーザー名を添える（管理者が追加できるように）。 */
+/** not_registered の文の、「この GitHub アカウント（octocat）は、」に続く部分。 */
+export const NOT_REGISTERED_TAIL = ERROR_MESSAGES.not_registered.replace(/^この GitHub アカウントは、/, "");
+
+/**
+ * 結果の表示（文言と色）。失敗の文言は src/lib/errors.ts の kind の文。
+ * not_registered は GitHub のユーザー名を添える（管理者が追加できるように）ので、text は
+ * 「この GitHub アカウント（…）は、」に続く部分（NOT_REGISTERED_TAIL）。
+ */
 export function loginResultNotice(result: LoginResult, login?: string | null): ResultNotice {
   switch (result) {
     case "not_registered":
-      return {
-        tone: "err",
-        text: "このサーバーの利用者として登録されていません。管理者に連絡してください。",
-        login: login && isGithubLogin(login) ? login : null,
-      };
+      return { tone: "err", text: NOT_REGISTERED_TAIL, login: login && isGithubLogin(login) ? login : null };
     case "account_disabled":
-      return { tone: "err", text: "このアカウントは無効になっています。管理者に連絡してください。" };
+      return { tone: "err", text: errorMessage("disabled") };
     case "github_cancelled":
-      return { tone: "neutral", text: "GitHub でのログインを取りやめました。" };
+      return { tone: "neutral", text: errorMessage("cancelled") };
     case "github_unreachable":
-      return {
-        tone: "err",
-        text: "GitHub につながりません。ネットワークを確認するか、管理者に連絡してください。下のメールアドレスでもログインできます。",
-      };
+      return { tone: "err", text: errorMessage("github_unreachable", "login") };
     case "github_not_configured":
-      return {
-        tone: "neutral",
-        text: "このサーバーでは GitHub でのログインが設定されていません。メールアドレスでログインしてください。",
-      };
+      return { tone: "neutral", text: errorMessage("github_not_configured") };
     case "password_reset":
       return { tone: "ok", text: "パスワードを変えました。新しいパスワードでログインしてください。" };
     case "logged_out":
       return { tone: "neutral", text: "ログアウトしました。GitHub からはログアウトしていません。" };
     case "invalid_state":
     default:
-      return { tone: "err", text: "ログインをやり直してください。" };
+      return { tone: "err", text: errorMessage("state_invalid") };
   }
 }
 

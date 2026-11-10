@@ -39,6 +39,7 @@ from app.service.login import (
     record_failure,
     require_recent_reauth,
 )
+from app.service.usage import user_usage
 
 router = APIRouter(prefix="/api/me", tags=["me"])
 
@@ -47,7 +48,8 @@ EMAIL_IN_USE = "このメールアドレスはほかの利用者が使ってい�
 
 
 class Usage(BaseModel):
-    # 今日・今週の枚数（Phase 3 でジョブから数える。いまは 0）
+    # 今日・今週の生成・編集の枚数（日本時間の 0:00・月曜 0:00 から。app/service/usage.py）。
+    # 上限は null なら「上限なし」
     today: int
     week: int
     daily_limit: int | None
@@ -62,12 +64,18 @@ class MeResponse(BaseModel):
 
 
 @router.get("")
-async def get_me(user: CurrentUser, session: CurrentSession) -> MeResponse:
+async def get_me(user: CurrentUser, session: CurrentSession, db: DbSession) -> MeResponse:
+    count = await user_usage(db, user.id)
     return MeResponse(
         user=user_out(user),
         role=user.role,
         session=session_info(session),
-        usage=Usage(today=0, week=0, daily_limit=user.daily_limit, weekly_limit=user.weekly_limit),
+        usage=Usage(
+            today=count.today,
+            week=count.week,
+            daily_limit=user.daily_limit,
+            weekly_limit=user.weekly_limit,
+        ),
     )
 
 
@@ -108,7 +116,7 @@ async def patch_me(
                     raise ApiError(409, "email_in_use", EMAIL_IN_USE)
             user.email = email
     await db.flush()
-    return await get_me(user, session)
+    return await get_me(user, session, db)
 
 
 # ---------------------------------------------------------------- パスワード
@@ -232,7 +240,7 @@ async def github_unlink(user: CurrentUser, session: CurrentSession, db: DbSessio
     user.github_login = None
     user.github_avatar_url = None
     await db.flush()
-    return await get_me(user, session)
+    return await get_me(user, session, db)
 
 
 # ---------------------------------------------------------------- セッション

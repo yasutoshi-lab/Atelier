@@ -6,7 +6,7 @@ import { useRef, useState } from "react";
 import useSWR from "swr";
 import { Button, ButtonLink, Checkbox, describedBy, Field, Notice } from "@/components/ui";
 import { ApiError, api } from "@/lib/api";
-import { describeError } from "@/lib/errors";
+import { describeError, errorMessage } from "@/lib/errors";
 import type { ResetInfo } from "@/lib/types";
 import { AccessNote, AuthHead, authStyles as s, PasswordInput } from "../../../../_components/AuthUi";
 import { PASSWORD_RULE, validateConfirm, validateNewPassword } from "../../../../_lib/auth";
@@ -55,7 +55,7 @@ export function ResetForm({ token }: { token: string }) {
     } catch (err) {
       if (isInvalidTokenError(err)) setRejected(true);
       else if (err instanceof ApiError && err.kind === "invalid" && err.fields.some((f) => f.loc.includes("password")))
-        setErrors({ password: "12 文字以上にしてください。" });
+        setErrors({ password: errorMessage("invalid", "new_password") });
       else setFailure(describeError(err));
       setPending(false);
     }
@@ -65,9 +65,7 @@ export function ResetForm({ token }: { token: string }) {
     return (
       <div className={s.column}>
         <AuthHead title="新しいパスワード" />
-        <Notice tone="err" title="このリンクは使えません">
-          期限が切れたか、すでに使われています。もう一度手続きしてください。
-        </Notice>
+        <Notice tone="err">{errorMessage("token_invalid")}</Notice>
         <ButtonLink href="/password/forgot" variant="primary" size="lg" block>
           再設定をやり直す
         </ButtonLink>

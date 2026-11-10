@@ -1,0 +1,207 @@
+// モバイル（390×844。iPhone 13 相当の幅・タッチ）で 生成 → ジョブ → ライブラリ → アカウント の流れを通す
+// （実装計画 Phase 6、ui-requirements 6.3・6.5 節）。押す部分の大きさも確かめる:
+//   - 主な操作のボタンとタブバーは 44×44 px 以上（6.3 節「モバイルの主なボタン」）
+//   - それ以外の押せる部分は 24×24 px 以上（WCAG 2.2 の 2.5.8。行の中の文字リンクは除く）
+// 起こし方は e2e/run-polish.mjs（モック vLLM・Backend・next dev・db。ログインは tests/seed_session.py の Cookie）。
+
+import { expect, test, type Locator, type Page } from "@playwright/test";
+
+const SESSION = process.env.E2E_SESSION ?? "";
+const SHOTS = process.env.E2E_SCREENSHOTS ?? "";
+
+test.skip(!SESSION, "E2E_SESSION（tests.seed_session の出力）が要る。node e2e/run-polish.mjs から流す");
+
+test.use({
+  viewport: { width: 390, height: 844 },
+  deviceScaleFactor: 3,
+  isMobile: true,
+  hasTouch: true,
+  channel: "chrome",
+});
+
+test.beforeEach(async ({ context, baseURL }) => {
+  await context.addCookies([
+    { name: "atelier_session", value: SESSION, url: baseURL!, httpOnly: true, sameSite: "Lax" },
+  ]);
+});
+
+const PRIMARY = 44;
+const MINIMUM = 24;
+
+/** 1 つの部品が size×size 以上か。 */
+async function expectTapSize(target: Locator, size = PRIMARY) {
+  await expect(target).toBeVisible();
+  const box = await target.boundingBox();
+  expect(box, "見えている部品の大きさが取れない").not.toBeNull();
+  expect.soft(Math.round(box!.width), `${await describe(target)} の幅`).toBeGreaterThanOrEqual(size);
+  expect.soft(Math.round(box!.height), `${await describe(target)} の高さ`).toBeGreaterThanOrEqual(size);
+}
+
+async function describe(target: Locator): Promise<string> {
+  return target.evaluate((el) => {
+    const label = el.getAttribute("aria-label") ?? el.textContent?.trim().slice(0, 30) ?? "";
+    return `<${el.tagName.toLowerCase()}>「${label}」`;
+  });
+}
+
+/**
+ * 画面に見えている押せる部分（button・リンク・入力の付属）がすべて 24×24 px 以上か（WCAG 2.2 の 2.5.8）。
+ * 文の中のリンク（前後に文字が続く inline の a）は 2.5.8 の例外なので除く。
+ */
+async function expectMinimumTargets(page: Page) {
+  const small = await page.evaluate((min) => {
+    const out: string[] = [];
+    const els = document.querySelectorAll<HTMLElement>(
+      'button, a[href], [role="button"], [role="tab"], input[type="checkbox"], input[type="radio"], select, summary',
+    );
+    for (const el of els) {
+      const rect = el.getBoundingClientRect();
+      if (rect.width === 0 || rect.height === 0) continue;
+      const style = getComputedStyle(el);
+      if (style.visibility === "hidden" || el.closest("[hidden], [aria-hidden='true'], dialog:not([open])")) continue;
+      // 画面の外（横スクロールの先など）は対象外
+      if (rect.bottom < 0 || rect.top > innerHeight * 3 || rect.right < 0 || rect.left > innerWidth) continue;
+      // 文の中のリンク
+      if (el.tagName === "A" && style.display === "inline") continue;
+      // チェックボックス・ラジオはラベルごと押せる（ラベルの大きさで見る）
+      let r = rect;
+      if (el instanceof HTMLInputElement) {
+        const label = el.closest("label") ?? (el.id ? document.querySelector(`label[for="${el.id}"]`) : null);
+        if (label) r = label.getBoundingClientRect();
+      }
+      if (Math.round(r.width) < min || Math.round(r.height) < min) {
+        const name = el.getAttribute("aria-label") ?? el.textContent?.trim().slice(0, 24) ?? el.tagName;
+        out.push(`${el.tagName.toLowerCase()}「${name}」${Math.round(r.width)}×${Math.round(r.height)}`);
+      }
+    }
+    return out;
+  }, MINIMUM);
+  expect.soft(small, `${new URL(page.url()).pathname} の 24 px 未満の押せる部分`).toEqual([]);
+}
+
+/** 下のタブバー（モバイル）。PC のアイコン列も同じ名前なので、見えているほう */
+function tabBar(page: Page) {
+  return page.getByRole("navigation", { name: "メイン" }).locator("visible=true");
+}
+
+async function shot(page: Page, name: string) {
+  if (SHOTS) await page.screenshot({ path: `${SHOTS}/mobile-${name}.png` });
+}
+
+test("モバイルで 生成 → ジョブ → ライブラリ → アカウント", async ({ page }) => {
+  const before = (await (await page.request.get("/api/me")).json()) as { usage: { today: number; week: number } };
+
+  // ── 生成 ──
+  await page.goto("/");
+  const tabs = tabBar(page);
+  await expect(tabs.getByRole("link")).toHaveCount(4);
+  for (const name of ["生成", "ジョブ", "ライブラリ", "アカウント"]) {
+    await expectTapSize(tabs.getByRole("link", { name }));
+  }
+  await expect(tabs.getByRole("link", { name: "生成" })).toHaveAttribute("aria-current", "page");
+  // タブバーは画面の下端（安全領域の分だけ上がる）
+  const barBox = (await tabs.boundingBox())!;
+  expect(barBox.y + barBox.height).toBeLessThanOrEqual(844);
+  expect(barBox.y + barBox.height).toBeGreaterThan(844 - 4);
+
+  const prompt = page.getByRole("textbox", { name: "プロンプト" });
+  await prompt.fill(`e2e mobile: 雨上がりの路地裏 ${Date.now()}`);
+  const submit = page.getByRole("button", { name: /生成する/ });
+  await expectTapSize(submit);
+  // 「生成」ボタンはスクロールしなくても見えている（6.5 節）
+  const submitBox = (await submit.boundingBox())!;
+  expect(submitBox.y + submitBox.height).toBeLessThanOrEqual(barBox.y + 1);
+
+  // 条件はボトムシート
+  const conditions = page.getByRole("button", { name: /^条件/ });
+  await expectTapSize(conditions);
+  await conditions.tap();
+  const sheet = page.getByRole("dialog", { name: "条件" });
+  await expect(sheet).toBeVisible();
+  const two = sheet.getByRole("group", { name: "枚数" }).getByRole("button", { name: "2" });
+  await expectTapSize(two);
+  await two.tap();
+  await expect(two).toHaveAttribute("aria-pressed", "true");
+  await expectMinimumTargets(page);
+  await shot(page, "options-sheet");
+  const ok = sheet.getByRole("button", { name: "決定" });
+  await expectTapSize(ok);
+  await ok.tap();
+  await expect(sheet).toBeHidden();
+  await expect(conditions).toContainText("2 枚");
+
+  await expectMinimumTargets(page);
+  await submit.tap();
+  const results = page.getByTestId("result-image");
+  await expect(results).toHaveCount(2, { timeout: 60_000 });
+  // 結果は 2 列（6.5 節）
+  const [a, b] = [(await results.nth(0).boundingBox())!, (await results.nth(1).boundingBox())!];
+  expect(Math.abs(a.y - b.y)).toBeLessThan(2);
+  expect(b.x).toBeGreaterThan(a.x);
+  await expectMinimumTargets(page);
+  await shot(page, "generate-done");
+
+  // ── ジョブ ──
+  await tabs.getByRole("link", { name: "ジョブ" }).tap();
+  await expect(page).toHaveURL(/\/jobs$/);
+  await expect(tabs.getByRole("link", { name: "ジョブ" })).toHaveAttribute("aria-current", "page");
+  const item = page.getByTestId("job-item").first();
+  await expect(item).toHaveAttribute("data-status", "done");
+  await expect(item).toContainText("生成 · 2 枚");
+  const view = item.getByRole("link", { name: "見る" });
+  await expectTapSize(view);
+  await expectMinimumTargets(page);
+  await shot(page, "jobs");
+
+  // ── ライブラリ ──
+  await tabs.getByRole("link", { name: "ライブラリ" }).tap();
+  await expect(page).toHaveURL(/\/library/);
+  const thumbs = page.getByTestId("library-item");
+  await expect(thumbs.first()).toBeVisible();
+  await expectTapSize(thumbs.first());
+  await expectMinimumTargets(page);
+  await shot(page, "library");
+  await thumbs.first().tap();
+  const detail = page.getByRole("dialog", { name: "画像の詳細" });
+  await expect(detail).toBeVisible();
+  await expect(detail).toContainText("e2e mobile");
+  await expectMinimumTargets(page);
+  await shot(page, "library-detail");
+  await page.keyboard.press("Escape");
+  await expect(detail).toBeHidden();
+
+  // ── アカウント ──
+  await tabs.getByRole("link", { name: "アカウント" }).tap();
+  await expect(page).toHaveURL(/\/account$/);
+  const usage = page.getByRole("region", { name: "使用量" });
+  await expect(usage).toBeVisible();
+  // 生成した 2 枚が今日・今週に足されている（上限は既定で無い）
+  await expect(usage.getByRole("definition").nth(0)).toHaveText(`${before.usage.today + 2} / 上限なし`);
+  await expect(usage.getByRole("definition").nth(1)).toHaveText(`${before.usage.week + 2} / 上限なし`);
+  for (const name of [/^設定/, /^管理/]) await expectTapSize(page.getByRole("link", { name }));
+  await expectTapSize(page.getByRole("button", { name: "ログアウト" }));
+  await expectMinimumTargets(page);
+  await shot(page, "account");
+
+  // ── 画面の外で終わったジョブの知らせ（5.2 節）: ライブラリにいる間に 1 枚生成が終わる ──
+  await tabs.getByRole("link", { name: "ライブラリ" }).tap();
+  await expect(page).toHaveURL(/\/library/);
+  // SSE の接続を待ってから送る（待ち → 完了 の変化を画面が受け取れるように）
+  await page.waitForLoadState("networkidle");
+  const res = await page.request.post("/api/jobs/generate", {
+    multipart: { prompt: "e2e mobile: notice", size: "512x512", n: "1" },
+    headers: { Origin: new URL(page.url()).origin },
+  });
+  expect(res.status()).toBe(201);
+  const toast = page.getByRole("status").filter({ hasText: "が終わりました" });
+  await expect(toast).toBeVisible({ timeout: 60_000 });
+  await expectTapSize(toast.getByRole("link", { name: "結果を見る" }));
+  const jobsTab = tabs.getByRole("link", { name: /ジョブ/ });
+  await expect(jobsTab).toContainText("1 件の新しい結果");
+  await shot(page, "job-notice");
+  // 数秒で消える（完了の知らせは控えめに）
+  await expect(toast).toBeHidden({ timeout: 10_000 });
+  await jobsTab.tap();
+  await expect(page).toHaveURL(/\/jobs$/);
+  await expect(jobsTab).not.toContainText("新しい結果");
+});

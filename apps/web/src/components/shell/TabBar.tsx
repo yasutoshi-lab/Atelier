@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import styles from "./AppShell.module.css";
+import { JobsBadge } from "./JobNotifier";
 import { isActive, TAB_ITEMS } from "./nav";
 
 /** モバイルの下のタブバー（生成・ジョブ・ライブラリ・アカウント）。 */
@@ -21,6 +22,7 @@ export function TabBar() {
           >
             <item.Icon size={20} />
             {item.label}
+            {item.href === "/jobs" ? <JobsBadge /> : null}
           </Link>
         );
       })}

@@ -43,8 +43,9 @@
 }
 
 @media (max-width: 767px) {
+  /* 枚数・描く／見るなどの主な選択（6.3 節の 44 px） */
   .option {
-    height: 38px;
+    height: 44px;
     font-size: 13px;
   }
 }

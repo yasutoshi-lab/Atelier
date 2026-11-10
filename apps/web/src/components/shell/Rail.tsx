@@ -7,6 +7,7 @@ import { cx } from "@/components/ui";
 import { useMe } from "@/lib/me";
 import styles from "./AppShell.module.css";
 import { LogoMark } from "./icons";
+import { JobsBadge } from "./JobNotifier";
 import { ADMIN_ITEM, isActive, RAIL_ITEMS, SETTINGS_ITEM, type NavItem } from "./nav";
 
 function RailLink({ item, pathname, className }: { item: NavItem; pathname: string; className?: string }) {
@@ -19,6 +20,7 @@ function RailLink({ item, pathname, className }: { item: NavItem; pathname: stri
     >
       <item.Icon size={18} />
       {item.label}
+      {item.href === "/jobs" ? <JobsBadge /> : null}
     </Link>
   );
 }

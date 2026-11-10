@@ -141,4 +141,43 @@ describe("GenerateScreen", () => {
     await user.click(await screen.findByRole("button", { name: /生成する/ }));
     expect(await screen.findByRole("alert")).toHaveTextContent("待ち行列にあなたのジョブが 5 件あります");
   });
+
+  it("幅・高さと 5 枚以上を詳細で入れると、プリセットの選択が外れ、その値で送る", async () => {
+    localStorage.setItem(FORM_STORAGE_KEY, JSON.stringify({ ...DEFAULT_FORM, prompt: "a cat", aspect: "16:9", n: 2 }));
+    let sent: FormData | null = null;
+    routes((url, init) => {
+      if (url === "/api/jobs/generate") {
+        sent = init?.body as FormData;
+        return json({ job: job(), queue: { position: 0, eta_seconds: 40 } }, 201);
+      }
+    });
+    const user = userEvent.setup();
+    renderScreen();
+    const preset = (await screen.findAllByRole("button", { name: "16:9" }))[0];
+    expect(preset).toHaveAttribute("aria-pressed", "true");
+
+    await user.type(screen.getAllByLabelText("幅")[0], "1000");
+    await user.type(screen.getAllByLabelText("高さ")[0], "640");
+    expect(preset).toHaveAttribute("aria-pressed", "false");
+    await user.type(screen.getAllByLabelText("枚数（5 枚以上）")[0], "8");
+    expect(screen.getAllByRole("button", { name: "2" })[0]).toHaveAttribute("aria-pressed", "false");
+
+    // 32 の倍数でなければ送らず、欄のそばに直し方を出す
+    await user.click(screen.getByRole("button", { name: /生成する/ }));
+    expect((await screen.findAllByText(/32 の倍数にしてください（例: 992）/))[0]).toBeInTheDocument();
+    expect(sent).toBeNull();
+
+    await user.clear(screen.getAllByLabelText("幅")[0]);
+    await user.type(screen.getAllByLabelText("幅")[0], "1536");
+    await user.click(screen.getByRole("button", { name: /生成する/ }));
+    await waitFor(() => expect(sent).not.toBeNull());
+    expect(sent!.get("size")).toBe("1536x640");
+    expect(sent!.get("n")).toBe("8");
+    expect(JSON.parse(localStorage.getItem(FORM_STORAGE_KEY)!)).toMatchObject({ width: "1536", height: "640", count: "8" });
+
+    // プリセットを選び直すと、直接入れた幅・高さは外れる
+    await user.click(preset);
+    expect(preset).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getAllByLabelText("幅")[0]).toHaveValue("");
+  });
 });
