@@ -1,0 +1,96 @@
+/*
+ * 全体の CSS 変数と地の指定。値の正本は doc/design/mocks/pc/*.html の :root と
+ * doc/design/mocks/README.md の 3〜5 節。部品の CSS は各画面の CSS Modules に書く。
+ * テーマはダークのみ（ライトは M2）。color-scheme: dark でフォーム部品も暗くする。
+ */
+
+:root {
+  color-scheme: dark;
+
+  /* 色（README 3 節） */
+  --bg: #0e0f11; /* 画面の地 */
+  --rail: #0a0b0d; /* 左のアイコン列・モバイルのタブバー */
+  --s1: #141619; /* 入力欄・パネルの面 */
+  --s2: #1b1e22; /* 選択中・ホバーの面 */
+  --s3: #262a2f; /* 選択中のセグメント、進み具合の線の下地 */
+  --line: rgba(255, 255, 255, 0.07); /* 区切り線 */
+  --line2: rgba(255, 255, 255, 0.13); /* 強めの枠（入力欄、選択中） */
+  --ink: #eceef1; /* 本文・見出し。主ボタンの地 */
+  --ink2: #c3c8cf; /* 補助の文字 */
+  --muted: #8b929b; /* ラベル・注記 */
+  --placeholder: #6e757e; /* 入力欄のプレースホルダー */
+  --accent: #9db2ff; /* 進み具合の線、フォーカス枠（唯一の有彩色のアクセント） */
+  --ok: #5fd39a; /* 受付中・完了 */
+  --warn: #e0b15c; /* 待ち・注意 */
+  --err: #f07a6e; /* 失敗・削除 */
+
+  /* 文字（README 4 節）。--font-montserrat / --font-jetbrains-mono は next/font/local が <html> に付ける */
+  --font-sans: var(--font-montserrat), "BIZ UDPGothic", "Hiragino Sans", system-ui, sans-serif;
+  --font-mono: var(--font-jetbrains-mono), ui-monospace, Menlo, monospace;
+  --fs-body: 13px;
+  --fs-prompt: 14px; /* プロンプト入力（PC） */
+  --fs-prompt-mobile: 16px; /* iOS の自動ズームを避ける */
+  --fs-title: 14px; /* 画面見出し */
+  --fs-cap: 11px; /* 小見出し（大文字ラベル） */
+  --ls-cap: 0.08em;
+
+  /* 角丸（README 5 節） */
+  --r-control: 8px; /* 入力欄・ボタン（7〜10 px） */
+  --r-panel: 12px;
+  --r-image: 10px;
+  --r-sheet: 18px; /* モバイルのシート */
+
+  /* 形・間隔（README 5 節） */
+  --rail-w: 68px;
+  --header-h: 52px;
+  --panel-w-min: 360px;
+  --panel-w-max: 420px;
+  --tap-pc: 28px;
+  --tap-mobile: 44px;
+
+  /* 影は使わず線で区切る。例外は画像のキャンバスの下の影だけ */
+  --shadow-canvas: 0 30px 80px -30px rgba(0, 0, 0, 0.8);
+  /* 画像のプレースホルダーの光 */
+  --image-glow: radial-gradient(120% 80% at 30% 15%, rgba(157, 178, 255, 0.09), transparent 60%);
+
+  /* フォーカス枠（README 8 節） */
+  --focus-ring: 2px solid var(--accent);
+  --focus-offset: 2px;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+}
+
+body {
+  min-height: 100dvh;
+  background: var(--bg);
+  color: var(--ink);
+  font-family: var(--font-sans);
+  font-size: var(--fs-body);
+  line-height: 1.6;
+  font-feature-settings: "palt";
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+a {
+  color: var(--ink);
+}
+
+::placeholder {
+  color: var(--placeholder);
+}
+
+:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: var(--focus-offset);
+}
