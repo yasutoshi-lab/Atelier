@@ -54,7 +54,7 @@ body:
       ```
 
       期待した結果と、実際に起きた結果を書いてください。エラーが出た場合は、トレースバックを**省略せずに**貼ってください。
-      サーバーのログは `logs/` にあります（`logs/serve-<日時>.log`、`logs/qwen-serve-<日時>.log`、`logs/qwen-webui-<日時>.log`）。
+      サーバーのログは `logs/` にあります（`logs/serve-<日時>.log`、`logs/qwen-serve-<日時>.log`）。
       長い場合は `<details>` で折りたたんでください。
 
       詳しいログが必要な場合は、`export VLLM_LOGGING_LEVEL=DEBUG` を付けてサーバーを起動し直してください。

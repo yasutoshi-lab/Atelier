@@ -1,4 +1,6 @@
-"""Web UI の「編集」タブで使う、編集の入力（送る画像・プロンプト・出力サイズ）を作る処理。
+"""編集の入力（送る画像・プロンプト・出力サイズ）を作る処理。
+
+Web アプリの Backend（``apps/api/app/service/edit.py``）は、同じ画素・同じプロンプトになるよう、これを基準にテストする。
 
 編集はサーバーの ``POST /v1/images/edits``（参考画像からの生成と同じ API）で行うので、サーバー側の変更も再起動も要らない。
 Qwen-Image-2.1 のパイプラインには mask の引数が無く、編集する場所は画像そのもので伝える（公式のモデルカードの
@@ -11,7 +13,7 @@ Qwen-Image-2.1 のパイプラインには mask の引数が無く、編集す�
 マスク画像（白黒）を 2 枚目に渡す方法も試したが、場所を名指ししない指示（「マグカップを緑にする」）では
 マスクの外まで変わったので（8 回中 0〜2 回しか範囲内に収まらなかった）、指定方法には入れていない（doc/usage.md）。
 
-Builds the images, prompt and output size that the web UI's edit tab sends to ``/v1/images/edits``.
+Builds the images, prompt and output size sent to ``/v1/images/edits`` (the reference for apps/api's edit).
 """
 
 from __future__ import annotations
@@ -31,7 +33,7 @@ except ModuleNotFoundError:
     # リポジトリの中を直接読む。入れてあればこの経路は使わない。
     _sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "packages" / "qwen_image_core"))
 
-# 指定方法・印・プロンプト・出力サイズの純粋な処理は qwen_image_core に移した。webui.py が ``imageedit.X`` で
+# 指定方法・印・プロンプト・出力サイズの純粋な処理は qwen_image_core に移した。テストが ``imageedit.X`` で
 # 使えるよう、同じ名前で再エクスポートする
 from qwen_image_core.edit import (  # noqa: F401
     MARK_COLOR,
@@ -64,27 +66,6 @@ class EditInputs:
     names: list[str]
     prompt: str
     size: str
-
-
-def resolve_source(image: Image.Image, sent: str | None, out_dir: Path) -> Path | None:
-    """エディタの元画像が、「この画像を編集」で送ったファイルのままかを確かめ、そのファイルを返す。
-
-    Gradio はギャラリーの画像を一時ディレクトリにコピーして渡すので、保存先（``out_dir``）に同じ名前の画像があれば、そちらを返す。
-
-    Args:
-        image: エディタの元画像。
-        sent: 送ったファイルのパス（アップロードなら None）。
-        out_dir: 生成画像の保存先。
-
-    Returns:
-        Path | None: 元画像のファイル。送っていない、またはその後に別の画像をアップロードしていれば None。
-    """
-    if not sent:
-        return None
-    for cand in (out_dir / Path(sent).name, Path(sent)):
-        if cand.is_file() and same_pixels(image, cand):
-            return cand
-    return None
 
 
 def _png(im: Image.Image) -> bytes:

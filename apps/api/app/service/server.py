@@ -1,4 +1,4 @@
-"""vLLM サーバーの状態（設計 5.2 節。`scripts/server_info.py` と同じ読み方）。
+"""vLLM サーバーの状態（設計 5.2 節。`scripts/serve.sh` が書く `logs/server.json` を読む）。
 
 - `GET /health` が 200 → ready
 - 200 以外の応答（起動中の 503 など）→ loading

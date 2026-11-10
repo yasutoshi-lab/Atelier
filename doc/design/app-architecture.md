@@ -22,7 +22,7 @@
 - CLI（`scripts/cli.py`・`request.py`・`generate.py`）とベンチ（`bench/`）の変更。これらは vLLM に直接つなぐ道具として残す
 - 外部（インターネット）への公開。LAN と、LAN に置いた https の入口までを対象にする
 
-**Gradio の扱い**: 新しい画面が M1 の機能（生成・編集・説明・翻訳・ライブラリ・ログイン）をそろえるまでは `scripts/webui.py` を残す。そろった時点で別 issue を立てて外す（#33 の 9 節と同じ）。
+**Gradio の扱い**: 新しい画面が M1 の機能（生成・編集・説明・翻訳・ライブラリ・ログイン）をそろえるまでは `scripts/webui.py` を残す。そろった時点で別 issue を立てて外す（#33 の 9 節と同じ）。#57 で外した。
 
 ## 2. 全体像
 
@@ -319,7 +319,7 @@ OpenAPI（`/api/openapi.json`）は開発時だけ出す（`DEBUG=1`）。
 | PostgreSQL | 表 | 名前付きボリューム `atelier-db` |
 | `~/.cache/huggingface/hub` | モデル | 読み取り専用のバインド |
 | `logs/` | vLLM と起動スクリプトのログ | コンテナでは `docker logs` |
-| `outputs/` | CLI・Gradio の生成物（今までどおり） | 対象外（取り込みは M2） |
+| `outputs/` | CLI の生成物と、外す前の Gradio の生成物（今までどおり） | 対象外（取り込みは M2） |
 
 バックアップは `data/` と `pg_dump` の 2 つ（README に手順を書く）。
 
@@ -353,6 +353,7 @@ OpenAPI（`/api/openapi.json`）は開発時だけ出す（`DEBUG=1`）。
 | 2026-11-09 | 共用コード | `scripts/` の純粋関数を `packages/qwen_image_core` へ移し、CLI と Backend で共用 |
 | 2026-11-09 | 画面と API | 同一オリジン（Next.js の rewrites）。SSE で進み具合 |
 | 2026-11-09 | Gradio | M1 がそろうまで残す。外すのは別 issue |
+| 2026-11-10 | Gradio | #57 で外した（`scripts/webui.py`・`outputs_browser.py`・`server_info.py` と `gradio` の依存）。`outputs/` は取り込みの道具（M2）を作るまで残す |
 
 | 決めていないこと | 決め方 |
 |---|---|
