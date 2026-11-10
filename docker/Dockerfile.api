@@ -1,0 +1,44 @@
+# Backend（apps/api。FastAPI）。build context はリポジトリのルート（packages/qwen_image_core を path 依存で入れるため）。
+#   docker build -f docker/Dockerfile.api -t atelier-api .
+# 起動すると alembic upgrade head を流してから uvicorn（8000。--reload なし）を起こす。
+# 環境変数は apps/api/app/config.py（DATABASE_URL・SESSION_SECRET・VLLM_URL・DATA_DIR ほか）。compose.yaml が渡す。
+FROM python:3.12-slim
+
+COPY --from=ghcr.io/astral-sh/uv:0.12.5 /uv /usr/local/bin/uv
+
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    UV_COMPILE_BYTECODE=1 \
+    UV_LINK_MODE=copy \
+    UV_PYTHON_DOWNLOADS=never \
+    UV_PROJECT_ENVIRONMENT=/app/apps/api/.venv
+
+# 非 root で動かす。/data（DATA_DIR）は名前付きボリュームの初回にこの持ち主で作られる
+RUN useradd --create-home --uid 10001 atelier \
+ && mkdir -p /data /app/logs \
+ && chown atelier:atelier /data /app/logs
+
+WORKDIR /app/apps/api
+
+# 依存だけを先に入れて層を分ける（app/ を変えても入れ直さない）
+COPY packages/qwen_image_core /app/packages/qwen_image_core
+COPY apps/api/pyproject.toml apps/api/uv.lock ./
+RUN --mount=type=cache,target=/root/.cache/uv \
+    uv sync --frozen --no-dev --no-install-workspace
+
+COPY apps/api/alembic.ini ./
+COPY apps/api/app ./app
+RUN --mount=type=cache,target=/root/.cache/uv \
+    uv sync --frozen --no-dev
+
+ENV PATH=/app/apps/api/.venv/bin:$PATH \
+    DATA_DIR=/data
+
+USER atelier
+EXPOSE 8000
+
+HEALTHCHECK --interval=30s --start-interval=2s --timeout=3s --start-period=60s --retries=3 \
+  CMD ["python", "-c", "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8000/api/health', timeout=2).status == 200 else 1)"]
+
+# exec で uvicorn を PID 1 にし、docker stop の SIGTERM を直接受ける
+CMD ["sh", "-c", "alembic upgrade head && exec uvicorn app.main:app --host 0.0.0.0 --port 8000 --proxy-headers --forwarded-allow-ips='*'"]

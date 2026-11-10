@@ -25,7 +25,7 @@
 - モデル・量子化・オフロード方式は、環境変数 `QWEN_MODEL`・`QWEN_QUANT`・`QWEN_OFFLOAD` で固定できる（`serve.sh` と同じ）
 - 取得の確認は、端末から流したときだけ出す。パイプや systemd など端末の無いところでは、`--yes` を付けないと取得の前で止まる。
   空きが要る容量＋1 GB に満たないときは、確認の前に止まる
-- Web UI はサーバーを起動しない。サーバーとは別に `.venv/bin/python scripts/webui.py` で起動する
+- 旧 UI（Gradio）も Web アプリも、vLLM のサーバーを起動しない。旧 UI は `.venv/bin/python scripts/webui.py`、Web アプリは `pnpm start:*`（[下記](#web-アプリを導入する)）で別に起動する
 - 各段は単独でも使える（`scripts/setup.sh`・`python3 scripts/autoconfig.py`・`scripts/download.sh`・`scripts/serve.sh`）
 
 ## setup.sh が選ぶビルド
@@ -67,6 +67,175 @@ UC 版は `QWEN_MODEL=uc scripts/download.sh` で、リビジョン `7959e65` �
 `HF_HOME` や `HF_HUB_CACHE` でキャッシュの場所を変えるなら、`download.sh` と実行時の両方で同じ値にする。
 後述の `run_job.sh` はこれらの変数を引き継がない。
 
+## Web アプリを導入する
+
+Web アプリ（`apps/web` の Next.js・`apps/api` の FastAPI・PostgreSQL）は、`./setup.sh` で入る vLLM のサーバーとは別に起動する。
+3 通りの起動（`pnpm start:dev` / `start:local` / `start:container`）の違いと手順の要約は [README](../README.md#web-アプリnextjs--fastapi--postgresql)。ここでは、それぞれの段の中身と、つまずきやすい点を書く。
+
+### 道具をそろえる
+
+| 道具 | 確かめるコマンド | 動作を確かめた版 | 使う起動 |
+|---|---|---|---|
+| Node | `node -v` | 24 | すべて |
+| pnpm | `pnpm -v` | 11.22（`corepack enable pnpm` で `package.json` の版が入る） | すべて |
+| uv | `uv --version` | 0.12.5 | dev・local |
+| Docker・Compose | `docker compose version` | Docker 29・Compose v5.4 | すべて（PostgreSQL） |
+| NVIDIA Container Toolkit | `docker run --rm --gpus all ubuntu nvidia-smi` で GPU が見える | 1.20 | container |
+
+PostgreSQL をホストに入れる必要はない。dev・local でも `compose.yaml` の `db` だけをコンテナで起こす。
+Backend の Python 環境は `apps/api/.venv`（uv が初回に作る）で、vLLM 用のルートの `.venv` とは別。
+
+モデルは、どの起動でも先にホストで取得しておく。コンテナの vLLM は HF キャッシュを読み取り専用で使い、取得はしない。
+
+```bash
+./setup.sh --no-serve   # .venv の構築・モデルの選択・取得まで（サーバーは起動しない）
+pnpm install            # apps/web の依存（dev・local）
+```
+
+### `.env` を作る
+
+```bash
+cp .env.example .env
+openssl rand -hex 32    # 出力を SESSION_SECRET に貼る
+```
+
+| 変数 | 必須 | 内容 |
+|---|---|---|
+| `SESSION_SECRET` | ○ | Cookie と一時トークンの署名鍵。32 バイト未満だと Backend が起動しない。無いとログインの口が 503 を返す |
+| `GITHUB_CLIENT_ID` / `GITHUB_CLIENT_SECRET` | GitHub で入るなら ○ | 下の OAuth App の値。無いとログイン画面で「GitHub でのログインが設定されていません」になる |
+| `ADMIN_GITHUB_LOGIN` | 最初だけ ○ | 最初の管理者の GitHub のユーザー名 |
+| `GITHUB_REDIRECT_URL` | | 既定は `<ALLOWED_ORIGINS の先頭>/api/auth/github/callback`（ふつうは `http://localhost:3000/...`）。OAuth App のコールバック URL と一字一句そろえる |
+| `GITHUB_ORG` | | Organization のメンバーなら入れるようにするとき。スコープに `read:org` が加わる |
+| `DB_PASSWORD` | | PostgreSQL のパスワード（既定 `atelier`）。**DB を作った後に変えても DB 側は変わらない**ので、変えるなら最初に決める |
+| `MAIL_PROVIDER` | | `none`（既定。パスワードの再設定は管理者が一時パスワードを出す）か `smtp`（`MAIL_SMTP_HOST`・`PORT`・`USER`・`PASSWORD`・`FROM`） |
+
+一覧は [設計の 5.6 節](design/app-architecture.md#56-設定環境変数)。優先順位は、実行時の環境変数 → `.env` → `.config/config.<env>.local.json` → `.config/config.<env>.json`。
+
+### GitHub の OAuth App を作る
+
+GitHub の Settings → Developer settings → OAuth Apps → New OAuth App で作る（Organization の持ち物にするなら、その Organization の Settings から）。
+**開発用と本番用で別の App にする。** コールバック URL は App ごとに 1 つで、開く URL が変わると GitHub が戻せないため。
+
+| 欄 | 開発用（dev・local） | 本番用 |
+|---|---|---|
+| Application name | `Atelier (dev)` など | `Atelier` など |
+| Homepage URL | `http://localhost:3000` | `https://<ホスト名>` |
+| Authorization callback URL | `http://localhost:3000/api/auth/github/callback`（LAN の IP で開くなら `http://192.168.x.x:3000/api/auth/github/callback`） | `https://<ホスト名>/api/auth/github/callback` |
+
+- 作ったら「Generate a new client secret」で Secret を作り、Client ID とともに `.env` に書く。Secret は作った直後にしか表示されない
+- コールバック URL の後ろは `/api/auth/github/callback`（Next.js が Backend へ中継する）。`.env` の `GITHUB_REDIRECT_URL` と同じ値にする
+- `GITHUB_ORG` で制限するときは、Organization の設定（Third-party access）でこの OAuth App を許可してもらう
+- https の入口（Caddy）はまだ無い（M2）。本番用の App は、https にしてから使う
+
+### 最初の管理者と、ログインできる人
+
+`.env` の `ADMIN_GITHUB_LOGIN` に書いた GitHub のユーザー名で初回登録した人が管理者になる。許可一覧が空で招待も Organization も無いうちは、この人だけがログインできる。
+ほかの人は、管理者が「管理」→「ログインできる人」で入れる。
+
+| 方法 | 内容 |
+|---|---|
+| 許可一覧 | GitHub のユーザー名を 1 人ずつ足す |
+| 招待リンク | 期限と回数を付けたリンクを作って渡す。開いた人が GitHub でログインすると登録され、許可一覧にも入る |
+| Organization | `GITHUB_ORG`（または画面の設定）のメンバーなら入れる |
+
+パスワードだけのアカウントは作れない。GitHub で登録した人が「アカウント」でパスワードを設定すると、メールアドレスとパスワードでも入れる。
+
+### LAN の別の端末から開く
+
+画面（3000）は、どの起動でも `0.0.0.0` で待ち受け、起動時に `LAN から: http://192.168.x.x:3000` と出す。Backend（8000）と PostgreSQL（5432）は、dev・local ではこの端末の中だけで待ち受け、container ではホストに出さない。
+
+- **`ALLOWED_ORIGINS`**: 状態を変える要求（POST など）は、`Origin` がこの一覧に無いと 403（`origin_not_allowed`）で断られる。
+  起動スクリプトは `http://localhost:<port>`・`http://127.0.0.1:<port>` と、この端末の LAN の IP を自動で足す。
+  ホスト名（`http://atelier.local:3000` など）で開くときは、`.config/config.<env>.local.json` の `origins` に足す（自動の分は残る）。
+  `.env` や環境変数に `ALLOWED_ORIGINS` を書くと、自動の分は使われず、その値だけになる
+- **GitHub のログイン**: `GITHUB_REDIRECT_URL` と OAuth App のコールバック URL を、開く URL（`http://192.168.x.x:3000/api/auth/github/callback`）にそろえる。
+  ログインを始めた URL と戻ってくる URL のオリジンが違うと「ログインをやり直してください」になるので、この端末からも同じ IP の URL で開く
+- IP が DHCP で変わると、上の 2 つがずれる。ルーターで IP を固定するか、ホスト名を使う
+- ファイアウォールを有効にしているなら、3000 番を LAN からだけ許可する（`sudo ufw allow from 192.168.1.0/24 to any port 3000 proto tcp`）
+- 通信は http のまま（Cookie もパスワードも暗号化されない）。信頼できる LAN の中だけで使う
+
+```jsonc
+// .config/config.dev.local.json（git 追跡外。config.dev.json の上に重なる）
+{ "origins": ["http://atelier.local:3000"] }
+```
+
+### ポートを変える
+
+| 対象 | 環境変数 | `.config/config.<env>.json` の項目 | 既定 |
+|---|---|---|---|
+| 画面（Next.js） | `FRONTEND_PORT` | `frontend.port` | 3000 |
+| Backend（FastAPI） | `API_PORT` | `api.port` | 8000 |
+| PostgreSQL（ホスト側） | `DB_PORT` | `db.port` | 5432 |
+| vLLM | `VLLM_URL` | `vllm.url` | `http://127.0.0.1:8091` |
+
+```bash
+FRONTEND_PORT=3001 API_PORT=8001 pnpm start:dev     # 1 回だけ変える
+./setup.sh --background --port 8092 && VLLM_URL=http://127.0.0.1:8092 pnpm start:dev   # vLLM を別のポートで
+```
+
+ずっと変えるなら `.config/config.dev.local.json`（local・container なら `config.local.local.json`・`config.container.local.json`）に書く。
+画面のポートを変えると、自動で足すオリジンと `GITHUB_REDIRECT_URL` の既定も変わる。OAuth App のコールバック URL も合わせる。
+container でホストに出すのは画面だけなので、変えるのは `FRONTEND_PORT` だけでよい（`API_PORT`・`DB_PORT`・`VLLM_URL` は compose の中の値を使う）。
+
+### 起動のオプション
+
+| コマンド | オプション | 内容 |
+|---|---|---|
+| `pnpm start:dev` | `--keep-db` | Ctrl-C のあとも db のコンテナを止めない |
+| `pnpm start:local` | `--keep-db` | 同上 |
+| | `--no-build` | `next build` を飛ばし、前回の build をそのまま使う。中継先（`API_PORT`）を変えたときは使わない |
+| `pnpm start:container` | `--no-vllm` | vLLM のコンテナを起こさず、ホストで動いている vLLM（`http://host.docker.internal:8091`）につなぐ（下記） |
+| | `--check` | 前提（docker・compose・NVIDIA の runtime・`SESSION_SECRET`・HF キャッシュのモデル・ポート）を確かめるだけで終わる |
+| | `-- <引数>` | `docker compose up` にそのまま渡す。`pnpm start:container -- -d` で裏で動かす（止めるのは `docker compose --profile all stop`） |
+
+オプションは `pnpm start:local --no-build` のように後ろに付ける。
+
+### container で動かすとき
+
+`pnpm start:container` は `compose.yaml` に `docker/compose.container.yaml` を重ね、`db` → `vllm` → `api` → `web` をコンテナで起こす。
+ホストへ出すのは画面のポート（`FRONTEND_PORT`。既定 3000）だけで、db・api・vLLM は compose のネットワークの中でつながる。
+起こす前に、docker・compose・NVIDIA の runtime・`.env` の `SESSION_SECRET`・HF キャッシュのモデル・ポートを確かめ、足りなければ直し方を出して止まる（`--check` で確かめるだけもできる）。
+
+- 初回はイメージの build に時間がかかる（vLLM の土台は公式の `vllm/vllm-openai:v0.32.0` で、取得だけで 9〜11 GB）
+- vLLM の読み込みには数分かかる。画面は先に開くので、ヘッダーのサーバーの状態が「受付中」になってから生成する（「読み込み中」に送ったジョブは失敗する）
+- モデルはホストの HF キャッシュを読み取り専用で使う。先にホストで `./setup.sh --no-serve` を流しておく。コンテナの中では取得しない
+- 量子化とオフロード方式は、コンテナの中で `scripts/autoconfig.py` が選ぶ（ホストと同じ規則）。`QWEN_MODEL`・`QWEN_QUANT`・`QWEN_OFFLOAD`・`QWEN_PREFIX_KV` を `.env` か環境変数に書けば固定できる
+- ホストで vLLM（`./setup.sh --background`）が動いていると、同じ GPU を取り合う。先に止めるか、`--no-vllm` でそちらを使う
+- `--no-vllm` のとき、ホストの vLLM が `127.0.0.1` だけで待ち受けているとコンテナから届かない。`HOST=0.0.0.0 ./setup.sh --background` で起こす。
+  vLLM には認証が無いので、8091 番はファイアウォールで LAN から閉じておく（Docker のブリッジからだけ届けばよい）。別のポートなら `VLLM_URL=http://host.docker.internal:<port>`
+
+| 変数 | 既定 | 内容 |
+|---|---|---|
+| `VLLM_VARIANT` | `cu130` | vLLM のイメージの種類。ドライバが CUDA 13 未満（575 など）なら `cu129`。どちらかは `scripts/setup.sh --detect` で分かる |
+| `VLLM_MEM_LIMIT` | `36g` | vLLM のコンテナの RAM の上限。既定の full-layer（約 30 GiB）に合わせてある。量子化・オフロード方式を変えたら合わせる |
+| `HF_HUB_CACHE_HOST` | `HF_HUB_CACHE`・`HF_HOME` から決める（ふつうは `~/.cache/huggingface/hub`） | ホストの HF キャッシュの場所 |
+| `FRONTEND_BIND` | `0.0.0.0` | 画面を待ち受けるホストのアドレス。この端末の中だけにするなら `127.0.0.1` |
+
+ログは `docker compose --profile all logs -f vllm`（`api`・`web`・`db` も同じ）で見る。ホストの `logs/` には書かない。
+
+### Web アプリがうまく動かないとき
+
+- **`ポート 3000（web）は使われています` で止まる** → ほかの端末（別の worktree など）で動いているか、前の起動が残っている。
+  `ss -ltnp 'sport = :3000'` で持ち主を確かめ、止めるか `FRONTEND_PORT` で別のポートにする（8000 なら `API_PORT`）。
+  PostgreSQL の 5432 が埋まっているときは `docker compose` が `port is already allocated`（または `address already in use`）で止まるので、`DB_PORT` を変える
+- **ヘッダーが「停止中」、生成のジョブが「サーバー停止」で失敗する** → vLLM が動いていない。dev・local は起動時に
+  `vLLM（http://127.0.0.1:8091）は動いていません` と出す。ホストで `./setup.sh --background` を実行し、`curl -s http://127.0.0.1:8091/health` が 200 になってから、
+  「ジョブ」の「やり直す」で送り直す（Web アプリを起動し直す必要はない）。container では `docker compose --profile all logs vllm` を見る。
+  読み込みに数分かかり、その間は「読み込み中」になる
+- **ログイン・生成・削除など、送る操作だけが失敗する（403 `origin_not_allowed`）** → 開いている URL のオリジンが `ALLOWED_ORIGINS` に無い。
+  ブラウザの開発者ツールで応答が `{"error": {"kind": "origin_not_allowed", ...}}` なら、[LAN の別の端末から開く](#lan-の別の端末から開く) のとおり足して起動し直す。
+  起動時に出る `LAN から:` の URL で開けば当たらない。curl で API を試すときは `-H 'Origin: http://localhost:3000'` を付ける
+- **ジョブの進み具合が 5 秒おきにしか進まない** → 進み具合を送る SSE（`/api/jobs/events`）が、途中の中継で止められている。
+  画面は 8 秒何も届かなければ 5 秒ごとの読み直しに切り替え、30 秒ごとに SSE をつなぎ直すので、遅れるだけで結果は失わない。
+  Web アプリの前に nginx などを置いているなら、`/api/jobs/events` のバッファリングと圧縮を切る（nginx なら `proxy_buffering off;` と `gzip off;`）。
+  Backend は `Cache-Control: no-transform` と `X-Accel-Buffering: no` を付けて返している。開発者ツールの Network で `events` の応答に `queue` のイベントが流れていれば、SSE は届いている
+- **GitHub の画面で `The redirect_uri is not associated with this application`** → OAuth App のコールバック URL と `GITHUB_REDIRECT_URL`（既定は `http://localhost:<port>/api/auth/github/callback`）が違う。どちらかに合わせる
+- **「ログインをやり直してください」が続く** → ログインを始めた URL（`localhost` など）と、戻ってきた URL（`GITHUB_REDIRECT_URL`）のオリジンが違う。開く URL を 1 つに決める
+- **「この GitHub アカウント（…）は登録されていません」** → 許可一覧に無い。管理者が「ログインできる人」に足す。最初の 1 人なら `ADMIN_GITHUB_LOGIN` の綴りを確かめる
+- **Backend が `SESSION_SECRET は 32 バイト以上にしてください` で起動しない** → `openssl rand -hex 32` の値に替える
+- **`DB_PASSWORD` を変えたら DB につながらない** → PostgreSQL のパスワードは、ボリュームを最初に作ったときの値のまま。元に戻すか、
+  データが要らなければ `docker compose --profile all down -v` でボリュームを消して作り直す（元に戻せない。先に [バックアップ](../README.md#データの場所とバックアップ)）
+
 ## うまく動かないとき
 
 - **「GPU デバイスが検出できませんでした」で止まる** → メッセージに原因が出る。nvidia-smi が無い（ドライバ未導入）、
@@ -80,7 +249,7 @@ UC 版は `QWEN_MODEL=uc scripts/download.sh` で、リビジョン `7959e65` �
 - **「GGUF がキャッシュにありません」・`LocalEntryNotFoundError`** → 使う量子化のファイル（またはベースモデル）を取得していない。
   `scripts/download.sh` を流す（量子化を固定しているなら同じ `QWEN_QUANT` を付ける）
 - **`cli.py` が「サーバーに接続できません」で終わる** → `scripts/serve.sh` がまだロード中か、起動していない。`/health` が 200 になるまで待つ。
-  Web UI では、画面上部の状態が 🟢 になるまで待つ（🔴 ならログの末尾に原因が出る）
+  旧 UI では、画面上部の状態が 🟢 になるまで待つ（🔴 ならログの末尾に原因が出る）
 - **`download.sh` が `404 Client Error` / `Entry Not Found` で止まる** → 配布元がリビジョン `7959e65` を消した可能性がある。
   取得済みのファイルはキャッシュに残っていれば使える
 - **Blackwell の GPU（RTX PRO 6000 など）とドライバ 575 で、サーバーが最初の生成（`dummy run`）で落ちる**（終了コード -4・-11、
@@ -103,7 +272,7 @@ GNOME などのデスクトップ環境では、メモリが逼迫すると syst
 ```bash
 scripts/run_job.sh qwen-serve scripts/serve.sh 8091   # 既定の Q5_K_M・full-layer。ログは logs/qwen-serve-<日時>.log
 scripts/run_job.sh qwen-serve ./setup.sh --yes        # 構築・取得からまとめて（--background は付けない。ジョブが終わると裏のサーバーも止められるため）
-scripts/run_job.sh qwen-webui .venv/bin/python scripts/webui.py   # Web UI（サーバーとは別のジョブ）
+scripts/run_job.sh qwen-webui .venv/bin/python scripts/webui.py   # 旧 UI（サーバーとは別のジョブ）
 QWEN_OFFLOAD=te-layer QWEN_QUANT=Q8_0 scripts/run_job.sh qwen-serve scripts/serve.sh 8091   # text-to-image だけで速さを優先するとき
 QWEN_PREFIX_KV=fp8 scripts/run_job.sh qwen-serve scripts/serve.sh 8091   # 参考画像を 3 枚使うとき
 sudo systemctl stop qwen-serve                        # 止める
@@ -123,14 +292,25 @@ sudo systemctl stop qwen-serve                        # 止める
 │   ├── cli.py          # 対話 CLI・非対話の連続生成
 │   ├── describe.py     # 画像の説明文を作る CLI（/v1/images/describe）
 │   ├── translate.py    # プロンプトを日本語↔英語に翻訳する CLI（/v1/text/translate）
-│   ├── webui.py        # Web UI（Gradio）。サーバーの起動・停止もできる
+│   ├── webui.py        # 旧 UI（Gradio）。サーバーの起動・停止はしない
 │   ├── imageedit.py    # webui.py の「編集」タブ用。送る画像（印・マスク）とプロンプトを作る
 │   ├── server_info.py  # webui.py の状態表示用。logs/server.json と /health からサーバーの状態・構成を読む
 │   ├── outputs_browser.py # webui.py の「履歴」タブ用。outputs/ の画像と history.jsonl を読む
 │   ├── imagegen.py     # cli.py と webui.py が共有する API 呼び出し・保存処理
 │   ├── request.py      # API へ 1 回だけ送るクライアント
 │   ├── generate.py     # オフライン生成
-│   └── run_job.sh      # systemd-run でメモリ上限を付けて起動（任意）
+│   ├── run_job.sh      # systemd-run でメモリ上限を付けて起動（任意）
+│   ├── config.mjs      # .config/ と .env を読んで、Web アプリの起動の環境変数に展開する
+│   └── dev.mjs / local.mjs / container.mjs # pnpm start:dev / start:local / start:container の中身（共通部品は proc.mjs）
+├── apps/
+│   ├── web/            # Web アプリの画面（Next.js。apps/web/README.md）
+│   └── api/            # Web アプリの Backend（FastAPI・Alembic。apps/api/README.md）
+├── packages/qwen_image_core/ # scripts/ と apps/api が共用する画像の前処理・プロンプトの組み立て
+├── docker/             # Web アプリのイメージ（Dockerfile.db / api / web / vllm）と compose の上書き（docker/README.md）
+├── compose.yaml        # db・vllm・api・web のサービス（profile: db / app / all）
+├── .config/            # 起動の設定（ポート・vLLM の URL。.config/README.md）
+├── .env.example        # .env（秘密。git 追跡外）の見本
+├── package.json        # pnpm start:* の入口（依存は apps/web だけが持つ）
 ├── .github/ISSUE_TEMPLATE/ # issue のテンプレート（vLLM の構成に準拠）
 ├── bench/              # ベンチマーク（bench/README.md）
 │   ├── run.sh          # 計測の入口。収まる量子化×オフロード方式をすべて測る
@@ -145,6 +325,7 @@ sudo systemctl stop qwen-serve                        # 止める
 ├── doc/                # 詳しい文書
 ├── prompts/sample.txt  # generate.py 用のプロンプト例（1 行 1 プロンプト）
 ├── requirements.txt    # 端末に依存しないパッケージ
-├── outputs/            # 生成物（git 追跡外）
+├── outputs/            # CLI・旧 UI の生成物（git 追跡外）
+├── data/               # Web アプリの画像の実体（git 追跡外）
 └── logs/               # run_job.sh のログ（git 追跡外）
 ```

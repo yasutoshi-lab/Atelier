@@ -1,20 +1,26 @@
 # Atelier with Qwen のサービス一式。profile で起こす範囲を変える。
-#   db だけ（start:dev / start:local）: docker compose --profile db up -d --wait
-#   全部（start:container。Phase 5）  : docker compose --profile all up --build
-# ポートとパスワードは scripts/config.mjs が環境変数（DB_PORT・DB_PASSWORD）に展開する。
+#   db だけ（start:dev / start:local）: docker compose --profile db up -d --wait db
+#                                      （db を 127.0.0.1:${DB_PORT} に公開する）
+#   全部（start:container）            : docker compose -f compose.yaml -f docker/compose.container.yaml --profile all up --build
+#   vLLM 抜き（start:container --no-vllm）: 同じ 2 枚で --profile app。api はホストの vLLM（VLLM_URL）へつなぐ
+# start:container は docker/compose.container.yaml を重ね、db を公開しない（ホストへ出すのは web の FRONTEND_PORT だけ）。
+# ポート・パスワード・ALLOWED_ORIGINS は scripts/config.mjs が環境変数に展開する。秘密（SESSION_SECRET ほか）は .env。
+#
+# 順番は db → vllm → api → web。api は vllm の起動を待つが、読み込み（数分）の完了は待たない
+# （画面は先に出て、サーバーの状態が「読み込み中」になる）。
 
 services:
   db:
     build:
       context: .
       dockerfile: docker/Dockerfile.db
-    profiles: [db, all]
+    profiles: [db, app, all]
     environment:
       POSTGRES_USER: atelier
       POSTGRES_PASSWORD: ${DB_PASSWORD:-atelier}
       POSTGRES_DB: atelier
     ports:
-      # ホストの中からだけつなぐ（LAN には出さない）
+      # ホストの中からだけつなぐ（LAN には出さない）。start:container では docker/compose.container.yaml が外す
       - "127.0.0.1:${DB_PORT:-5432}:5432"
     volumes:
       - atelier-db:/var/lib/postgresql/data
@@ -25,5 +31,89 @@ services:
       retries: 30
     restart: unless-stopped
 
+  vllm:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.vllm
+      args:
+        # cu130（ドライバ 580 以上）/ cu129（ドライバ 575 など）。scripts/setup.sh --detect で分かる
+        VARIANT: ${VLLM_VARIANT:-cu130}
+    profiles: [all]
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]
+    # full-layer（既定。RAM 約 30 GiB）に合わせる。autoconfig.py は /proc/meminfo（ホストの RAM）を見て選ぶので、
+    # 量子化・オフロード方式を変えるときはこの上限も合わせる
+    mem_limit: ${VLLM_MEM_LIMIT:-36g}
+    shm_size: 8g
+    environment:
+      HF_HUB_OFFLINE: "1"
+      HF_HUB_CACHE: /hf/hub
+      HOST: 0.0.0.0
+      QWEN_MODEL: ${QWEN_MODEL:-}
+      QWEN_QUANT: ${QWEN_QUANT:-}
+      QWEN_OFFLOAD: ${QWEN_OFFLOAD:-}
+      QWEN_PREFIX_KV: ${QWEN_PREFIX_KV:-fp8_v}
+    volumes:
+      # モデルはホストの HF キャッシュを読むだけ（取得はホストで ./setup.sh --no-serve）
+      - ${HF_HUB_CACHE_HOST:-~/.cache/huggingface/hub}:/hf/hub:ro
+    healthcheck:
+      test: ["CMD", "python3", "-c", "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8091/health', timeout=4).status == 200 else 1)"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 600s
+    restart: unless-stopped
+
+  api:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.api
+    profiles: [app, all]
+    depends_on:
+      db:
+        condition: service_healthy
+      vllm:
+        # --profile app（vLLM 抜き）では vllm が無いので、待たずに起こす
+        condition: service_started
+        required: false
+    env_file:
+      # SESSION_SECRET・GITHUB_*・ADMIN_GITHUB_LOGIN・MAIL_* など。下の environment が優先される
+      - path: .env
+        required: false
+    environment:
+      DATABASE_URL: ${CONTAINER_DATABASE_URL:-postgresql+psycopg://atelier:${DB_PASSWORD:-atelier}@db:5432/atelier}
+      VLLM_URL: ${VLLM_URL:-http://vllm:8091}
+      DATA_DIR: /data
+      ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:-http://localhost:3000}
+    extra_hosts:
+      # --no-vllm でホストの vLLM（VLLM_URL=http://host.docker.internal:8091）へつなぐため（Linux では明示が要る）
+      - "host.docker.internal:host-gateway"
+    volumes:
+      - atelier-data:/data
+    restart: unless-stopped
+
+  web:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.web
+      args:
+        # rewrites（/api/* の中継先）は build のときに焼き込まれる
+        API_ORIGIN: http://api:8000
+    profiles: [app, all]
+    depends_on:
+      api:
+        condition: service_healthy
+    environment:
+      API_ORIGIN: http://api:8000
+    ports:
+      - "${FRONTEND_BIND:-0.0.0.0}:${FRONTEND_PORT:-3000}:3000"
+    restart: unless-stopped
+
 volumes:
   atelier-db:
+  atelier-data:

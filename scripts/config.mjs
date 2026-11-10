@@ -94,7 +94,8 @@ export function loadConfig(name, env = process.env) {
     frontend: { host: env.FRONTEND_HOST, port: Number(env.FRONTEND_PORT) },
     api: { host: env.API_HOST, port: Number(env.API_PORT), origin: env.API_ORIGIN },
     db: { port: Number(env.DB_PORT) },
-    vllm: { url: env.VLLM_URL },
+    // hostUrl: コンテナからホストの vLLM へつなぐ URL（start:container --no-vllm）
+    vllm: { url: env.VLLM_URL, hostUrl: cfg.vllm?.hostUrl },
     origins: env.ALLOWED_ORIGINS.split(","),
   };
 }

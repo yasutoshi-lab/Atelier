@@ -4,38 +4,26 @@
 //   ポートが埋まっていれば中断し、ほかの端末のサーバーを潰さない。vLLM は起こさない（案内だけ）。
 //   Ctrl-C で web と api を止め、db は stop する（データは残る）。
 import { loadConfig } from "./config.mjs";
-import { log, portInUse, run, start, supervise, vllmState } from "./proc.mjs";
+import {
+  checkArgs,
+  ensurePortsFree,
+  log,
+  logOrigins,
+  noticeVllm,
+  prepareDb,
+  start,
+  stopDb,
+  supervise,
+} from "./proc.mjs";
 
 const cfg = loadConfig("dev");
+checkArgs("pnpm start:dev", { "--keep-db": "止めるときに db を stop しない" });
 const keepDb = process.argv.includes("--keep-db");
 
 async function main() {
-  for (const [tag, port] of [
-    ["web", cfg.frontend.port],
-    ["api", cfg.api.port],
-  ]) {
-    if (await portInUse(port)) {
-      throw new Error(
-        `ポート ${port}（${tag}）は使われています。止めるか、${tag === "web" ? "FRONTEND_PORT" : "API_PORT"} で別のポートを指定してください`,
-      );
-    }
-  }
-
-  run("db", "docker", ["compose", "--profile", "db", "up", "-d", "--wait", "db"]);
-  run("db", "uv", ["--directory", "apps/api", "run", "alembic", "upgrade", "head"]);
-
-  const state = await vllmState(cfg.vllm.url);
-  if (state !== "ready") {
-    log(
-      "dev",
-      [
-        `vLLM（${cfg.vllm.url}）は${state === "stopped" ? "動いていません" : "読み込み中です"}。画面と DB は動きますが、生成のジョブは失敗します。`,
-        "起こすときは別の端末で ./setup.sh --background を実行してください（GPU を使います）。",
-      ].join("\n"),
-    );
-  } else {
-    log("dev", `vLLM（${cfg.vllm.url}）は ready です`);
-  }
+  await ensurePortsFree(cfg);
+  prepareDb();
+  await noticeVllm("dev", cfg.vllm.url);
 
   const api = start("api", "uv", [
     "--directory", "apps/api", "run", "uvicorn", "app.main:app", "--reload",
@@ -46,19 +34,10 @@ async function main() {
     "--hostname", cfg.frontend.host, "--port", String(cfg.frontend.port),
   ]);
   supervise([api, web], () => {
-    if (!keepDb) {
-      try {
-        run("db", "docker", ["compose", "--profile", "db", "stop", "db"]);
-      } catch (err) {
-        log("db", err.message);
-      }
-    }
+    if (!keepDb) stopDb();
   });
 
-  log("dev", `画面: http://localhost:${cfg.frontend.port}`);
-  for (const origin of cfg.origins.filter((o) => !/localhost|127\.0\.0\.1/.test(o))) {
-    log("dev", `LAN から: ${origin}`);
-  }
+  logOrigins("dev", cfg);
 }
 
 main().catch((err) => {

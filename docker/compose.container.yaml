@@ -1,0 +1,7 @@
+# pnpm start:container が compose.yaml に重ねる上書き。
+#   docker compose -f compose.yaml -f docker/compose.container.yaml --profile all up --build
+# コンテナ起動では db をホストへ公開しない（api とは compose のネットワークの中でつながる）。
+# ホストへ出すのは web の FRONTEND_PORT だけになる。
+services:
+  db:
+    ports: !reset []

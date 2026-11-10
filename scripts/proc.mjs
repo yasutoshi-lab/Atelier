@@ -61,7 +61,7 @@ export function start(tag, cmd, args, opts = {}) {
 }
 
 /** 子プロセスをまとめて管理し、Ctrl-C かどれかの終了で全部止める。 */
-export function supervise(children, onExit = () => {}) {
+export function supervise(children, onExit = () => {}, tag = "dev") {
   let stopping = false;
   const stop = (code) => {
     if (stopping) return;
@@ -98,7 +98,7 @@ export function supervise(children, onExit = () => {}) {
   for (const [i, child] of children.entries()) {
     child.on("exit", (code, signal) => {
       if (!stopping) {
-        log("dev", `プロセス ${i} が終了しました（code=${code} signal=${signal}）。ほかも止めます`);
+        log(tag, `プロセス ${i} が終了しました（code=${code} signal=${signal}）。ほかも止めます`);
         stop(code ?? 1);
       }
     });
@@ -112,5 +112,81 @@ export async function vllmState(url) {
     return res.ok ? "ready" : "loading";
   } catch {
     return "stopped";
+  }
+}
+
+/** web と api のポートが空いているか確かめ、埋まっていれば中断する（ほかの端末のサーバーを潰さない）。 */
+export async function ensurePortsFree(cfg) {
+  for (const [tag, port, env] of [
+    ["web", cfg.frontend.port, "FRONTEND_PORT"],
+    ["api", cfg.api.port, "API_PORT"],
+  ]) {
+    if (await portInUse(port)) {
+      throw new Error(`ポート ${port}（${tag}）は使われています。止めるか、${env} で別のポートを指定してください`);
+    }
+  }
+}
+
+/** compose の db を起こし、マイグレーションを流す（start:dev・start:local）。 */
+export function prepareDb() {
+  run("db", "docker", ["compose", "--profile", "db", "up", "-d", "--wait", "db"]);
+  run("db", "uv", ["--directory", "apps/api", "run", "alembic", "upgrade", "head"]);
+}
+
+/** db を stop する（データは残る）。止められなくても中断はしない。 */
+export function stopDb() {
+  try {
+    run("db", "docker", ["compose", "--profile", "db", "stop", "db"]);
+  } catch (err) {
+    log("db", err.message);
+  }
+}
+
+/** vLLM の状態を見て、動いていなければ案内だけ出す（GPU を使う処理は黙って始めない）。 */
+export async function noticeVllm(tag, url) {
+  const state = await vllmState(url);
+  if (state === "ready") {
+    log(tag, `vLLM（${url}）は ready です`);
+    return;
+  }
+  log(
+    tag,
+    [
+      `vLLM（${url}）は${state === "stopped" ? "動いていません" : "読み込み中です"}。画面と DB は動きますが、生成のジョブは失敗します。`,
+      "起こすときは別の端末で ./setup.sh --background を実行してください（GPU を使います）。",
+    ].join("\n"),
+  );
+}
+
+/** 画面の URL（localhost と LAN）を出す。 */
+export function logOrigins(tag, cfg) {
+  log(tag, `画面: http://localhost:${cfg.frontend.port}`);
+  for (const origin of cfg.origins.filter((o) => !/localhost|127\.0\.0\.1/.test(o))) {
+    log(tag, `LAN から: ${origin}`);
+  }
+}
+
+/**
+ * 起動スクリプトの引数を確かめる。--help / -h なら使い方を出して終了し、知らない引数なら中断する。
+ * 知らない引数のまま起動を始めて、サーバーやイメージの build が走るのを防ぐ。
+ * @param {string} name 表示名（pnpm start:dev など）
+ * @param {Record<string, string>} options 引数 → 説明
+ * @param {string[]} args 確かめる引数
+ */
+export function checkArgs(name, options, args = process.argv.slice(2)) {
+  const usage = [
+    `使い方: ${name} [オプション]`,
+    ...Object.entries(options).map(([opt, desc]) => `  ${opt.padEnd(28)} ${desc}`),
+    "ポート・URL は .config/ と環境変数で変える（.config/README.md）",
+  ].join("\n");
+  for (const a of args) {
+    if (a === "--help" || a === "-h") {
+      console.log(usage);
+      process.exit(0);
+    }
+    if (!(a in options)) {
+      console.error(`不明な引数: ${a}\n${usage}`);
+      process.exit(2);
+    }
   }
 }
