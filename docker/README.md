@@ -5,7 +5,7 @@
 | ファイル | サービス | 内容 |
 |---|---|---|
 | `Dockerfile.db` | `db` | PostgreSQL 17。初回の初期化（`db/init.sql`）で `pg_trgm` を入れ、テスト用の `atelier_test` を作る |
-| `Dockerfile.api` | `api` | `python:3.12-slim` ＋ uv（`uv sync --frozen --no-dev`）。起動のたびに `alembic upgrade head` を流してから uvicorn（8000）。非 root（uid 10001）。画像は `/data`（ボリューム `atelier-data`） |
+| `Dockerfile.api` | `api` | `python:3.12-slim` ＋ uv（`uv sync --frozen --no-dev`）。起動のたびに DB（`atelier_container`）が無ければ作り、`alembic upgrade head` を流してから uvicorn（8000）。非 root（uid 10001）。画像は `/data`（ボリューム `atelier-data`） |
 | `Dockerfile.web` | `web` | `node:24-slim` ＋ pnpm 11.22.0。`next build`（standalone）の `server.js` を起こす（3000）。非 root（`node`） |
 | `Dockerfile.vllm` | `vllm` | 公式の `vllm/vllm-openai:v0.32.0`（cu129 は `-cu129`）に vllm-omni・GGUF プラグイン・`plugin/`・`packages/qwen_image_core` を足す。`scripts/serve.sh` を `HOST=0.0.0.0` で起こす（8091）。土台を選んだ理由は冒頭のコメント |
 | `compose.container.yaml` | — | `pnpm start:container` が `compose.yaml` に重ねる上書き。db をホストへ公開しない |
@@ -29,4 +29,4 @@
 
 - db はボリューム `atelier-db`、画像は `atelier-data` に残る。`docker compose stop`・Ctrl-C では消えない。消すときは `docker compose down -v`
 - `init.sql` はボリュームが空のときだけ流れる。書き換えたら、ボリュームを消して作り直す
-- 同じ compose のプロジェクト（既定はディレクトリ名）では、`start:dev`・`start:local` とコンテナ起動が同じ `atelier-db` を使う。画像の実体は前者がホストの `data/`、後者がボリューム `atelier-data` なので、片方で作った画像はもう片方では実体が見つからない
+- 同じ compose のプロジェクト（既定はディレクトリ名）では、`start:dev`・`start:local` とコンテナ起動が同じ db（ボリューム `atelier-db`）を使う。DB の名前は起動方法ごとに分かれていて（`atelier_dev`・`atelier_local`・`atelier_container`）、画像も dev・local はホストの `data/<起動方法>/`、container はボリューム `atelier-data` と分かれる（`doc/setup.md` の「起動方法ごとのデータ」）

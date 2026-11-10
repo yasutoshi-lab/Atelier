@@ -86,7 +86,7 @@ services:
       - path: .env
         required: false
     environment:
-      DATABASE_URL: ${CONTAINER_DATABASE_URL:-postgresql+psycopg://atelier:${DB_PASSWORD:-atelier}@db:5432/atelier}
+      DATABASE_URL: ${CONTAINER_DATABASE_URL:-postgresql+psycopg://atelier:${DB_PASSWORD:-atelier}@db:5432/atelier_container}
       VLLM_URL: ${VLLM_URL:-http://vllm:8091}
       DATA_DIR: /data
       ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:-http://localhost:3000}
@@ -94,6 +94,7 @@ services:
       # --no-vllm でホストの vLLM（VLLM_URL=http://host.docker.internal:8091）へつなぐため（Linux では明示が要る）
       - "host.docker.internal:host-gateway"
     volumes:
+      # 画像はコンテナ起動だけのボリューム。dev・local はホストの data/<env>/（DB も起動方法ごとに名前を分ける。#59）
       - atelier-data:/data
     restart: unless-stopped
 

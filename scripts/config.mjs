@@ -3,7 +3,7 @@
 // Node の標準モジュールだけで書く（ルートの package.json は依存を持たない）。
 import { existsSync, readFileSync } from "node:fs";
 import { networkInterfaces } from "node:os";
-import { dirname, join } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseEnv } from "node:util";
 
@@ -76,10 +76,14 @@ export function loadConfig(name, env = process.env) {
   set("VLLM_URL", cfg.vllm?.url ?? "http://127.0.0.1:8091");
   set("API_ORIGIN", `http://127.0.0.1:${env.API_PORT}`);
   set("DB_PASSWORD", "atelier");
+  // 起動方法ごとに DB と画像の置き場所を分ける（#59）。DB は同じ Postgres の中で名前を変え、
+  // 画像は dev・local がリポジトリの data/<env>/、container がボリューム（compose.yaml）
+  set("DB_NAME", cfg.db?.name ?? `atelier_${name}`);
   set(
     "DATABASE_URL",
-    `postgresql+psycopg://atelier:${encodeURIComponent(env.DB_PASSWORD)}@127.0.0.1:${env.DB_PORT}/atelier`,
+    `postgresql+psycopg://atelier:${encodeURIComponent(env.DB_PASSWORD)}@127.0.0.1:${env.DB_PORT}/${env.DB_NAME}`,
   );
+  if (name !== "container") set("DATA_DIR", resolve(ROOT, cfg.data?.dir ?? join("data", name)));
 
   const port = env.FRONTEND_PORT;
   const origins = [`http://localhost:${port}`, `http://127.0.0.1:${port}`];
@@ -93,7 +97,9 @@ export function loadConfig(name, env = process.env) {
     name,
     frontend: { host: env.FRONTEND_HOST, port: Number(env.FRONTEND_PORT) },
     api: { host: env.API_HOST, port: Number(env.API_PORT), origin: env.API_ORIGIN },
-    db: { port: Number(env.DB_PORT) },
+    db: { port: Number(env.DB_PORT), name: env.DB_NAME },
+    // 画像の置き場所（ホストの起動だけ。container はボリューム）
+    dataDir: name === "container" ? null : env.DATA_DIR,
     // hostUrl: コンテナからホストの vLLM へつなぐ URL（start:container --no-vllm）
     vllm: { url: env.VLLM_URL, hostUrl: cfg.vllm?.hostUrl },
     origins: env.ALLOWED_ORIGINS.split(","),

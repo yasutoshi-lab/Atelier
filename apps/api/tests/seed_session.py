@@ -5,7 +5,7 @@ GitHub の利用者（無ければ作る。規約への同意も済みにする�
 Cookie `atelier_session` の値（生のトークン）を標準出力に 1 行で出す。
 
     cd apps/api
-    DATABASE_URL=postgresql+psycopg://atelier:atelier@127.0.0.1:5432/atelier \\
+    DATABASE_URL=postgresql+psycopg://atelier:atelier@127.0.0.1:5432/atelier_dev \\
       uv run python -m tests.seed_session --login e2e-user
     # → 1 行目にトークン。ブラウザ（Playwright）の Cookie に atelier_session=<トークン> を置く
 

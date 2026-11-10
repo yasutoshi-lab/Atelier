@@ -11,8 +11,10 @@ uv run uvicorn app.main:app --reload --port 8000
 curl -s localhost:8000/api/health              # {"status":"ok"}
 DEBUG=1 uv run uvicorn app.main:app --port 8000 # /api/docs・/api/openapi.json を出す
 
-# DB のマイグレーション（DATABASE_URL が要る）
-DATABASE_URL=postgresql+psycopg://atelier:<password>@127.0.0.1:5432/atelier uv run alembic upgrade head
+# DB を用意してマイグレーション（DATABASE_URL が要る。DB の名前は起動方法ごと。start:dev は atelier_dev）
+export DATABASE_URL=postgresql+psycopg://atelier:<password>@127.0.0.1:5432/atelier_dev
+uv run python -m app.db.ensure                 # DB が無ければ作る
+uv run alembic upgrade head
 
 # テスト（compose の db が要る。ワーカーごとに atelier_test_<worker> を作り直す）
 DB_PORT=5432 uv run pytest -n 4                # 接続先は TEST_DATABASE_URL で変えられる

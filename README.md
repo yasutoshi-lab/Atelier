@@ -178,42 +178,47 @@ container だけで使う変数（vLLM のビルドの種類・メモリの上�
 
 ### データの場所とバックアップ
 
-| 場所 | 中身 | container のとき |
-|---|---|---|
-| `data/` | 画像の実体・縮小版・アップロードした画像・編集の印 | 名前付きボリューム `atelier-data` |
-| PostgreSQL | 利用者・セッション・ジョブ・画像の条件・説明文 | 名前付きボリューム `atelier-db`（dev・local も同じボリューム） |
-| `~/.cache/huggingface/hub` | モデル | 読み取り専用で渡す |
-| `outputs/` | CLI・旧 UI の生成物（今までどおり） | 使わない |
+| 場所 | 中身 | dev | local | container |
+|---|---|---|---|---|
+| 画像 | 画像の実体・縮小版・アップロードした画像・編集の印 | `data/dev/` | `data/local/` | 名前付きボリューム `atelier-data` |
+| PostgreSQL | 利用者・セッション・ジョブ・画像の条件・説明文 | DB `atelier_dev` | DB `atelier_local` | DB `atelier_container` |
+| `~/.cache/huggingface/hub` | モデル | ← | ← | 読み取り専用で渡す |
+| `outputs/` | CLI・旧 UI の生成物（今までどおり） | ← | ← | 使わない |
 
-`data/` と DB は対で使う（DB が画像のパスを持つ）。バックアップは 2 つを同じ時点で取る。生成の途中で取らないよう、ジョブが無いときに行う。
-DB は dev・local・container で同じボリュームを使うが、画像の実体は dev・local が `data/`、container が `atelier-data` と別になる。
-同じリポジトリで dev・local と container を行き来すると、一方で作った画像はもう一方で開けない。普段使うのはどちらか 1 つに決める。
+起動方法ごとに DB と画像の置き場所が分かれている。DB はどれも compose の db（ボリューム `atelier-db`）の中にあり、名前だけが違う。
+dev で作った画像は local や container には出ない。行き来しても、画像が一覧に出るのに開けない、ということは起きない。
+置き場所は `.config/config.<env>.json` の `db.name` と `data.dir` で変えられる（`.config/README.md`）。
+
+DB と画像は対で使う（DB が画像のパスを持つ）。バックアップは 2 つを同じ時点で取る。生成の途中で取らないよう、ジョブが無いときに行う。
+下の例は local。dev なら `atelier_dev` と `data/dev/`、container なら `atelier_container` とボリュームにする。
 
 ```bash
 mkdir -p backup
 # DB（db のコンテナが動いている必要がある。止まっていれば docker compose --profile db up -d --wait db）
-docker compose --profile db exec -T db pg_dump -U atelier -Fc atelier > backup/atelier-$(date +%F).dump
+docker compose --profile db exec -T db pg_dump -U atelier -Fc atelier_local > backup/atelier_local-$(date +%F).dump
 
-# data/（dev・local）
-tar czf backup/atelier-data-$(date +%F).tar.gz data/
+# 画像（dev・local）
+tar czf backup/atelier-data-local-$(date +%F).tar.gz data/local/
 
-# data/（container。ボリュームの中を取り出す）
-docker compose --profile all cp api:/data backup/atelier-data-$(date +%F)
+# 画像（container。ボリュームの中を取り出す）
+docker compose --profile all cp api:/data backup/atelier-data-container-$(date +%F)
 ```
 
-戻すときは、空の DB に `pg_restore` で入れ、`data/` を元の場所に置く。
+戻すときは、DB に `pg_restore` で入れ、画像を元の場所に置く。
 
 ```bash
-docker compose --profile db exec -T db pg_restore -U atelier -d atelier --clean --if-exists < backup/atelier-2026-11-10.dump
-tar xzf backup/atelier-data-2026-11-10.tar.gz
+docker compose --profile db exec -T db pg_restore -U atelier -d atelier_local --clean --if-exists < backup/atelier_local-2026-11-10.dump
+tar xzf backup/atelier-data-local-2026-11-10.tar.gz
 
-# data/（container）。api と web を止めてからボリュームへ戻す。ボリューム名は docker volume ls で確かめる（<ディレクトリ名>_atelier-data）
+# 画像（container）。api と web を止めてからボリュームへ戻す。ボリューム名は docker volume ls で確かめる（<ディレクトリ名>_atelier-data）
 docker compose --profile all stop api web
-docker run --rm -v atelier-with-qwen_atelier-data:/data -v "$PWD/backup/atelier-data-2026-11-10:/src:ro" alpine \
+docker run --rm -v atelier-with-qwen_atelier-data:/data -v "$PWD/backup/atelier-data-container-2026-11-10:/src:ro" alpine \
   sh -c 'cp -a /src/. /data/ && chown -R 10001:10001 /data'   # 10001 は api のコンテナの利用者
 ```
 
-`docker compose --profile all down -v` は DB と `atelier-data` のボリュームをどちらも消す（元に戻せない）。
+`docker compose --profile all down -v` は DB と `atelier-data` のボリュームをどちらも消す（元に戻せない）。DB のボリュームには dev・local・container の 3 つの DB が入っているので、どれも消える。
+
+この配置になる前（#59 より前）のデータを移すときは、`doc/setup.md` の「起動方法ごとのデータ」を見る。
 
 ### 旧 UI（Gradio）
 
