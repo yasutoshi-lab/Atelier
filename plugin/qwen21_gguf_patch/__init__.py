@@ -17,6 +17,8 @@ vLLM-Omni 0.32.0 の ``QwenImage21Pipeline``（と vllm-gguf-plugin 0.0.5）に�
 6. ComfyUI 形式の GGUF（abenzerps の Turbo 版など）は、テンソル名に ``model.diffusion_model.`` の接頭辞が付き、
    RMSNorm の重み（``attn.norm_q`` / ``attn.norm_k``）まで Q8_0 などに量子化されている。vllm-gguf-plugin の
    Qwen-Image 用アダプタは接頭辞を外さず、量子化された 1 次元の重みを受け取る先も無いので、読み込みが失敗する（#11）。
+7. vllm-gguf-plugin 0.0.5 の CUDA カーネルは、IQ3_S の表（``iq3xs_grid``）の 150 箇所が誤っていて、約 4% の要素が
+   最大 3.3% 大きく復元される（#83。上流の vllm-project/vllm-gguf-plugin#136 で修正済み・未リリース）。
 
 ``vllm.general_plugins`` のエントリポイントとして登録するので、エンジンのワーカープロセスでも読み込まれる。
 
@@ -92,6 +94,7 @@ def register() -> None:
         _patch_layerwise_alignment()
         _patch_gguf_mixed_shard_concat()
         _patch_qwen_image_gguf_adapter()
+        _patch_iq3s_dequant()
     except ImportError:
         return
     from . import describe, translate
@@ -214,6 +217,43 @@ def _patch_gguf_mixed_shard_concat() -> None:
 
     cls.apply = apply
     cls._qwen21_concat_patched = True
+
+
+# ggml の型番号（gguf.GGMLQuantizationType.IQ3_S）
+_GGML_TYPE_IQ3_S = 21
+
+
+def _patch_iq3s_dequant() -> None:
+    """IQ3_S の dequant だけ、CUDA カーネルの代わりに Triton 版を通す（問題 7）。
+
+    拡散モデルの GGUF の線形層は、どれも ``ops.ggml_dequantize`` → GEMM で計算する（``dequant_gemm_gguf``）。
+    Triton 版は gguf-py の表（``IQ3_S.grid``）を使うので正しい。ただし Python で書かれていて、vLLM-Omni が DiT に
+    かける ``torch.compile`` から追われると、numpy の表を扱えずに落ちる。そのため ``torch.compiler.disable`` で包む。
+    ほかの型は元の処理のまま。上流が修正版をリリースして入れ替えたら外す。
+
+    Raises:
+        ImportError: 対象モジュールが無い場合（呼び出し側で握りつぶす）。
+    """
+    import torch
+    from vllm_gguf_plugin import ops
+    from vllm_gguf_plugin.triton.dequantize.interface import ggml_dequantize_triton
+
+    if getattr(ops.ggml_dequantize, "_qwen21_iq3s_patched", False):
+        return
+    orig_dequantize = ops.ggml_dequantize
+
+    @torch.compiler.disable
+    def _dequantize_iq3s(W, quant_type, m, n, dtype):
+        return ggml_dequantize_triton(W, quant_type, m, n, dtype)
+
+    @functools.wraps(orig_dequantize)
+    def ggml_dequantize(W, quant_type, m, n, dtype):
+        if int(quant_type) == _GGML_TYPE_IQ3_S:
+            return _dequantize_iq3s(W, quant_type, m, n, dtype)
+        return orig_dequantize(W, quant_type, m, n, dtype)
+
+    ggml_dequantize._qwen21_iq3s_patched = True
+    ops.ggml_dequantize = ggml_dequantize
 
 
 _COMFY_PREFIX = "model.diffusion_model."
