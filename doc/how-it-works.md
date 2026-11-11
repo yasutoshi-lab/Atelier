@@ -99,7 +99,7 @@ VRAM が 8 GB を切る端末では、収まる組み合わせが無いとして
 ## vLLM-Omni へのパッチ
 
 vLLM-Omni 0.32.0 は Qwen-Image-2.1 の GGUF にも、te-layer・full-layer の構成にも対応していない。最初は vLLM-Omni 標準の、部品を丸ごと入れ替える
-オフロードを試したが、初期化の途中で GPU の 15.5 GB を使い切って止まった。`plugin/qwen21_gguf_patch` はそこを補う（vllm-gguf-plugin の不具合・未対応 2 点を含めて 6 点）。
+オフロードを試したが、初期化の途中で GPU の 15.5 GB を使い切って止まった。`plugin/qwen21_gguf_patch` はそこを補う（vllm-gguf-plugin の不具合・未対応 3 点を含めて 7 点）。
 site-packages は書き換えず、`vllm.general_plugins` のエントリポイントとして全プロセスで読み込ませている。
 
 - **初期化を CPU で行う。** 2.1 のパイプラインは、オフロードを指定しても text encoder と VAE を初期化の時点で GPU に載せるため、
@@ -113,8 +113,12 @@ site-packages は書き換えず、`vllm.general_plugins` のエントリポイ�
 - **量子化方式が混在する q・k・v の出力を正しい軸で連結する。** 下の「Q5_K_M・Q4_K_M が落ちた原因」を参照
 - **ComfyUI 形式の GGUF を読めるようにする。** テンソル名の `model.diffusion_model.` を外し、Q8_0 などに量子化された 1 次元の重み（RMSNorm）を
   BF16 に戻す。abenzerps の Turbo 版がこの形式。[UC 版と Turbo 版の比較](turbo-compare.md) を参照
+- **IQ3_S の dequant を Triton 版に替える。** vllm-gguf-plugin 0.0.5 の CUDA カーネルは IQ3_S の表（`iq3xs_grid`）が誤っていて、
+  約 4% の要素が最大 3.3% 大きく復元される（[#83](https://github.com/yasutoshi-lab/Atelier-with-Qwen/issues/83)。上流の
+  [vllm-gguf-plugin#136](https://github.com/vllm-project/vllm-gguf-plugin/pull/136) で修正済み・未リリース）。IQ3_S だけ、gguf-py の表を使う
+  Triton 版を通す。DiT にかかる `torch.compile` が Triton 版の中まで追うと落ちるので、`torch.compiler.disable` で包む
 
-- **画像の説明文を作る API（`POST /v1/images/describe`）を足す。** 上の 6 点とは別の機能追加（`plugin/qwen21_gguf_patch/describe.py`）。
+- **画像の説明文を作る API（`POST /v1/images/describe`）を足す。** 上の 7 点とは別の機能追加（`plugin/qwen21_gguf_patch/describe.py`）。
   text encoder は `Qwen3VLForConditionalGeneration` そのもので `lm_head` まで読み込まれているので、ワーカーに `generate` を呼ぶメソッドを足し、
   API サーバーのルーターに足したエンドポイントから、エンジンの `collective_rpc` で呼ぶ。`collective_rpc` はリクエストの合間に実行されるので、
   画像の生成とは直列になる。層単位オフロードのままでは 1 トークンごとに全層を転送するので、説明文を作る間だけ、空き VRAM に収まる数の
