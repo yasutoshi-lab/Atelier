@@ -23,6 +23,7 @@
 ```
 
 - モデル・量子化・オフロード方式は、環境変数 `QWEN_MODEL`・`QWEN_QUANT`・`QWEN_OFFLOAD` で固定できる（`serve.sh` と同じ）
+- 環境変数 `QWEN_TE_GGUF` に Qwen3-VL 8B の GGUF（`TE-Q8_0.gguf` など）のパスを指定すると、text encoder を BF16 の代わりにそれで読む。RAM が 6 GiB ほど減る。Q5_K_M 以上を推奨（[仕組み](how-it-works.md#vllm-omni-へのパッチ)）
 - 取得の確認は、端末から流したときだけ出す。パイプや systemd など端末の無いところでは、`--yes` を付けないと取得の前で止まる。
   空きが要る容量＋1 GB に満たないときは、確認の前に止まる
 - dev・local の Web アプリは、vLLM のサーバーを起動しない。Web アプリは `pnpm start:*`（[下記](#web-アプリを導入する)）で別に起動する
@@ -318,7 +319,7 @@ DB `atelier` は compose の db を初めて起こしたときに必ず作られ
 
 GNOME などのデスクトップ環境では、メモリが逼迫すると systemd-oomd がデスクトップのセッションごとプロセスを止めることがある。
 `scripts/run_job.sh` は、ジョブを `sudo systemd-run` でログインセッションの外に起動し、メモリ上限（`MemoryHigh=44G`・`MemoryMax=48G`）を付ける。
-上限値は RAM 64 GB の環境に合わせてある。既定の full-layer はプロセスと共有メモリで約 30 GiB 使い、32G 程度の上限では余裕が少ない（32G では te-layer の Q8_0 でもスワップに入って遅くなった）。環境変数 `MEM_HIGH`・`MEM_MAX`・`MEM_SWAP_MAX`（既定は `infinity`。`0` にするとスワップを使わず、上限を超えたら止められる）で変えられる。モデル・量子化・オフロード方式、参考画像の K/V の持ち方は `QWEN_MODEL`・`QWEN_QUANT`・`QWEN_OFFLOAD`・`QWEN_PREFIX_KV` を付ければジョブへ渡す（ほかの環境変数は `HOME`・`PATH` だけ渡す。ジョブには `HF_HUB_OFFLINE=1` を付けるが、`./setup.sh` は取得の段だけ外す）。sudo の権限が要る。
+上限値は RAM 64 GB の環境に合わせてある。既定の full-layer はプロセスと共有メモリで約 30 GiB 使い、32G 程度の上限では余裕が少ない（32G では te-layer の Q8_0 でもスワップに入って遅くなった）。環境変数 `MEM_HIGH`・`MEM_MAX`・`MEM_SWAP_MAX`（既定は `infinity`。`0` にするとスワップを使わず、上限を超えたら止められる）で変えられる。モデル・量子化・オフロード方式、参考画像の K/V の持ち方、text encoder の GGUF は `QWEN_MODEL`・`QWEN_QUANT`・`QWEN_OFFLOAD`・`QWEN_PREFIX_KV`・`QWEN_TE_GGUF` を付ければジョブへ渡す（ほかの環境変数は `HOME`・`PATH` だけ渡す。ジョブには `HF_HUB_OFFLINE=1` を付けるが、`./setup.sh` は取得の段だけ外す）。sudo の権限が要る。
 
 ```bash
 scripts/run_job.sh qwen-serve scripts/serve.sh 8091   # 既定の Q5_K_M・full-layer。ログは logs/qwen-serve-<日時>.log
