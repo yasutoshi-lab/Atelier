@@ -26,6 +26,10 @@ function devOriginHosts(allowedOrigins: string | undefined): string[] {
 
 const nextConfig: NextConfig = {
   allowedDevOrigins: devOriginHosts(process.env.ALLOWED_ORIGINS),
+  // e2e（e2e/run*.mjs が E2E_NEXT_DEV=1 を付けて next dev を起こす）では、開発用ボタン（N）を出さない。
+  // ボタンの位置は .next/dev/cache/next-devtools-config.json に残り、同じ apps/web の next dev で共有される。
+  // 手元の dev で右下へ動かすと、モバイルのタブバーの「アカウント」に重なってタップを奪う。エラーの表示は出る
+  devIndicators: process.env.E2E_NEXT_DEV === "1" ? false : undefined,
   // コンテナ（docker/Dockerfile.web）は .next/standalone の server.js で動かす（NEXT_OUTPUT=standalone で build）。
   // 常に standalone にすると、start:local の next start が「standalone では動かない」と警告するので分ける。
   // pnpm のワークスペースなので、依存の追跡はリポジトリのルートから行う

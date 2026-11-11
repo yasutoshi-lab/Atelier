@@ -56,6 +56,8 @@ const env = {
   MOCK_GITHUB_USER: ADMIN_LOGIN,
   API_ORIGIN,
   E2E_BASE_URL: BASE_URL,
+  // 開発用ボタン（N）を出さない（next.config.ts の devIndicators）
+  E2E_NEXT_DEV: "1",
   E2E_MOCK_GITHUB_URL: GITHUB_URL,
   E2E_ADMIN_LOGIN: ADMIN_LOGIN,
   NEXT_TELEMETRY_DISABLED: "1",
