@@ -1,5 +1,7 @@
 // ナビゲーションのアイコン（mocks の SVG をそのまま移した。stroke は currentColor）。
 
+import { LOGO_COLORS, LOGO_FULL, LOGO_SMALL, pixelRadius } from "./logo-shape";
+
 type IconProps = { size?: number };
 
 function Svg({ size = 18, children }: IconProps & { children: React.ReactNode }) {
@@ -88,21 +90,34 @@ export function AccountIcon(p: IconProps) {
   );
 }
 
-/** Atelier のマーク（アイコン列の上端・ログイン画面） */
-export function LogoMark({ size = 24, strokeWidth = 1.3 }: { size?: number; strokeWidth?: number }) {
+/**
+ * Atelier-with-Qwen のマーク（アイコン列の上端・ログイン画面）。favicon と同じ形（logo-shape.ts）。
+ * 40px 未満は細かいピクセルが潰れるので、要素を減らした形にする。
+ */
+export function LogoMark({ size = 28 }: { size?: number }) {
+  const shape = size >= 40 ? LOGO_FULL : LOGO_SMALL;
   return (
-    <svg
-      width={size}
-      height={size}
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="var(--ink)"
-      strokeWidth={strokeWidth}
-      role="img"
-      aria-label="Atelier"
-    >
-      <rect x="3.5" y="3.5" width="17" height="17" rx="4.5" />
-      <path d="M8 16l4-8 4 8M9.5 13h5" />
+    <svg width={size} height={size} viewBox="0 0 100 100" role="img" aria-label="Atelier-with-Qwen">
+      <rect width="100" height="100" rx="22" fill={LOGO_COLORS.tile} />
+      {shape.pixels.map((p) => (
+        <rect
+          key={`${p.x}-${p.y}`}
+          x={p.x}
+          y={p.y}
+          width={p.size}
+          height={p.size}
+          rx={pixelRadius(p.size)}
+          fill={p.tone === "accent" ? "var(--accent)" : "var(--ink)"}
+          fillOpacity={p.opacity}
+        />
+      ))}
+      <path
+        d={shape.stroke.d}
+        fill="none"
+        stroke="var(--accent)"
+        strokeWidth={shape.stroke.width}
+        strokeLinecap="round"
+      />
     </svg>
   );
 }

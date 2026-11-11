@@ -1,3 +1,5 @@
+<img src="doc/assets/icon.svg" width="96" height="96" alt="Atelier-with-Qwen のアイコン">
+
 # Atelier-with-Qwen
 
 画像生成モデル「Qwen-Image-2.1」を使って、画像の生成・編集・説明文の作成・プロンプトの翻訳・作った画像の管理ができる Web アプリです。

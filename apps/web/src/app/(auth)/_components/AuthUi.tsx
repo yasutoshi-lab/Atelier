@@ -27,7 +27,7 @@ export function AuthHead({
     <header className={cx(styles.head, align === "left" && styles.headLeft)}>
       {logo ? (
         <span className={styles.logo}>
-          <LogoMark size={40} strokeWidth={1.1} />
+          <LogoMark size={48} />
         </span>
       ) : null}
       {eyebrow ? <span className={styles.eyebrow}>{eyebrow}</span> : null}
