@@ -19,6 +19,8 @@ vLLM-Omni 0.32.0 の ``QwenImage21Pipeline``（と vllm-gguf-plugin 0.0.5）に�
    Qwen-Image 用アダプタは接頭辞を外さず、量子化された 1 次元の重みを受け取る先も無いので、読み込みが失敗する（#11）。
 7. vllm-gguf-plugin 0.0.5 の CUDA カーネルは、IQ3_S の表（``iq3xs_grid``）の 150 箇所が誤っていて、約 4% の要素が
    最大 3.3% 大きく復元される（#83。上流の vllm-project/vllm-gguf-plugin#136 で修正済み・未リリース）。
+8. TE（Qwen3-VL）は BF16 の safetensors（16.4GB）でしか読めず、RAM の大半を占める。環境変数 ``QWEN_TE_GGUF`` で
+   llama.cpp 形式の GGUF を指定したときは、言語側を量子化したまま組み立てる（``te_gguf.py``、#82）。
 
 ``vllm.general_plugins`` のエントリポイントとして登録するので、エンジンのワーカープロセスでも読み込まれる。
 
@@ -27,6 +29,7 @@ Patches vLLM-Omni 0.32.0 so Qwen-Image-2.1 runs with a GGUF transformer on 8-16 
 
 from __future__ import annotations
 
+import contextlib
 import functools
 import logging
 
@@ -68,22 +71,50 @@ def _patch_pipeline() -> None:
 
     @functools.wraps(orig_init)
     def __init__(self, *args, **kwargs):  # noqa: N807
-        od_config = kwargs.get("od_config", args[0] if args else None)
-        if od_config is None or not offload_enabled(od_config):
-            return orig_init(self, *args, **kwargs)
-        # 初期化中だけ get_local_device を CPU に向け、text encoder と VAE を CPU 上に作る。
-        # 常駐させるモジュールは、オフロードの準備段階で GPU へ移される。
-        real_get_local_device = mod.get_local_device
-        mod.get_local_device = lambda: torch.device("cpu")
-        try:
-            orig_init(self, *args, **kwargs)
-        finally:
-            mod.get_local_device = real_get_local_device
-        self.device = real_get_local_device()
-        logger.info("qwen21_gguf_patch: built text encoder / VAE on CPU for offload (device=%s)", self.device)
+        with _text_encoder_from_gguf(mod):
+            od_config = kwargs.get("od_config", args[0] if args else None)
+            if od_config is None or not offload_enabled(od_config):
+                return orig_init(self, *args, **kwargs)
+            # 初期化中だけ get_local_device を CPU に向け、text encoder と VAE を CPU 上に作る。
+            # 常駐させるモジュールは、オフロードの準備段階で GPU へ移される。
+            real_get_local_device = mod.get_local_device
+            mod.get_local_device = lambda: torch.device("cpu")
+            try:
+                orig_init(self, *args, **kwargs)
+            finally:
+                mod.get_local_device = real_get_local_device
+            self.device = real_get_local_device()
+            logger.info("qwen21_gguf_patch: built text encoder / VAE on CPU for offload (device=%s)", self.device)
 
     cls.__init__ = __init__
     cls._qwen21_patch_applied = True
+
+
+@contextlib.contextmanager
+def _text_encoder_from_gguf(mod):
+    """``QWEN_TE_GGUF`` が指定されていれば、初期化の間だけ TE の読み込みを GGUF からの組み立てに替える（問題 8・#82）。
+
+    パイプラインは ``Qwen3VLForConditionalGeneration.from_pretrained`` を呼ぶ時点でモジュールの名前を引くので、
+    その名前を、``from_pretrained`` だけを持つ代わりのクラスに一時的に差し替える。
+    """
+    from .te_gguf import build_text_encoder, te_gguf_path
+
+    path = te_gguf_path()
+    if path is None:
+        yield
+        return
+
+    class _GGUFTextEncoder:
+        @staticmethod
+        def from_pretrained(model, *args, subfolder="text_encoder", local_files_only=False, **kwargs):
+            return build_text_encoder(path, model, subfolder=subfolder, local_files_only=local_files_only)
+
+    real = mod.Qwen3VLForConditionalGeneration
+    mod.Qwen3VLForConditionalGeneration = _GGUFTextEncoder
+    try:
+        yield
+    finally:
+        mod.Qwen3VLForConditionalGeneration = real
 
 
 def register() -> None:
