@@ -27,7 +27,7 @@ ENV API_ORIGIN=${API_ORIGIN} \
     NEXT_OUTPUT=standalone
 RUN pnpm --dir apps/web exec next build
 
-# standalone の server.js は .next/static を持たないので、隣に置く（public/ は今は無い）
+# standalone の server.js は .next/static と public/（manifest のアイコンの PNG）を持たないので、隣に置く
 RUN cp -r apps/web/.next/static apps/web/.next/standalone/apps/web/.next/static \
  && if [ -d apps/web/public ]; then cp -r apps/web/public apps/web/.next/standalone/apps/web/public; fi
 

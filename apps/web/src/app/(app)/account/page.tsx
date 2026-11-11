@@ -7,10 +7,7 @@
 //                       成功: reauthed・linked・refreshed／失敗: cancelled・state_invalid・github_unreachable・
 //                       github_mismatch・github_in_use・already_linked
 
-import type { Metadata } from "next";
 import { AccountView, type AccountFlash } from "./_components/AccountView";
-
-export const metadata: Metadata = { title: "アカウント" };
 
 function first(v: string | string[] | undefined): string | undefined {
   return Array.isArray(v) ? v[0] : v;
