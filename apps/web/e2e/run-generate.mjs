@@ -214,7 +214,8 @@ async function main() {
   log(`next dev を起こします（${WEB_ORIGIN}）`);
   start("web", "pnpm", ["exec", "next", "dev", "--port", String(PORT.web)], {
     cwd: WEB_DIR,
-    extraEnv: { API_ORIGIN, NEXT_TELEMETRY_DISABLED: "1" },
+    // E2E_NEXT_DEV: 開発用ボタン（N）を出さない（next.config.ts の devIndicators）
+    extraEnv: { API_ORIGIN, NEXT_TELEMETRY_DISABLED: "1", E2E_NEXT_DEV: "1" },
   });
 
   await waitFor("モック vLLM", `${VLLM_URL}/health`);
