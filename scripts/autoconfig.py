@@ -334,6 +334,19 @@ def _gpu() -> tuple[str, int, str]:
     return pick[2], int(float(pick[3])) * MIB, pick[4]
 
 
+def gpu_count() -> int:
+    """見えている NVIDIA GPU の枚数（CUDA_VISIBLE_DEVICES で絞っていればその数）。数えられなければ 0。"""
+    visible = os.environ.get("CUDA_VISIBLE_DEVICES")
+    if visible is not None:
+        return len([v for v in visible.split(",") if v.strip()])
+    try:
+        res = subprocess.run(["nvidia-smi", "--query-gpu=index", "--format=csv,noheader"],
+                             capture_output=True, text=True, timeout=30)
+    except (OSError, subprocess.TimeoutExpired):
+        return 0
+    return len([ln for ln in res.stdout.splitlines() if ln.strip()]) if res.returncode == 0 else 0
+
+
 def detect() -> Machine:
     """端末の CPU・RAM・GPU を検出する。
 
@@ -617,6 +630,11 @@ def main() -> None:
     print(f"CPU : {machine.cpu}（{machine.cpu_cores} スレッド, {machine.arch}）")
     print(f"RAM : {fmt(machine.ram_bytes)}")
     print(f"GPU : {machine.gpu_name}（VRAM {fmt(machine.vram_bytes)}, compute capability {machine.compute_capability}）")
+    if (n := gpu_count()) > 1:
+        # 複数枚の並列化（--usp 2 など）は、worker ごとに text encoder などの重みを RAM に持つので、RAM を約 2 倍使う。
+        # RTX 3060 12 GB×2・RAM 46.9 GiB では、どの並列化もロード中に RAM が足りなくなった（2026-11-10）
+        print(f"      GPU は {n} 枚見えています。サーバーが使うのは 1 枚目だけで、上の見積もりも 1 枚分です"
+              "（複数枚で並列化するときの注意は doc/setup.md「GPU が複数あるとき」）")
     print(f"モデル: {model.label}（{model.repo}@{model.revision[:7]}、既定 {model.steps} ステップ・CFG {model.cfg_scale}）")
     print()
     have = local_quants(model.key)

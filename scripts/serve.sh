@@ -55,6 +55,13 @@ fi
 PREFIX_KV=${QWEN_PREFIX_KV:-fp8_v}
 [[ "$PREFIX_KV" != auto ]] && ARGS+=(--stage-overrides "{\"0\":{\"extras\":{\"prefix_kv_cache_dtype\":\"${PREFIX_KV}\"}}}")
 echo "[serve] prefix_kv=${PREFIX_KV}" >&2
+# vLLM に足す引数（空白区切り）。複数 GPU の並列化（doc/setup.md「GPU が複数あるとき」）などに使う。
+# 例: QWEN_SERVE_ARGS="--usp 2"。使う GPU は CUDA_VISIBLE_DEVICES で選ぶ
+if [[ -n ${QWEN_SERVE_ARGS:-} ]]; then
+  read -r -a EXTRA_ARGS <<<"$QWEN_SERVE_ARGS"
+  ARGS+=("${EXTRA_ARGS[@]}")
+  echo "[serve] extra=${QWEN_SERVE_ARGS}" >&2
+fi
 # Blackwell（sm_120 など）では、Triton は同梱の ptxas-blackwell（CUDA 13.1 版）でカーネルを作る。
 # ドライバが CUDA 13 未満（575 など）だと、そのカーネルを読み込むところ（cuModuleLoadData）で SIGSEGV・SIGILL で落ちる
 # （RTX PRO 6000 Blackwell・ドライバ 575 で確認、2026-11-09）。そのときは .venv にある CUDA 12 版の ptxas を使わせる。
