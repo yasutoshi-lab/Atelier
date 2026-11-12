@@ -9,8 +9,8 @@ GGUF に入っているのは DiT だけで、残りはベースモデル `Qwen/
 
 | 部品 | 取得元 | サイズ |
 |---|---|---:|
-| DiT | 既定は `abenzerps/Qwen-Image-2.1-Turbo-Quantized` のリビジョン `24d33dd` の GGUF（Turbo 版）。`QWEN_MODEL=uc` で `abenzerps/Qwen-Image-2.1-Uncensored-Quantized` のリビジョン `7959e65`（UC 版）。量子化は自動選択 | 4.1〜14.2 GB |
-| text encoder | `Qwen/Qwen-Image-2.1` の `text_encoder/`（BF16） | 17.5 GB |
+| DiT | 既定は `yasutoshi-lab/Qwen-Image-2.1-Turbo-GGUF` のリビジョン `90c6664` の `transformer/DiT-*.gguf`（Turbo 版、本プロジェクトで量子化）。`QWEN_MODEL=uc` で `abenzerps/Qwen-Image-2.1-Uncensored-Quantized` のリビジョン `7959e65`（UC 版）。量子化は自動選択 | 2.3〜14.2 GB |
+| text encoder | `Qwen/Qwen-Image-2.1` の `text_encoder/`（BF16）。`QWEN_TE_QUANT` を指定すると、言語側は `yasutoshi-lab/Qwen-Image-2.1-Turbo-GGUF` の `text_encoder/TE-*.gguf` を使う（ビジョン部と設定は BF16 のものを読む） | 17.5 GB（GGUF は +2.7〜16.4 GB） |
 | VAE | `Qwen/Qwen-Image-2.1` の `vae/` | 1.35 GB |
 
 ## GGUF の取得元（リビジョン固定）
@@ -32,6 +32,13 @@ GGUF の配布元 `abenzerps/Qwen-Image-2.1-Uncensored-Quantized` は、2026-11-
 8 ステップ・CFG 1.0 で仕上がり、UC 版の 50 ステップ・CFG 4.0 より 1 枚の時間がずっと短い（[比較](turbo-compare.md)）。
 Turbo 版も同じ理由でリビジョンに固定し、キャッシュ内のパスで渡す。Turbo 版の GGUF は BF16 が配布されていないので、量子化は Q8_0〜Q4_0 の 5 種類。
 UC 版は `QWEN_MODEL=uc` を付けてサーバーを起動すれば使える。この節より後の実測は、断りが無いかぎり UC 版の値。
+
+2026-11-12 から、Turbo 版の GGUF の取得元を、本プロジェクトで公式の Qwen/Qwen-Image-2.1-Turbo を量子化した
+`yasutoshi-lab/Qwen-Image-2.1-Turbo-GGUF`（リビジョン `90c6664022357237469142d755036250cfa9a81e`）に替えた（#81）。
+量子化は BF16・Q8_0・Q6_K・Q5_K_M・Q4_K_M・IQ4_XS・IQ3_S・IQ3_XXS・IQ2_S・IQ2_XS の 10 種類（Q4_0 は無い）。
+IQ3_S 以下は画質が大きく落ちるので自動では選ばず、`QWEN_QUANT` で指定したときだけ使う。
+text encoder の GGUF も同じリポジトリにあり、`QWEN_TE_QUANT` で選べる。測った結果は [自作 GGUF の量子化と計測](quant-gguf.md)。
+abenzerps 版で取得済みの Turbo 版の GGUF は使われなくなるので、`scripts/download.sh` で取り直す。
 
 ## 量子化とオフロード方式の自動選択
 

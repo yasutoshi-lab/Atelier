@@ -22,7 +22,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from measure import CONDITIONS, SCHEMA  # noqa: E402
 
-QUANT_ORDER = ["BF16", "Q8_0", "Q6_K", "Q5_K_M", "Q4_K_M", "Q4_0"]
+QUANT_ORDER = ["BF16", "Q8_0", "Q6_K", "Q5_K_M", "Q4_K_M", "IQ4_XS", "Q4_0", "IQ3_S", "IQ3_XXS", "IQ2_S", "IQ2_XS"]
 OFFLOAD_ORDER = ["none", "te-layer", "full-layer"]
 THUMB = 256
 

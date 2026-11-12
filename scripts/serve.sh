@@ -2,8 +2,9 @@
 # OpenAI 互換サーバー（/v1/images/generations）を起動する。
 # モデル（DiT の GGUF）は既定で Turbo 版。UC 版にするときは環境変数 QWEN_MODEL=uc を設定する。
 # 量子化とオフロード方式は scripts/autoconfig.py が端末の VRAM・RAM から選ぶ。
-# 固定したいときは環境変数 QWEN_QUANT（Q8_0 / Q6_K / Q5_K_M / Q4_K_M / Q4_0。UC 版は BF16 も）と
-# QWEN_OFFLOAD（none / te-layer / full-layer）を設定する。
+# 固定したいときは環境変数 QWEN_QUANT（Turbo 版は BF16 / Q8_0 / Q6_K / Q5_K_M / Q4_K_M / IQ4_XS / IQ3_S / IQ3_XXS / IQ2_S / IQ2_XS、
+# UC 版は BF16 / Q8_0 / Q6_K / Q5_K_M / Q4_K_M / Q4_0）と
+# QWEN_OFFLOAD（none / te-layer / full-layer）を設定する。QWEN_TE_QUANT（Q8_0 など。Turbo 版のみ）で text encoder も GGUF にできる。
 # 量子化は取得済み（HF キャッシュにある）ものから選び、GGUF はキャッシュ内のパスで渡す。
 # repo/file.gguf の形で渡すと起動のたびに Hub へ問い合わせ、配布元の改名・差し替え（#5）で失敗するうえ、
 # キャッシュの refs/main が書き換わる（#6）。別の GGUF を使うときは環境変数 GGUF にパスを指定する。
@@ -29,6 +30,11 @@ else
   eval "$CFG"
   GGUF=${GGUF:-$GGUF_PATH}
   echo "[serve] model=${MODEL} quant=${QUANT} offload=${OFFLOAD} gguf=${GGUF}" >&2
+  # QWEN_TE_QUANT を指定したら、text encoder も GGUF で読む（plugin の te_gguf.py。QWEN_TE_GGUF を直接指定していればそちらが優先）
+  if [[ -n ${TE_GGUF_PATH:-} && -z ${QWEN_TE_GGUF:-} ]]; then
+    export QWEN_TE_GGUF=$TE_GGUF_PATH
+  fi
+  [[ -n ${QWEN_TE_GGUF:-} ]] && echo "[serve] text_encoder=${QWEN_TE_GGUF}" >&2
 fi
 
 # リポジトリ名を渡すと BF16 の DiT（約 14GB）まで取りにいくので、キャッシュ内のパスを渡す

@@ -51,7 +51,7 @@ def parse_args() -> argparse.Namespace:
     p.add_argument(
         "--quant",
         default=os.environ.get("QWEN_QUANT", "auto"),
-        help="GGUF の量子化（auto / Q8_0 / Q6_K / Q5_K_M / Q4_K_M / Q4_0。UC 版は BF16 も）。既定は端末に合わせて自動",
+        help="GGUF の量子化（auto / BF16 / Q8_0 / Q6_K / Q5_K_M / Q4_K_M / IQ4_XS / IQ3_S など。UC 版は Q4_0 も）。既定は端末に合わせて自動",
     )
     p.add_argument(
         "--gguf",
@@ -93,7 +93,15 @@ def parse_args() -> argparse.Namespace:
     args.gguf = args.gguf or str(autoconfig.local_gguf(pick.gguf_file, args.model))
     if not pick.fits:
         print(f"警告: {pick.quant} / {pick.offload} は見積もりではこの端末に収まりません", file=sys.stderr)
-    print(f"[config] model={args.model} quant={args.quant} offload={args.offload} gguf={args.gguf}")
+    # QWEN_TE_QUANT を指定したら text encoder も GGUF で読む（plugin が QWEN_TE_GGUF を見る。直接指定があればそちらが優先）
+    te = autoconfig.te_quant_choice(args.model)
+    if te and not os.environ.get("QWEN_TE_GGUF"):
+        te_path = autoconfig.local_gguf(te[1], args.model)
+        if te_path is None:
+            sys.exit(f"text encoder の {te[0]} の GGUF がキャッシュにありません。QWEN_TE_QUANT={te[0]} scripts/download.sh で取得してください")
+        os.environ["QWEN_TE_GGUF"] = str(te_path)
+    te_note = f" text_encoder={os.environ['QWEN_TE_GGUF']}" if os.environ.get("QWEN_TE_GGUF") else ""
+    print(f"[config] model={args.model} quant={args.quant} offload={args.offload} gguf={args.gguf}{te_note}")
     return args
 
 
