@@ -27,9 +27,9 @@ logger = logging.getLogger(__name__)
 
 ENV_TE_GGUF = "QWEN_TE_GGUF"
 
-# vllm-gguf-plugin 0.0.5 の CUDA カーネル（GEMV）は IQ3_S の表が誤っている（#83）。TE は 1 トークンずつの生成
-# （説明文・翻訳）で GEMV を通るので、IQ3_S の TE は受け付けない
-_REJECTED_TYPES = {"IQ3_S"}
+# 受け付けない量子化の型。IQ3_S は vllm-gguf-plugin 0.0.5 の CUDA カーネルの表が誤っているが、
+# dequant と行列積の両方を Triton 版に替えるパッチ（__init__.py の問題 7）で正しく計算できるので、受け付ける
+_REJECTED_TYPES: set[str] = set()
 
 
 def te_gguf_path() -> str | None:
@@ -114,6 +114,11 @@ def build_text_encoder(gguf_path: str, model: str, subfolder: str = "text_encode
     from torch import nn
     from transformers import AutoConfig, Qwen3VLForConditionalGeneration
 
+    # IQ3_S の計算を正しい Triton 版に替えるパッチ（冪等）。サーバーでは register() で済んでいるが、単体で使うときのため
+    from . import _patch_iq3s_dequant, _patch_iq3s_matmul
+
+    _patch_iq3s_dequant()
+    _patch_iq3s_matmul()
     GGUFLinear = _gguf_linear_class()
     te_dir = _text_encoder_dir(model, subfolder, local_files_only)
     config = AutoConfig.from_pretrained(te_dir)

@@ -64,3 +64,42 @@ def test_other_types_unchanged(name):
     direct = torch.ops._C_gguf.ggml_dequantize(W, int(qtype), ROWS, COLS, torch.float32).cpu()
     # K-quant は乱数の 2 つ目のスケール（dmin）が NaN になることがあるので、NaN どうしも等しいとみなす
     torch.testing.assert_close(_dequantize(raw, qtype), direct, rtol=0, atol=0, equal_nan=True)
+
+
+@pytest.mark.parametrize("tokens", [1, 4, 16, 64])
+def test_iq3s_fused_matmul_matches_reference(tokens):
+    """IQ3_S の行列積（GEMV・GEMM の両経路）が、gguf-py で dequant した重みでの行列積と一致すること（問題 7・行列積）。"""
+    import vllm_gguf_plugin.quantization.linear  # noqa: F401  _fused_mul_mat_gguf を登録する
+
+    qwen21_gguf_patch._patch_iq3s_matmul()
+    qtype = gguf.GGMLQuantizationType.IQ3_S
+    raw = _random_blocks(qtype, seed=2)
+    W = torch.from_numpy(raw.copy()).cuda()
+    ref_w = _reference(raw, qtype).cuda()
+    x = torch.randn(tokens, COLS, device="cuda", dtype=torch.bfloat16)
+    y = torch.ops.vllm._fused_mul_mat_gguf(x, W, int(qtype)).float()
+    ref = x.float() @ ref_w.T
+    cos = torch.nn.functional.cosine_similarity(y.flatten(), ref.flatten(), dim=0).item()
+    rel = ((y - ref).norm() / ref.norm()).item()
+    assert cos > 0.9999 and rel < 0.02, (cos, rel)
+
+
+def test_iq3s_cuda_gemv_is_wrong_without_patch():
+    """パッチを当てない CUDA の GEMV は、参照から外れること（パッチが要る理由の確認。上流が直したら失敗する）。"""
+    qtype = gguf.GGMLQuantizationType.IQ3_S
+    raw = _random_blocks(qtype, seed=3)
+    W = torch.from_numpy(raw.copy()).cuda()
+    ref_w = _reference(raw, qtype).cuda()
+    x = torch.randn(1, COLS, device="cuda", dtype=torch.bfloat16)
+    y = torch.ops._C_gguf.ggml_mul_mat_vec_a8(W, x, int(qtype), ROWS).float()
+    ref = x.float() @ ref_w.T
+    assert ((y - ref).norm() / ref.norm()).item() > 0.02
+
+
+def test_iq3s_matmul_patch_is_idempotent():
+    from vllm_gguf_plugin import ops
+
+    qwen21_gguf_patch._patch_iq3s_matmul()
+    a, b = ops.ggml_mul_mat_vec_a8, ops.ggml_mul_mat_a8
+    qwen21_gguf_patch._patch_iq3s_matmul()
+    assert ops.ggml_mul_mat_vec_a8 is a and ops.ggml_mul_mat_a8 is b

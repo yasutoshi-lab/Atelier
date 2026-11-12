@@ -116,7 +116,10 @@ site-packages は書き換えず、`vllm.general_plugins` のエントリポイ�
 - **IQ3_S の dequant を Triton 版に替える。** vllm-gguf-plugin 0.0.5 の CUDA カーネルは IQ3_S の表（`iq3xs_grid`）が誤っていて、
   約 4% の要素が最大 3.3% 大きく復元される（[#83](https://github.com/yasutoshi-lab/Atelier-with-Qwen/issues/83)。上流の
   [vllm-gguf-plugin#136](https://github.com/vllm-project/vllm-gguf-plugin/pull/136) で修正済み・未リリース）。IQ3_S だけ、gguf-py の表を使う
-  Triton 版を通す。DiT にかかる `torch.compile` が Triton 版の中まで追うと落ちるので、`torch.compiler.disable` で包む
+  Triton 版を通す。DiT にかかる `torch.compile` が Triton 版の中まで追うと落ちるので、`torch.compiler.disable` で包む。
+  量子化のまま計算する行列積（`ggml_mul_mat_vec_a8` の GEMV など）も同じ誤った表を使うので、IQ3_S だけ Triton 版の dequant で
+  BF16 に戻してから行列積をする。text encoder を GGUF にしたときの、1 トークンずつの生成（説明文・翻訳）がこちらを通る。
+  Triton 版の GEMM（`ggml_mul_mat_a8_triton`）も正しいが、1 トークンでは 10〜25 倍遅かった（説明文 64 トークンで 78 秒）
 - **text encoder を GGUF から組み立てる（指定したときだけ）。** 環境変数 `QWEN_TE_GGUF` に、llama.cpp で量子化した Qwen3-VL 8B の
   言語側の GGUF（例: `TE-Q8_0.gguf`）を指定すると、BF16 の text encoder（16.4 GB）を読む代わりにこれを使う
   （[#82](https://github.com/yasutoshi-lab/Atelier-with-Qwen/issues/82)。`plugin/qwen21_gguf_patch/te_gguf.py`）。
@@ -124,7 +127,7 @@ site-packages は書き換えず、`vllm.general_plugins` のエントリポイ�
   重みの無いモデルを作り、言語側の線形層を、量子化済みの重みをそのまま持つ層（計算は vllm-gguf-plugin の `_fused_mul_mat_gguf`）に替え、
   埋め込みと norm は BF16 に戻して入れる。ビジョン部は量子化しないので、元の safetensors から読む。テンソル名は gguf-py の対応表
   （`MODEL_ARCH.QWEN3VL`）で HF の名前に戻す（llama.cpp の変換は Qwen3 の q・k を並べ替えないので、値はそのまま使える）。
-  IQ3_S の TE は、1 トークンずつの生成で上の不具合のある CUDA カーネルを通るので受け付けない。
+  IQ3_S の TE も、上の IQ3_S のパッチ（dequant と行列積）で正しく計算できる。
   RTX 4090 Laptop（16 GB）・DiT Q5_K_M で TE-Q8_0 にすると、RAM のピークが te-layer で 21.4 → 15.1 GiB、full-layer で 29.3 → 22.6 GiB、
   VRAM のピークが約 0.9〜1.1 GiB 減った。文字からの生成の時間は変わらず、参考画像ありの編集は 1 枚 12.4 → 14.5 秒と遅くなった。
   画像は BF16 の text encoder とほぼ同じ（PSNR の中央値 37.7 dB・参考画像ありは 48.1 dB）。説明文・翻訳（full-layer）は BF16 と同じ文が出て、

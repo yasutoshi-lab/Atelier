@@ -19,6 +19,8 @@ vLLM-Omni 0.32.0 の ``QwenImage21Pipeline``（と vllm-gguf-plugin 0.0.5）に�
    Qwen-Image 用アダプタは接頭辞を外さず、量子化された 1 次元の重みを受け取る先も無いので、読み込みが失敗する（#11）。
 7. vllm-gguf-plugin 0.0.5 の CUDA カーネルは、IQ3_S の表（``iq3xs_grid``）の 150 箇所が誤っていて、約 4% の要素が
    最大 3.3% 大きく復元される（#83。上流の vllm-project/vllm-gguf-plugin#136 で修正済み・未リリース）。
+   dequant だけでなく、量子化のまま計算する行列積（GEMV の ``mmvq``）も同じ表を使う。TE を 1 トークンずつ動かす生成
+   （説明文・翻訳）はこちらを通るので、IQ3_S の行列積も Triton 版に替える。
 8. TE（Qwen3-VL）は BF16 の safetensors（16.4GB）でしか読めず、RAM の大半を占める。環境変数 ``QWEN_TE_GGUF`` で
    llama.cpp 形式の GGUF を指定したときは、言語側を量子化したまま組み立てる（``te_gguf.py``、#82）。
 
@@ -126,6 +128,7 @@ def register() -> None:
         _patch_gguf_mixed_shard_concat()
         _patch_qwen_image_gguf_adapter()
         _patch_iq3s_dequant()
+        _patch_iq3s_matmul()
     except ImportError:
         return
     from . import describe, translate
@@ -285,6 +288,47 @@ def _patch_iq3s_dequant() -> None:
 
     ggml_dequantize._qwen21_iq3s_patched = True
     ops.ggml_dequantize = ggml_dequantize
+
+
+def _patch_iq3s_matmul() -> None:
+    """IQ3_S の行列積（``ggml_mul_mat_vec_a8``・``ggml_mul_mat_a8``）を Triton 版に替える（問題 7）。
+
+    vllm-gguf-plugin の ``_fused_mul_mat_gguf`` は、トークン数が少ないときに CUDA の GEMV（``mmvq``）で量子化のまま
+    計算する。この CUDA カーネルも dequant と同じ誤った表を使うので、IQ3_S の TE で説明文・翻訳を作ると結果がずれる。
+    IQ3_S だけ、Triton 版の dequant（gguf-py の表を使うので正しい）で BF16 に戻してから行列積をする。Triton 版の GEMM
+    （``ggml_mul_mat_a8_triton``）も正しいが、RTX 4090 Laptop で 1 トークンあたり 10〜25 倍遅く（4096×12288 で 12.4ms 対 0.5ms）、
+    説明文 64 トークンに 78 秒かかったので使わない。dequant と同じく ``torch.compiler.disable`` で包む。ほかの型は元の処理のまま。
+
+    Raises:
+        ImportError: 対象モジュールが無い場合（呼び出し側で握りつぶす）。
+    """
+    import torch
+    from vllm_gguf_plugin import ops
+    from vllm_gguf_plugin.triton.dequantize.interface import ggml_dequantize_triton
+
+    @torch.compiler.disable
+    def _mul_mat_iq3s(W, X, quant_type, row):
+        # IQ3_S は 256 要素を 110 バイトに詰める
+        cols = W.shape[1] // 110 * 256
+        weight = ggml_dequantize_triton(W, quant_type, row, cols, X.dtype)
+        return X @ weight.T
+
+    for name in ("ggml_mul_mat_vec_a8", "ggml_mul_mat_a8"):
+        orig = getattr(ops, name)
+        if getattr(orig, "_qwen21_iq3s_patched", False):
+            continue
+
+        def make(orig):
+            @functools.wraps(orig)
+            def wrapper(W, X, quant_type, row):
+                if int(quant_type) == _GGML_TYPE_IQ3_S:
+                    return _mul_mat_iq3s(W, X, quant_type, row)
+                return orig(W, X, quant_type, row)
+
+            wrapper._qwen21_iq3s_patched = True
+            return wrapper
+
+        setattr(ops, name, make(orig))
 
 
 _COMFY_PREFIX = "model.diffusion_model."
