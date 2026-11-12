@@ -97,6 +97,7 @@ scripts/service.sh install --now   # 手順 1 と 4 で起動したものは、�
 - [使い方](doc/usage.md) — 画面ごとの使い方
 - [導入とトラブル対処](doc/setup.md) — ポートの変更、コンテナで動かす方法、起動時の自動起動、うまく動かないとき
 - [仕組み](doc/how-it-works.md) — モデルの選び方、メモリの使い方、実測
+- [自作 GGUF の量子化と計測](doc/quant-gguf.md) — DiT と TE の量子化の組み合わせごとの速さ・画質・VRAM・RAM
 
 ## ライセンス
 
