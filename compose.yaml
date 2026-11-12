@@ -56,6 +56,7 @@ services:
       HOST: 0.0.0.0
       QWEN_MODEL: ${QWEN_MODEL:-}
       QWEN_QUANT: ${QWEN_QUANT:-}
+      QWEN_TE_QUANT: ${QWEN_TE_QUANT:-}
       QWEN_OFFLOAD: ${QWEN_OFFLOAD:-}
       QWEN_PREFIX_KV: ${QWEN_PREFIX_KV:-fp8_v}
     volumes:

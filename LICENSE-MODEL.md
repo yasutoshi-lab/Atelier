@@ -15,7 +15,8 @@
 |---|---|---|
 | Qwen-Image-2.1（text encoder・VAE を使う） | [`Qwen/Qwen-Image-2.1`](https://huggingface.co/Qwen/Qwen-Image-2.1) | Qwen Research License |
 | Qwen-Image-2.1-Turbo | [`Qwen/Qwen-Image-2.1-Turbo`](https://huggingface.co/Qwen/Qwen-Image-2.1-Turbo) | Qwen Research License |
-| GGUF 版（既定の DiT。Turbo 版・UC 版） | `abenzerps/Qwen-Image-2.1-Turbo-Quantized`（`download.sh` が取得） | Qwen Research License（第三者による再配布版） |
+| GGUF 版（既定の DiT と、指定したときの text encoder。Turbo 版） | [`yasutoshi-lab/Qwen-Image-2.1-Turbo-GGUF`](https://huggingface.co/yasutoshi-lab/Qwen-Image-2.1-Turbo-GGUF)（`download.sh` が取得。本プロジェクトで公式版を量子化したもの） | Qwen Research License |
+| GGUF 版（UC 版。`QWEN_MODEL=uc`） | `abenzerps/Qwen-Image-2.1-Uncensored-Quantized`（`download.sh` が取得） | Qwen Research License（第三者による再配布版） |
 
 ## 要点
 

@@ -23,7 +23,7 @@
 ```
 
 - モデル・量子化・オフロード方式は、環境変数 `QWEN_MODEL`・`QWEN_QUANT`・`QWEN_OFFLOAD` で固定できる（`serve.sh` と同じ）
-- 環境変数 `QWEN_TE_GGUF` に Qwen3-VL 8B の GGUF（`TE-Q8_0.gguf` など）のパスを指定すると、text encoder を BF16 の代わりにそれで読む。RAM が 6 GiB ほど減る。Q5_K_M 以上を推奨（[仕組み](how-it-works.md#vllm-omni-へのパッチ)）
+- 環境変数 `QWEN_TE_QUANT`（`Q8_0` など。Turbo 版のみ）を指定すると、text encoder も GGUF で読む。`download.sh` が取得し、`serve.sh` が使う。RAM が 6〜12 GiB ほど減る代わりに画質は少し下がり、K-quant（Q8_0〜Q4_K_M）では参考画像ありの編集が遅くなる（[計測](quant-gguf.md)）。手元の GGUF を直接使うときは `QWEN_TE_GGUF` にパスを指定する（[仕組み](how-it-works.md#vllm-omni-へのパッチ)）
 - 取得の確認は、端末から流したときだけ出す。パイプや systemd など端末の無いところでは、`--yes` を付けないと取得の前で止まる。
   空きが要る容量＋1 GB に満たないときは、確認の前に止まる
 - dev・local の Web アプリは、vLLM のサーバーを起動しない。Web アプリは `pnpm start:*`（[下記](#web-アプリを導入する)）で別に起動する
@@ -61,7 +61,8 @@ scripts/setup.sh --recreate        # .venv を作り直す
 
 `download.sh` は、`autoconfig.py` が選んだ量子化の GGUF を 1 つ（既定は Q5_K_M）と、ベースモデルの DiT 以外（約 18 GB）を HuggingFace のキャッシュへ取得し、
 GGUF を配布元の `SHA256SUMS` と照合する。量子化を固定したいときは `QWEN_QUANT=Q4_K_M scripts/download.sh` のように指定する。
-GGUF は既定で Turbo 版（`abenzerps/Qwen-Image-2.1-Turbo-Quantized` のリビジョン `24d33dd`）を取得する。
+GGUF は既定で Turbo 版（`yasutoshi-lab/Qwen-Image-2.1-Turbo-GGUF` のリビジョン `90c6664` の `transformer/DiT-*.gguf`）を取得する。
+`QWEN_TE_QUANT=Q8_0` のように text encoder の量子化も指定すると、`text_encoder/TE-*.gguf` も取得して照合する（サーバーもそれを使う）。
 UC 版は `QWEN_MODEL=uc scripts/download.sh` で、リビジョン `7959e65` に固定して取得する（配布元の `main` は Turbo 版に差し替わっている。#5）。
 回線によっては、HuggingFace の xet 方式の取得が途中で止まる。そのときは `HF_HUB_DISABLE_XET=1` を付けて HTTP で取り直す。
 

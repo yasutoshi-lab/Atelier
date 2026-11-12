@@ -76,7 +76,8 @@ def test_iq3s_fused_matmul_matches_reference(tokens):
     raw = _random_blocks(qtype, seed=2)
     W = torch.from_numpy(raw.copy()).cuda()
     ref_w = _reference(raw, qtype).cuda()
-    x = torch.randn(tokens, COLS, device="cuda", dtype=torch.bfloat16)
+    gen = torch.Generator(device="cuda").manual_seed(tokens)
+    x = torch.randn(tokens, COLS, device="cuda", dtype=torch.bfloat16, generator=gen)
     y = torch.ops.vllm._fused_mul_mat_gguf(x, W, int(qtype)).float()
     ref = x.float() @ ref_w.T
     cos = torch.nn.functional.cosine_similarity(y.flatten(), ref.flatten(), dim=0).item()
@@ -90,10 +91,12 @@ def test_iq3s_cuda_gemv_is_wrong_without_patch():
     raw = _random_blocks(qtype, seed=3)
     W = torch.from_numpy(raw.copy()).cuda()
     ref_w = _reference(raw, qtype).cuda()
-    x = torch.randn(1, COLS, device="cuda", dtype=torch.bfloat16)
+    gen = torch.Generator(device="cuda").manual_seed(0)
+    x = torch.randn(1, COLS, device="cuda", dtype=torch.bfloat16, generator=gen)
     y = torch.ops._C_gguf.ggml_mul_mat_vec_a8(W, x, int(qtype), ROWS).float()
     ref = x.float() @ ref_w.T
-    assert ((y - ref).norm() / ref.norm()).item() > 0.02
+    # 表の誤りで 2% 前後ずれる（入力によって 1.9〜2.5%）。パッチ後の誤差（0.5% 以下）とは十分に離れている
+    assert ((y - ref).norm() / ref.norm()).item() > 0.01
 
 
 def test_iq3s_matmul_patch_is_idempotent():
