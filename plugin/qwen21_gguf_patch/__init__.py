@@ -23,6 +23,8 @@ vLLM-Omni 0.32.0 の ``QwenImage21Pipeline``（と vllm-gguf-plugin 0.0.5）に�
    （説明文・翻訳）はこちらを通るので、IQ3_S の行列積も Triton 版に替える。
 8. TE（Qwen3-VL）は BF16 の safetensors（16.4GB）でしか読めず、RAM の大半を占める。環境変数 ``QWEN_TE_GGUF`` で
    llama.cpp 形式の GGUF を指定したときは、言語側を量子化したまま組み立てる（``te_gguf.py``、#82）。
+9. GPU が 2 枚あっても TE と DiT は同じ GPU に置かれる。環境変数 ``QWEN_TE_DEVICE``（例: ``cuda:1``）を指定したときは、
+   TE だけをその GPU に置き、入出力を受け渡す（``te_device.py``。オフロードなし（none）のときだけ）。
 
 ``vllm.general_plugins`` のエントリポイントとして登録するので、エンジンのワーカープロセスでも読み込まれる。
 
@@ -73,8 +75,8 @@ def _patch_pipeline() -> None:
 
     @functools.wraps(orig_init)
     def __init__(self, *args, **kwargs):  # noqa: N807
-        with _text_encoder_from_gguf(mod):
-            od_config = kwargs.get("od_config", args[0] if args else None)
+        od_config = kwargs.get("od_config", args[0] if args else None)
+        with _text_encoder_from_gguf(mod), _text_encoder_on_device(mod, od_config):
             if od_config is None or not offload_enabled(od_config):
                 return orig_init(self, *args, **kwargs)
             # 初期化中だけ get_local_device を CPU に向け、text encoder と VAE を CPU 上に作る。
@@ -117,6 +119,39 @@ def _text_encoder_from_gguf(mod):
         yield
     finally:
         mod.Qwen3VLForConditionalGeneration = real
+
+
+@contextlib.contextmanager
+def _text_encoder_on_device(mod, od_config):
+    """``QWEN_TE_DEVICE`` が指定されていれば、初期化の間だけ TE を作ったあとその GPU に置くようにする（問題 9）。
+
+    ``_text_encoder_from_gguf`` の内側で使う（GGUF から組み立てる場合も、BF16 を読む場合も、作った TE を置き直す）。
+    """
+    import torch
+
+    from vllm_omni.diffusion.offloader.config import offload_enabled
+
+    from .te_device import ENV_TE_DEVICE, place_text_encoder, te_device
+
+    dev = te_device()
+    if dev is None:
+        yield
+        return
+    if od_config is not None and offload_enabled(od_config):
+        raise ValueError(f"{ENV_TE_DEVICE} は層単位オフロードと併用できない（QWEN_OFFLOAD=none にする）")
+    main = torch.device("cuda", torch.cuda.current_device())
+    inner = mod.Qwen3VLForConditionalGeneration
+
+    class _PlacedTextEncoder:
+        @staticmethod
+        def from_pretrained(*args, **kwargs):
+            return place_text_encoder(inner.from_pretrained(*args, **kwargs), dev, main)
+
+    mod.Qwen3VLForConditionalGeneration = _PlacedTextEncoder
+    try:
+        yield
+    finally:
+        mod.Qwen3VLForConditionalGeneration = inner
 
 
 def register() -> None:
