@@ -104,43 +104,30 @@ openssl rand -hex 32    # 出力を SESSION_SECRET に貼る
 | 変数 | 必須 | 内容 |
 |---|---|---|
 | `SESSION_SECRET` | ○ | Cookie と一時トークンの署名鍵。32 バイト未満だと Backend が起動しない。無いとログインの口が 503 を返す |
-| `GITHUB_CLIENT_ID` / `GITHUB_CLIENT_SECRET` | GitHub で入るなら ○ | 下の OAuth App の値。無いとログイン画面で「GitHub でのログインが設定されていません」になる |
-| `ADMIN_GITHUB_LOGIN` | 最初だけ ○ | 最初の管理者の GitHub のユーザー名 |
-| `GITHUB_REDIRECT_URL` | | 既定は `<ALLOWED_ORIGINS の先頭>/api/auth/github/callback`（ふつうは `http://localhost:3000/...`）。OAuth App のコールバック URL と一字一句そろえる |
-| `GITHUB_ORG` | | Organization のメンバーなら入れるようにするとき。スコープに `read:org` が加わる |
+| `GITHUB_CLIENT_ID`・`GITHUB_CLIENT_SECRET`・`ADMIN_GITHUB_LOGIN`・`GITHUB_REDIRECT_URL`・`GITHUB_ORG` | | GitHub でもログインできるようにするときだけ。[GitHub でのログイン](github-auth-login.md#2-env-に書く) |
 | `DB_PASSWORD` | | PostgreSQL のパスワード（既定 `atelier`）。**DB を作った後に変えても DB 側は変わらない**ので、変えるなら最初に決める |
 | `MAIL_PROVIDER` | | `none`（既定。パスワードの再設定は管理者が一時パスワードを出す）か `smtp`（`MAIL_SMTP_HOST`・`PORT`・`USER`・`PASSWORD`・`FROM`） |
 
 一覧は [設計の 5.6 節](design/app-architecture.md#56-設定環境変数)。優先順位は、実行時の環境変数 → `.env` → `.config/config.<env>.local.json` → `.config/config.<env>.json`。
 
-### GitHub の OAuth App を作る
-
-GitHub の Settings → Developer settings → OAuth Apps → New OAuth App で作る（Organization の持ち物にするなら、その Organization の Settings から）。
-**開発用と本番用で別の App にする。** コールバック URL は App ごとに 1 つで、開く URL が変わると GitHub が戻せないため。
-
-| 欄 | 開発用（dev・local） | 本番用 |
-|---|---|---|
-| Application name | `Atelier (dev)` など | `Atelier` など |
-| Homepage URL | `http://localhost:3000` | `https://<ホスト名>` |
-| Authorization callback URL | `http://localhost:3000/api/auth/github/callback`（LAN の IP で開くなら `http://192.168.x.x:3000/api/auth/github/callback`） | `https://<ホスト名>/api/auth/github/callback` |
-
-- 作ったら「Generate a new client secret」で Secret を作り、Client ID とともに `.env` に書く。Secret は作った直後にしか表示されない
-- コールバック URL の後ろは `/api/auth/github/callback`（Next.js が Backend へ中継する）。`.env` の `GITHUB_REDIRECT_URL` と同じ値にする
-- `GITHUB_ORG` で制限するときは、Organization の設定（Third-party access）でこの OAuth App を許可してもらう
-- https の入口（Caddy）はまだ無い（M2）。本番用の App は、https にしてから使う
-
 ### 最初の管理者と、ログインできる人
 
-`.env` の `ADMIN_GITHUB_LOGIN` に書いた GitHub のユーザー名で初回登録した人が管理者になる。許可一覧が空で招待も Organization も無いうちは、この人だけがログインできる。
-ほかの人は、管理者が「管理」→「ログインできる人」で入れる。
+ログインは、既定ではメールアドレスとパスワードで行う。最初の管理者は `pnpm user:create` で作る。オプションは [README](../README.md#3-最初の管理者を作る)。
 
-| 方法 | 内容 |
-|---|---|
-| 許可一覧 | GitHub のユーザー名を 1 人ずつ足す |
-| 招待リンク | 期限と回数を付けたリンクを作って渡す。開いた人が GitHub でログインすると登録され、許可一覧にも入る |
-| Organization | `GITHUB_ORG`（または画面の設定）のメンバーなら入れる |
+```bash
+pnpm user:create --email you@example.com --role admin              # pnpm start:local の DB（atelier_local）
+pnpm user:create --env dev --email you@example.com --role admin    # pnpm start:dev の DB（atelier_dev）
+# pnpm start:container の DB（atelier_container）。api のコンテナが動いている間に流す
+docker compose --profile all exec api python -m app.cli.create_user --email you@example.com --role admin
+```
 
-パスワードだけのアカウントは作れない。GitHub で登録した人が「アカウント」でパスワードを設定すると、メールアドレスとパスワードでも入れる。
+- ほかの人も、管理者が `pnpm user:create` で作る。`--must-change` を付けると、次のログインでパスワードの変更を求める
+- 画面からパスワードだけで新規登録する入口は無い
+- パスワードを忘れた人には、管理者が「管理」→「利用者」で一時パスワードを出す（`MAIL_PROVIDER=smtp` なら再設定のメールも送れる）。
+  管理者自身が忘れたら `pnpm user:create --email <メール> --update` で上書きする
+- 同じメールアドレスで 15 分に 10 回失敗すると、しばらくログインできなくなる
+
+GitHub でもログインできるようにすると、許可一覧・招待リンク・Organization で、本人に登録してもらえる。手順は [GitHub でのログイン](github-auth-login.md)。
 
 ### LAN の別の端末から開く
 
@@ -150,9 +137,8 @@ GitHub の Settings → Developer settings → OAuth Apps → New OAuth App で�
   起動スクリプトは `http://localhost:<port>`・`http://127.0.0.1:<port>` と、この端末の LAN の IP を自動で足す。
   ホスト名（`http://atelier.local:3000` など）で開くときは、`.config/config.<env>.local.json` の `origins` に足す（自動の分は残る）。
   `.env` や環境変数に `ALLOWED_ORIGINS` を書くと、自動の分は使われず、その値だけになる
-- **GitHub のログイン**: `GITHUB_REDIRECT_URL` と OAuth App のコールバック URL を、開く URL（`http://192.168.x.x:3000/api/auth/github/callback`）にそろえる。
-  ログインを始めた URL と戻ってくる URL のオリジンが違うと「ログインをやり直してください」になるので、この端末からも同じ IP の URL で開く
-- IP が DHCP で変わると、上の 2 つがずれる。ルーターで IP を固定するか、ホスト名を使う
+- **GitHub のログイン**（使うときだけ）: `GITHUB_REDIRECT_URL` と OAuth App のコールバック URL を、開く URL にそろえる（[GitHub でのログイン](github-auth-login.md#ほかの-pc-やスマートフォンから開くとき)）
+- IP が DHCP で変わると、上の設定がずれる。ルーターで IP を固定するか、ホスト名を使う
 - ファイアウォールを有効にしているなら、3000 番を LAN からだけ許可する（`sudo ufw allow from 192.168.1.0/24 to any port 3000 proto tcp`）
 - 通信は http のまま（Cookie もパスワードも暗号化されない）。信頼できる LAN の中だけで使う
 
@@ -282,9 +268,9 @@ DB `atelier` は compose の db を初めて起こしたときに必ず作られ
   画面は 8 秒何も届かなければ 5 秒ごとの読み直しに切り替え、30 秒ごとに SSE をつなぎ直すので、遅れるだけで結果は失わない。
   Web アプリの前に nginx などを置いているなら、`/api/jobs/events` のバッファリングと圧縮を切る（nginx なら `proxy_buffering off;` と `gzip off;`）。
   Backend は `Cache-Control: no-transform` と `X-Accel-Buffering: no` を付けて返している。開発者ツールの Network で `events` の応答に `queue` のイベントが流れていれば、SSE は届いている
-- **GitHub の画面で `The redirect_uri is not associated with this application`** → OAuth App のコールバック URL と `GITHUB_REDIRECT_URL`（既定は `http://localhost:<port>/api/auth/github/callback`）が違う。どちらかに合わせる
-- **「ログインをやり直してください」が続く** → ログインを始めた URL（`localhost` など）と、戻ってきた URL（`GITHUB_REDIRECT_URL`）のオリジンが違う。開く URL を 1 つに決める
-- **「この GitHub アカウント（…）は登録されていません」** → 許可一覧に無い。管理者が「ログインできる人」に足す。最初の 1 人なら `ADMIN_GITHUB_LOGIN` の綴りを確かめる
+- **メールアドレスとパスワードでログインできない** → 利用者がいないか、パスワードが違う（どちらかは画面に出さない）。
+  `pnpm user:create --email <メール> --update` でパスワードを上書きできる。15 分に 10 回失敗すると、正しいパスワードでもしばらく入れない
+- **GitHub のログインがうまくいかない** → [GitHub でのログイン](github-auth-login.md#うまく動かないとき)
 - **Backend が `SESSION_SECRET は 32 バイト以上にしてください` で起動しない** → `openssl rand -hex 32` の値に替える
 - **`DB_PASSWORD` を変えたら DB につながらない** → PostgreSQL のパスワードは、ボリュームを最初に作ったときの値のまま。元に戻すか、
   データが要らなければ `docker compose --profile all down -v` でボリュームを消して作り直す（元に戻せない。先に [データの置き場所](#起動方法ごとのデータ) を確かめてバックアップする）
