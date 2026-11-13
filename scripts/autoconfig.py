@@ -389,9 +389,10 @@ def _ram_bytes() -> int:
 
 
 def _cgroup_mem_limit() -> int | None:
-    """このプロセスの cgroup（v2）のメモリ上限（memory.max）。祖先も含めていちばん小さい値。無ければ None。
+    """このプロセスの cgroup（v2）のメモリ上限（memory.max・memory.high）。祖先も含めていちばん小さい値。無ければ None。
 
     scripts/run_job.sh・scripts/service.sh は MemoryMax を付けて起動するので、その中では上限が総容量の代わりになる。
+    memory.high も見る（超えると回収とスワップで極端に遅くなるため。run_job.sh の既定は MemoryHigh=44G・MemoryMax=48G）。
     """
     try:
         with open("/proc/self/cgroup", encoding="utf-8") as f:
@@ -404,12 +405,13 @@ def _cgroup_mem_limit() -> int | None:
     path = Path("/sys/fs/cgroup") / rel.lstrip("/")
     root = Path("/sys/fs/cgroup")
     while True:
-        try:
-            value = (path / "memory.max").read_text().strip()
-            if value != "max":
-                limits.append(int(value))
-        except (OSError, ValueError):
-            pass
+        for name in ("memory.max", "memory.high"):
+            try:
+                value = (path / name).read_text().strip()
+                if value != "max":
+                    limits.append(int(value))
+            except (OSError, ValueError):
+                pass
         if path == root or path == path.parent:
             break
         path = path.parent

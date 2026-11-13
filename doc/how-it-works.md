@@ -51,8 +51,8 @@ abenzerps 版で取得済みの Turbo 版の GGUF は使われなくなるので
 | `accuracy` | 総容量の 92% | 総容量の 97% | 生成品質を重視する。端末の資源をほぼすべて使う |
 | `balance`（既定） | 総容量の 60% | 総容量の 97% | RAM の消費を抑え、ほかの作業もできるようにする |
 
-- 予算は総容量の割合だけで決め、OS 分の余裕は別に取らない。`scripts/run_job.sh`・`scripts/service.sh` のメモリ上限（cgroup の MemoryMax）の中で動かすときは、
-  上限が総容量の代わりになる（例: 上限 48G・balance なら RAM の予算は 28.8 GiB）
+- 予算は総容量の割合だけで決め、OS 分の余裕は別に取らない。`scripts/run_job.sh`・`scripts/service.sh` のメモリ上限（cgroup の MemoryHigh・MemoryMax）の中で動かすときは、
+  上限が総容量の代わりになる（MemoryHigh・MemoryMax の小さいほう。例: run_job.sh の既定 MemoryHigh=44G・balance なら RAM の予算は 26.4 GiB）
 - 画質は、[自作 GGUF の量子化と計測](quant-gguf.md) の①（DiT を Q8_0 に固定）と②（TE を Q8_0 に固定）の生成の PSNR から、
   DiT と TE の誤差（MSE）を足し合わせて推定する。③（同じ量子化の組）の実測より 0〜1.4 dB 低めに出る
 - 並べる順は、段 A（DiT が Q6_K 以上・TE が IQ4_XS 以上）→ 段 B（それ以外）→ 推定の画質 → 速いオフロード方式（none > te-layer > full-layer）。
