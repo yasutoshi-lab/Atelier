@@ -90,6 +90,7 @@ from app.service.accounts import (
 )
 from app.service.login import (
     Access,
+    add_to_allowlist,
     clear_failures,
     decide_access,
     failure_key,
@@ -295,6 +296,11 @@ async def _callback_signed_in(
         user.github_id = identity.id
         user.github_login = identity.login
         user.github_avatar_url = identity.avatar_url
+        # 連携した利用者は、許可一覧（か管理者・Organization）が無いと入れなくなる
+        # （still_permitted・decide_access）。連携できるのはログイン中の本人なので、
+        # 招待で登録した人と同じく許可一覧に足し、本人に許可一覧を意識させない（#101）
+        if user.role != UserRole.ADMIN and not is_admin_login(settings, identity.login):
+            await add_to_allowlist(db, identity.login, added_by=user.id, note="GitHub の連携で追加")
         return finish(page_url(settings, done, result="linked"))
 
     if user.github_id != identity.id:
