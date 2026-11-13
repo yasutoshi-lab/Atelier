@@ -448,6 +448,54 @@ async def test_link_github_to_password_account(
     assert (await client.post("/api/me/github/link")).json()["error"]["kind"] == "already_linked"
 
 
+async def link_github(client, github, login: str) -> httpx.Response:
+    res = await client.post("/api/me/github/link", json={"next": "/account"})
+    assert res.status_code == 200, res.text
+    github.user = login
+    async with httpx.AsyncClient(transport=github.transport()) as gh:
+        back = await gh.get(res.json()["authorize_url"])
+    url = urlsplit(back.headers["location"])
+    return await client.get(f"{url.path}?{url.query}")
+
+
+async def test_password_user_keeps_access_after_link(
+    client, make_client, db, github, github_login, make_user, login_as
+) -> None:
+    """一般のパスワードの利用者が連携しても、許可一覧を意識せずに入れる（#101）。"""
+    user = await make_user(password="password-1234", email="pw@example.com")
+    await login_as(user)
+    assert landing(await link_github(client, github, "Linked"))[1] == {"result": "linked"}
+
+    entry = await db.scalar(select(AllowlistEntry).where(AllowlistEntry.github_login == "linked"))
+    assert entry is not None
+    assert entry.added_by == user.id
+    assert entry.note == "GitHub の連携で追加"
+
+    # セッションの延長・パスワードのログイン・GitHub のログインがどれも通る
+    assert (await client.post("/api/auth/extend")).status_code == 200
+    other = make_client()
+    res = await other.post(
+        "/api/auth/login", json={"email": "pw@example.com", "password": "password-1234"}
+    )
+    assert res.status_code == 200, res.text
+    assert landing(await github_login(make_client(), github, user="linked"))[0] == "/"
+
+
+async def test_link_keeps_existing_allowlist_entry(client, db, github, make_user, login_as) -> None:
+    await allow(db, "linked")
+    await login_as(await make_user(password="password-1234", email="pw@example.com"))
+    assert landing(await link_github(client, github, "linked"))[1] == {"result": "linked"}
+    rows = (await db.scalars(select(AllowlistEntry))).all()
+    assert [(r.github_login, r.note) for r in rows] == [("linked", None)]
+
+
+async def test_admin_link_does_not_touch_allowlist(client, db, github, make_user, login_as) -> None:
+    admin = await make_user(password="password-1234", email="ad@example.com", role=UserRole.ADMIN)
+    await login_as(admin)
+    assert landing(await link_github(client, github, "linked"))[1] == {"result": "linked"}
+    assert (await db.scalars(select(AllowlistEntry))).all() == []
+
+
 async def test_link_github_in_use(gh_user, client, db, github, make_user, login_as) -> None:
     await gh_user("taken")
     await login_as(await make_user(password="password-1234", email="pw@example.com"))
