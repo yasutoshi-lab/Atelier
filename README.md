@@ -18,7 +18,7 @@ NVIDIA GPU を 1 枚積んだ PC で動かし、同じ LAN の PC やスマー�
 | 説明 | 画像の内容を文章にする |
 | 翻訳 | 日本語のプロンプトを英語に、英語を日本語に訳す |
 | ライブラリ | 作った画像をプロンプト・期間・お気に入りなどで探して見返す。同じ条件で作り直すこともできる |
-| 複数人での利用 | GitHub でログインする。ジョブは順番待ちの列に並び、画像は人ごとに分かれる |
+| 複数人での利用 | GitHub か、メールアドレスとパスワードでログインする。ジョブは順番待ちの列に並び、画像は人ごとに分かれる |
 
 ## 動作要件
 
@@ -40,9 +40,16 @@ git clone <このリポジトリ> Atelier-with-Qwen && cd Atelier-with-Qwen
 初回のダウンロードは 22〜32 GB あり、始める前に容量を表示して確認を求めます。2 回目以降は起動だけです。
 サーバーは裏で動き続けるので、そのまま次の手順に進みます。
 
-### 2. GitHub の OAuth App を作る
+### 2. ログインの方法を決める
 
-ログインに GitHub を使います。GitHub の Settings → Developer settings → OAuth Apps → New OAuth App で、次のように作ります。
+ログインの方法は 2 つあり、両方を併用することもできます。
+
+| 方法 | 用意するもの | 最初の管理者 |
+|---|---|---|
+| GitHub | GitHub の OAuth App（下記） | `.env` の `ADMIN_GITHUB_LOGIN` に書いた人が、初回のログインで管理者になる |
+| メールアドレスとパスワード | なし | `pnpm user:create` で作る（手順 4） |
+
+GitHub を使わないときは、手順 3 に進みます。GitHub を使うときは、GitHub の Settings → Developer settings → OAuth Apps → New OAuth App で、次のように OAuth App を作ります。
 
 | 欄 | 値 |
 |---|---|
@@ -61,17 +68,36 @@ openssl rand -hex 32    # 出た値を SESSION_SECRET に貼る
 | 変数 | 書くこと |
 |---|---|
 | `SESSION_SECRET` | 上で出した値（ログイン状態を守る鍵） |
-| `GITHUB_CLIENT_ID` / `GITHUB_CLIENT_SECRET` | 手順 2 で控えた値 |
-| `ADMIN_GITHUB_LOGIN` | 自分の GitHub のユーザー名（この人が管理者になる） |
+| `GITHUB_CLIENT_ID` / `GITHUB_CLIENT_SECRET` | 手順 2 で控えた値（GitHub を使うときだけ） |
+| `ADMIN_GITHUB_LOGIN` | 自分の GitHub のユーザー名。この人が管理者になる（GitHub を使うときだけ） |
 
 ### 4. 起動する
 
 ```bash
 pnpm install
+pnpm user:create --email you@example.com --name 管理者 --role admin   # メールアドレスとパスワードで入るときだけ
 pnpm start:local
 ```
 
-`http://localhost:3000` を開き、「GitHub で続ける」からログインします。止めるときは Ctrl-C です。
+`pnpm user:create` はパスワードを 2 回たずねます（12 文字以上）。
+GitHub を使わないときは、このコマンドで最初の管理者を作ります。
+
+`http://localhost:3000` を開き、「GitHub で続ける」か、メールアドレスとパスワードでログインします。止めるときは Ctrl-C です。
+
+#### `pnpm user:create` のオプション
+
+| オプション | 内容 |
+|---|---|
+| `--email` | ログインに使うメールアドレス（必須） |
+| `--name` | 表示名。省くとメールアドレスの `@` より前 |
+| `--role admin` | 管理者にする。省くと一般の利用者 |
+| `--must-change` | 次のログインでパスワードの変更を求める。ほかの人の分を作って渡すときに使う |
+| `--update` | 同じメールアドレスの利用者がいれば、パスワードを上書きし、無効化を解く。`--role` を省けば役割は変えない。パスワードを忘れた管理者の復旧にも使える |
+| `--password-stdin` | パスワードを標準入力の 1 行目から読む（端末が無いとき） |
+| `--env dev` | `pnpm start:dev` の DB に作る。省くと `pnpm start:local` の DB |
+
+DB のコンテナが止まっていれば起こし、マイグレーションしてから作ります。DB のコンテナは起こしたままにします。
+`pnpm start:container` の DB に作る方法は [導入とトラブル対処](doc/setup.md#最初の管理者とログインできる人) にあります。
 
 ### ほかの PC やスマートフォンから開くとき
 
@@ -81,6 +107,8 @@ pnpm start:local
 2. `.env` に同じ値を `GITHUB_REDIRECT_URL=` として書き足し、`pnpm start:local` を起動し直す
 
 ほかの人にも使ってもらうときは、画面の「管理」→「ログインできる人」で GitHub のユーザー名を足すか、招待リンクを渡します。
+GitHub を使わない人の分は、`pnpm user:create --email <その人のメール> --must-change` で作り、パスワードを伝えます。
+GitHub で登録した人も、「アカウント」でパスワードを設定すれば、メールアドレスとパスワードで入れます。
 
 ### PC の起動時に自動で起動するとき（Linux）
 

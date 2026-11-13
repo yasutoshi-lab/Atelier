@@ -11,6 +11,7 @@
     "start:dev": "node scripts/dev.mjs",
     "start:local": "node scripts/local.mjs",
     "start:container": "node scripts/container.mjs",
+    "user:create": "node scripts/user.mjs",
     "lint": "pnpm --dir apps/web lint && uv --directory apps/api run ruff check . && uv --directory apps/api run ruff format --check .",
     "typecheck": "pnpm --dir apps/web typecheck",
     "test": "pnpm --dir apps/web test && uv --directory apps/api run pytest"

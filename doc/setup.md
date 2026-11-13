@@ -105,7 +105,7 @@ openssl rand -hex 32    # 出力を SESSION_SECRET に貼る
 |---|---|---|
 | `SESSION_SECRET` | ○ | Cookie と一時トークンの署名鍵。32 バイト未満だと Backend が起動しない。無いとログインの口が 503 を返す |
 | `GITHUB_CLIENT_ID` / `GITHUB_CLIENT_SECRET` | GitHub で入るなら ○ | 下の OAuth App の値。無いとログイン画面で「GitHub でのログインが設定されていません」になる |
-| `ADMIN_GITHUB_LOGIN` | 最初だけ ○ | 最初の管理者の GitHub のユーザー名 |
+| `ADMIN_GITHUB_LOGIN` | GitHub で入るなら最初だけ ○ | 最初の管理者の GitHub のユーザー名。GitHub を使わないなら、最初の管理者は `pnpm user:create` で作る（下記） |
 | `GITHUB_REDIRECT_URL` | | 既定は `<ALLOWED_ORIGINS の先頭>/api/auth/github/callback`（ふつうは `http://localhost:3000/...`）。OAuth App のコールバック URL と一字一句そろえる |
 | `GITHUB_ORG` | | Organization のメンバーなら入れるようにするとき。スコープに `read:org` が加わる |
 | `DB_PASSWORD` | | PostgreSQL のパスワード（既定 `atelier`）。**DB を作った後に変えても DB 側は変わらない**ので、変えるなら最初に決める |
@@ -131,16 +131,29 @@ GitHub の Settings → Developer settings → OAuth Apps → New OAuth App で�
 
 ### 最初の管理者と、ログインできる人
 
-`.env` の `ADMIN_GITHUB_LOGIN` に書いた GitHub のユーザー名で初回登録した人が管理者になる。許可一覧が空で招待も Organization も無いうちは、この人だけがログインできる。
-ほかの人は、管理者が「管理」→「ログインできる人」で入れる。
+最初の管理者の作り方は 2 通りある。
+
+- **GitHub**: `.env` の `ADMIN_GITHUB_LOGIN` に書いた GitHub のユーザー名で初回登録した人が管理者になる。許可一覧が空で招待も Organization も無いうちは、GitHub ではこの人だけがログインできる
+- **メールアドレスとパスワード**: `pnpm user:create --email <メール> --role admin` で作る（GitHub の OAuth App は要らない）。オプションは [README](../README.md#pnpm-usercreate-のオプション)
+
+```bash
+pnpm user:create --email you@example.com --role admin              # pnpm start:local の DB（atelier_local）
+pnpm user:create --env dev --email you@example.com --role admin    # pnpm start:dev の DB（atelier_dev）
+# pnpm start:container の DB（atelier_container）。api のコンテナが動いている間に流す
+docker compose --profile all exec api python -m app.cli.create_user --email you@example.com --role admin
+```
+
+ほかの人は、管理者が「管理」→「ログインできる人」で入れるか、`pnpm user:create` で作る。
 
 | 方法 | 内容 |
 |---|---|
 | 許可一覧 | GitHub のユーザー名を 1 人ずつ足す |
 | 招待リンク | 期限と回数を付けたリンクを作って渡す。開いた人が GitHub でログインすると登録され、許可一覧にも入る |
 | Organization | `GITHUB_ORG`（または画面の設定）のメンバーなら入れる |
+| `pnpm user:create` | メールアドレスとパスワードの利用者を作る。GitHub を使わない人の分。`--must-change` を付けると、次のログインでパスワードの変更を求める |
 
-パスワードだけのアカウントは作れない。GitHub で登録した人が「アカウント」でパスワードを設定すると、メールアドレスとパスワードでも入れる。
+GitHub で登録した人も、「アカウント」でパスワードを設定すると、メールアドレスとパスワードで入れる。
+画面からパスワードだけで新規登録する入口は無い（利用者を増やすのは管理者）。
 
 ### LAN の別の端末から開く
 
