@@ -6,8 +6,122 @@
 測り方・条件・指標の定義は [bench/README.md](../bench/README.md) を参照。新しい端末で測る手順は
 [新しい端末でベンチマークを測る](benchmark-guide.md) にある。測ったら `bench/report.py` でこの文書を作り直す。
 
-今の仕様（#106）で測った結果はまだ無い。
+## 端末
 
+| 端末 | 日付 | GPU | CPU | RAM | ドライバ | 詳細 |
+|---|---|---|---|---|---|---|
+| i9-14900hx_ddr5-4800-64GiB_rtx4090-laptop-16GiB_CU130 | 20261113 | RTX 4090 Laptop GPU 16 GiB | Intel(R) Core(TM) i9-14900HX | DDR5-4800・64 GiB（2 枚、OS から 62.5 GiB） | 580.95.05 | [summary](../bench/results/i9-14900hx_ddr5-4800-64GiB_rtx4090-laptop-16GiB_CU130-20261113/summary.md)・[所見](../bench/results/i9-14900hx_ddr5-4800-64GiB_rtx4090-laptop-16GiB_CU130-20261113/notes.md) |
+
+## 基準の組
+
+①②の固定する側（setup.sh がそのモードで選ぶ組）。予算は計測のジョブのメモリ上限を総容量の代わりにして決める。
+
+| 端末 | モード | 予算 | 基準の組 |
+|---|---|---|---|
+| i9-14900hx_ddr5-4800-64GiB_rtx4090-laptop-16GiB_CU130 | accuracy | RAM 43.2 GiB（メモリ上限 47.0 GiB の 92%）・VRAM 15.5 GiB（総容量 16.0 GiB の 97%） | DiT BF16 × TE BF16（safetensors）・full-layer |
+| i9-14900hx_ddr5-4800-64GiB_rtx4090-laptop-16GiB_CU130 | balance | RAM 28.2 GiB（メモリ上限 47.0 GiB の 60%）・VRAM 15.5 GiB（総容量 16.0 GiB の 97%） | DiT Q8_0 × TE Q8_0・full-layer |
+
+## text-to-image（8 ステップ・CFG 1）
+
+集合: ① は TE を基準の組に固定して DiT を替えたもの、② は DiT を固定して TE を替えたもの（モードごと）、③ は DiT と TE が同じ量子化の組。PSNR・SSIM は、端末ごとに推定の画質が最も高い組（「基準」。BF16 × BF16 が測れればそれ）と比べた値で、端末をまたいでは比べない。
+
+| 端末 | 集合 | DiT | TE | オフロード | 1 枚（平均） | 1 ステップ | 枚/分 | 初回レイテンシ | VRAM ピーク | RAM ピーク | PSNR | SSIM | 失敗 |
+|---|---|---|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| i9-14900hx_ddr5-4800-64GiB_rtx4090-laptop-16GiB_CU130 | accuracy ①・accuracy ②・③ | BF16 | BF16（safetensors） | full-layer | 9.71 秒 | 0.781 秒 | 6.18 | 53.7 秒 | 7,245 MiB | 37,630 MiB | 基準 | 基準 | 0/8 |
+| i9-14900hx_ddr5-4800-64GiB_rtx4090-laptop-16GiB_CU130 | accuracy ① | Q8_0 | BF16（safetensors） | full-layer | 10.47 秒 | 0.929 秒 | 5.73 | 46.4 秒 | 6,553 MiB | 32,043 MiB | 39.13 dB | 0.9816 | 0/8 |
+| i9-14900hx_ddr5-4800-64GiB_rtx4090-laptop-16GiB_CU130 | accuracy ① | Q6_K | BF16（safetensors） | full-layer | 10.44 秒 | 0.925 秒 | 5.75 | 48.9 秒 | 6,503 MiB | 31,004 MiB | 32.08 dB | 0.9593 | 0/8 |
+| i9-14900hx_ddr5-4800-64GiB_rtx4090-laptop-16GiB_CU130 | accuracy ② | BF16 | Q8_0 | full-layer | 9.78 秒 | 0.81 秒 | 6.13 | 55.5 秒 | 6,325 MiB | 30,429 MiB | 37.93 dB | 0.9897 | 0/8 |
+| i9-14900hx_ddr5-4800-64GiB_rtx4090-laptop-16GiB_CU130 | balance ①・balance ②・③ | Q8_0 | Q8_0 | full-layer | 10.19 秒 | 0.93 秒 | 5.89 | 49.1 秒 | 5,853 MiB | 25,308 MiB | 37.26 dB | 0.9855 | 0/8 |
+| i9-14900hx_ddr5-4800-64GiB_rtx4090-laptop-16GiB_CU130 | balance ① | Q6_K | Q8_0 | full-layer | 10.12 秒 | 0.925 秒 | 5.93 | 48.1 秒 | 5,581 MiB | 24,268 MiB | 32.09 dB | 0.9578 | 0/8 |
+| i9-14900hx_ddr5-4800-64GiB_rtx4090-laptop-16GiB_CU130 | accuracy ② | BF16 | Q6_K | full-layer | 9.65 秒 | 0.814 秒 | 6.22 | 50.1 秒 | 6,093 MiB | 29,569 MiB | 33.35 dB | 0.9737 | 0/8 |
+| i9-14900hx_ddr5-4800-64GiB_rtx4090-laptop-16GiB_CU130 | balance ② | Q8_0 | Q6_K | full-layer | 10.13 秒 | 0.936 秒 | 5.92 | 46.0 秒 | 5,621 MiB | 24,391 MiB | 32.6 dB | 0.9673 | 0/8 |
+| i9-14900hx_ddr5-4800-64GiB_rtx4090-laptop-16GiB_CU130 | ③ | Q6_K | Q6_K | full-layer | 10.07 秒 | 0.929 秒 | 5.96 | 46.5 秒 | 5,521 MiB | 24,424 MiB | 30.51 dB | 0.9503 | 0/8 |
+| i9-14900hx_ddr5-4800-64GiB_rtx4090-laptop-16GiB_CU130 | accuracy ② | BF16 | Q5_K_M | full-layer | 9.63 秒 | 0.813 秒 | 6.23 | 51.6 秒 | 6,051 MiB | 27,928 MiB | 30.92 dB | 0.9486 | 0/8 |
+| i9-14900hx_ddr5-4800-64GiB_rtx4090-laptop-16GiB_CU130 | accuracy ① | Q5_K_M | BF16（safetensors） | full-layer | 10.39 秒 | 0.932 秒 | 5.77 | 46.4 秒 | 6,537 MiB | 29,653 MiB | 31.06 dB | 0.9632 | 0/8 |
+| i9-14900hx_ddr5-4800-64GiB_rtx4090-laptop-16GiB_CU130 | balance ② | Q8_0 | Q5_K_M | full-layer | 10.1 秒 | 0.936 秒 | 5.94 | 44.0 秒 | 5,579 MiB | 22,599 MiB | 30.81 dB | 0.9494 | 0/8 |
+| i9-14900hx_ddr5-4800-64GiB_rtx4090-laptop-16GiB_CU130 | balance ① | Q5_K_M | Q8_0 | full-layer | 10.07 秒 | 0.931 秒 | 5.96 | 49.0 秒 | 5,615 MiB | 20,988 MiB | 30.69 dB | 0.9607 | 0/8 |
+| i9-14900hx_ddr5-4800-64GiB_rtx4090-laptop-16GiB_CU130 | accuracy ① | Q4_K_M | BF16（safetensors） | full-layer | 10.35 秒 | 0.926 秒 | 5.8 | 51.5 秒 | 6,485 MiB | 31,285 MiB | 25.93 dB | 0.9235 | 0/8 |
+| i9-14900hx_ddr5-4800-64GiB_rtx4090-laptop-16GiB_CU130 | balance ① | Q4_K_M | Q8_0 | full-layer | 10.05 秒 | 0.929 秒 | 5.97 | 47.0 秒 | 5,605 MiB | 24,854 MiB | 25.79 dB | 0.9189 | 0/8 |
+| i9-14900hx_ddr5-4800-64GiB_rtx4090-laptop-16GiB_CU130 | ③ | Q5_K_M | Q5_K_M | full-layer | 10.03 秒 | 0.937 秒 | 5.98 | 44.9 秒 | 5,497 MiB | 18,569 MiB | 29.46 dB | 0.9422 | 0/8 |
+| i9-14900hx_ddr5-4800-64GiB_rtx4090-laptop-16GiB_CU130 | accuracy ① | IQ4_XS | BF16（safetensors） | full-layer | 10.36 秒 | 0.915 秒 | 5.79 | 44.3 秒 | 6,435 MiB | 30,215 MiB | 25.58 dB | 0.9215 | 0/8 |
+| i9-14900hx_ddr5-4800-64GiB_rtx4090-laptop-16GiB_CU130 | accuracy ② | BF16 | IQ4_XS | full-layer | 9.6 秒 | 0.817 秒 | 6.25 | 49.5 秒 | 5,855 MiB | 26,158 MiB | 24.48 dB | 0.9173 | 0/8 |
+| i9-14900hx_ddr5-4800-64GiB_rtx4090-laptop-16GiB_CU130 | balance ② | Q8_0 | IQ4_XS | full-layer | 10.02 秒 | 0.934 秒 | 5.99 | 45.9 秒 | 5,453 MiB | 20,911 MiB | 24.42 dB | 0.9167 | 0/8 |
+| i9-14900hx_ddr5-4800-64GiB_rtx4090-laptop-16GiB_CU130 | balance ① | IQ4_XS | Q8_0 | full-layer | 10.05 秒 | 0.917 秒 | 5.97 | 45.0 秒 | 5,513 MiB | 23,669 MiB | 25.74 dB | 0.9235 | 0/8 |
+| i9-14900hx_ddr5-4800-64GiB_rtx4090-laptop-16GiB_CU130 | accuracy ② | BF16 | IQ3_S | full-layer | 9.56 秒 | 0.817 秒 | 6.27 | 52.9 秒 | 5,815 MiB | 25,793 MiB | 25.29 dB | 0.9296 | 0/8 |
+| i9-14900hx_ddr5-4800-64GiB_rtx4090-laptop-16GiB_CU130 | balance ② | Q8_0 | IQ3_S | full-layer | 9.94 秒 | 0.929 秒 | 6.04 | 50.4 秒 | 5,413 MiB | 19,508 MiB | 25.06 dB | 0.929 | 0/8 |
+| i9-14900hx_ddr5-4800-64GiB_rtx4090-laptop-16GiB_CU130 | accuracy ② | BF16 | Q4_K_M | full-layer | 9.62 秒 | 0.817 秒 | 6.23 | 49.5 秒 | 6,015 MiB | 26,159 MiB | 24.23 dB | 0.9082 | 0/8 |
+| i9-14900hx_ddr5-4800-64GiB_rtx4090-laptop-16GiB_CU130 | balance ② | Q8_0 | Q4_K_M | full-layer | 10.06 秒 | 0.936 秒 | 5.96 | 42.0 秒 | 5,543 MiB | 21,038 MiB | 24.24 dB | 0.9101 | 0/8 |
+| i9-14900hx_ddr5-4800-64GiB_rtx4090-laptop-16GiB_CU130 | accuracy ② | BF16 | IQ3_XXS | full-layer | 9.55 秒 | 0.818 秒 | 6.28 | 53.4 秒 | 5,721 MiB | 24,471 MiB | 23.74 dB | 0.9234 | 0/8 |
+| i9-14900hx_ddr5-4800-64GiB_rtx4090-laptop-16GiB_CU130 | balance ② | Q8_0 | IQ3_XXS | full-layer | 9.93 秒 | 0.931 秒 | 6.04 | 48.9 秒 | 5,319 MiB | 19,202 MiB | 23.45 dB | 0.9208 | 0/8 |
+| i9-14900hx_ddr5-4800-64GiB_rtx4090-laptop-16GiB_CU130 | ③ | Q4_K_M | Q4_K_M | full-layer | 9.98 秒 | 0.937 秒 | 6.01 | 42.8 秒 | 5,437 MiB | 20,309 MiB | 22.55 dB | 0.8862 | 0/8 |
+| i9-14900hx_ddr5-4800-64GiB_rtx4090-laptop-16GiB_CU130 | accuracy ① | IQ3_S | BF16（safetensors） | full-layer | 10.46 秒 | 0.898 秒 | 5.73 | 45.4 秒 | 6,413 MiB | 28,360 MiB | 22.32 dB | 0.8679 | 0/8 |
+| i9-14900hx_ddr5-4800-64GiB_rtx4090-laptop-16GiB_CU130 | ③ | IQ4_XS | IQ4_XS | full-layer | 9.9 秒 | 0.921 秒 | 6.06 | 42.3 秒 | 5,225 MiB | 19,406 MiB | 21.9 dB | 0.8772 | 0/8 |
+| i9-14900hx_ddr5-4800-64GiB_rtx4090-laptop-16GiB_CU130 | balance ① | IQ3_S | Q8_0 | full-layer | 10.18 秒 | 0.901 秒 | 5.89 | 44.1 秒 | 5,491 MiB | 21,746 MiB | 22.39 dB | 0.8683 | 0/8 |
+| i9-14900hx_ddr5-4800-64GiB_rtx4090-laptop-16GiB_CU130 | accuracy ② | BF16 | IQ2_XS | full-layer | 9.64 秒 | 0.831 秒 | 6.22 | 44.9 秒 | 5,689 MiB | 22,611 MiB | 21.33 dB | 0.8622 | 0/8 |
+| i9-14900hx_ddr5-4800-64GiB_rtx4090-laptop-16GiB_CU130 | balance ② | Q8_0 | IQ2_XS | full-layer | 10.02 秒 | 0.94 秒 | 5.99 | 39.8 秒 | 5,287 MiB | 17,663 MiB | 21.29 dB | 0.8604 | 0/8 |
+| i9-14900hx_ddr5-4800-64GiB_rtx4090-laptop-16GiB_CU130 | accuracy ② | BF16 | IQ2_S | full-layer | 9.53 秒 | 0.818 秒 | 6.29 | 48.9 秒 | 5,701 MiB | 22,146 MiB | 21.23 dB | 0.8672 | 0/8 |
+| i9-14900hx_ddr5-4800-64GiB_rtx4090-laptop-16GiB_CU130 | balance ② | Q8_0 | IQ2_S | full-layer | 9.96 秒 | 0.936 秒 | 6.03 | 45.8 秒 | 5,299 MiB | 16,876 MiB | 21.36 dB | 0.8687 | 0/8 |
+| i9-14900hx_ddr5-4800-64GiB_rtx4090-laptop-16GiB_CU130 | accuracy ① | IQ3_XXS | BF16（safetensors） | te-layer | 10.37 秒 | 0.927 秒 | 5.79 | 41.8 秒 | 9,095 MiB | 23,855 MiB | 21.67 dB | 0.8606 | 0/8 |
+| i9-14900hx_ddr5-4800-64GiB_rtx4090-laptop-16GiB_CU130 | balance ① | IQ3_XXS | Q8_0 | te-layer | 10.06 秒 | 0.927 秒 | 5.96 | 40.9 秒 | 8,175 MiB | 15,361 MiB | 21.5 dB | 0.855 | 0/8 |
+| i9-14900hx_ddr5-4800-64GiB_rtx4090-laptop-16GiB_CU130 | ③ | IQ3_S | IQ3_S | full-layer | 9.99 秒 | 0.903 秒 | 6.01 | 44.4 秒 | 5,409 MiB | 15,598 MiB | 21.68 dB | 0.868 | 0/8 |
+| i9-14900hx_ddr5-4800-64GiB_rtx4090-laptop-16GiB_CU130 | ③ | IQ3_XXS | IQ3_XXS | te-layer | 9.94 秒 | 0.939 秒 | 6.04 | 42.2 秒 | 7,641 MiB | 11,050 MiB | 20.32 dB | 0.85 | 0/8 |
+| i9-14900hx_ddr5-4800-64GiB_rtx4090-laptop-16GiB_CU130 | accuracy ① | IQ2_S | BF16（safetensors） | te-layer | 10.36 秒 | 0.925 秒 | 5.79 | 40.7 秒 | 8,583 MiB | 24,133 MiB | 18.78 dB | 0.7741 | 0/8 |
+| i9-14900hx_ddr5-4800-64GiB_rtx4090-laptop-16GiB_CU130 | accuracy ① | IQ2_XS | BF16（safetensors） | te-layer | 10.37 秒 | 0.926 秒 | 5.79 | 40.7 秒 | 8,333 MiB | 23,794 MiB | 18.1 dB | 0.7563 | 0/8 |
+| i9-14900hx_ddr5-4800-64GiB_rtx4090-laptop-16GiB_CU130 | balance ① | IQ2_S | Q8_0 | te-layer | 10.09 秒 | 0.929 秒 | 5.95 | 39.9 秒 | 7,663 MiB | 17,387 MiB | 18.75 dB | 0.7741 | 0/8 |
+| i9-14900hx_ddr5-4800-64GiB_rtx4090-laptop-16GiB_CU130 | balance ① | IQ2_XS | Q8_0 | te-layer | 10.08 秒 | 0.929 秒 | 5.95 | 41.0 秒 | 7,413 MiB | 15,243 MiB | 18.08 dB | 0.7565 | 0/8 |
+| i9-14900hx_ddr5-4800-64GiB_rtx4090-laptop-16GiB_CU130 | ③ | IQ2_XS | IQ2_XS | te-layer | 9.87 秒 | 0.934 秒 | 6.08 | 36.2 秒 | 6,807 MiB | 8,832 MiB | 16.56 dB | 0.7193 | 0/8 |
+| i9-14900hx_ddr5-4800-64GiB_rtx4090-laptop-16GiB_CU130 | ③ | IQ2_S | IQ2_S | te-layer | 9.86 秒 | 0.935 秒 | 6.08 | 42.1 秒 | 7,115 MiB | 8,876 MiB | 17.66 dB | 0.7563 | 0/8 |
+
+## 参考画像 1 枚（8 ステップ・CFG 1）
+
+集合: ① は TE を基準の組に固定して DiT を替えたもの、② は DiT を固定して TE を替えたもの（モードごと）、③ は DiT と TE が同じ量子化の組。PSNR・SSIM は、端末ごとに推定の画質が最も高い組（「基準」。BF16 × BF16 が測れればそれ）と比べた値で、端末をまたいでは比べない。
+
+| 端末 | 集合 | DiT | TE | オフロード | 1 枚（平均） | 1 ステップ | 枚/分 | 初回レイテンシ | VRAM ピーク | RAM ピーク | PSNR | SSIM | 失敗 |
+|---|---|---|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| i9-14900hx_ddr5-4800-64GiB_rtx4090-laptop-16GiB_CU130 | accuracy ①・accuracy ②・③ | BF16 | BF16（safetensors） | full-layer | 12.47 秒 | 1.048 秒 | 4.81 | — | 8,603 MiB | 37,890 MiB | 基準 | 基準 | 0/4 |
+| i9-14900hx_ddr5-4800-64GiB_rtx4090-laptop-16GiB_CU130 | accuracy ① | Q8_0 | BF16（safetensors） | full-layer | 13.64 秒 | 1.25 秒 | 4.4 | — | 8,405 MiB | 32,234 MiB | 51.11 dB | 0.9977 | 0/4 |
+| i9-14900hx_ddr5-4800-64GiB_rtx4090-laptop-16GiB_CU130 | accuracy ① | Q6_K | BF16（safetensors） | full-layer | 13.61 秒 | 1.25 秒 | 4.41 | — | 8,355 MiB | 31,176 MiB | 45.35 dB | 0.995 | 0/4 |
+| i9-14900hx_ddr5-4800-64GiB_rtx4090-laptop-16GiB_CU130 | accuracy ② | BF16 | Q8_0 | full-layer | 15.03 秒 | 1.105 秒 | 3.99 | — | 7,683 MiB | 30,603 MiB | 49.64 dB | 0.9976 | 0/4 |
+| i9-14900hx_ddr5-4800-64GiB_rtx4090-laptop-16GiB_CU130 | balance ①・balance ②・③ | Q8_0 | Q8_0 | full-layer | 15.57 秒 | 1.25 秒 | 3.85 | — | 7,335 MiB | 25,482 MiB | 48.82 dB | 0.9972 | 0/4 |
+| i9-14900hx_ddr5-4800-64GiB_rtx4090-laptop-16GiB_CU130 | balance ① | Q6_K | Q8_0 | full-layer | 15.51 秒 | 1.245 秒 | 3.87 | — | 7,259 MiB | 24,442 MiB | 44.42 dB | 0.9946 | 0/4 |
+| i9-14900hx_ddr5-4800-64GiB_rtx4090-laptop-16GiB_CU130 | accuracy ② | BF16 | Q6_K | full-layer | 15.8 秒 | 1.12 秒 | 3.8 | — | 7,451 MiB | 29,744 MiB | 45.28 dB | 0.9955 | 0/4 |
+| i9-14900hx_ddr5-4800-64GiB_rtx4090-laptop-16GiB_CU130 | balance ② | Q8_0 | Q6_K | full-layer | 16.23 秒 | 1.245 秒 | 3.7 | — | 7,103 MiB | 24,565 MiB | 47.0 dB | 0.9961 | 0/4 |
+| i9-14900hx_ddr5-4800-64GiB_rtx4090-laptop-16GiB_CU130 | ③ | Q6_K | Q6_K | full-layer | 16.24 秒 | 1.25 秒 | 3.69 | — | 7,003 MiB | 24,597 MiB | 43.03 dB | 0.9937 | 0/4 |
+| i9-14900hx_ddr5-4800-64GiB_rtx4090-laptop-16GiB_CU130 | accuracy ② | BF16 | Q5_K_M | full-layer | 15.62 秒 | 1.12 秒 | 3.84 | — | 7,409 MiB | 28,102 MiB | 45.47 dB | 0.996 | 0/4 |
+| i9-14900hx_ddr5-4800-64GiB_rtx4090-laptop-16GiB_CU130 | accuracy ① | Q5_K_M | BF16（safetensors） | full-layer | 13.54 秒 | 1.25 秒 | 4.43 | — | 8,455 MiB | 29,910 MiB | 42.28 dB | 0.9933 | 0/4 |
+| i9-14900hx_ddr5-4800-64GiB_rtx4090-laptop-16GiB_CU130 | balance ② | Q8_0 | Q5_K_M | full-layer | 16.08 秒 | 1.25 秒 | 3.73 | — | 7,061 MiB | 22,773 MiB | 45.91 dB | 0.9959 | 0/4 |
+| i9-14900hx_ddr5-4800-64GiB_rtx4090-laptop-16GiB_CU130 | balance ① | Q5_K_M | Q8_0 | full-layer | 15.47 秒 | 1.25 秒 | 3.88 | — | 7,359 MiB | 21,161 MiB | 41.91 dB | 0.9927 | 0/4 |
+| i9-14900hx_ddr5-4800-64GiB_rtx4090-laptop-16GiB_CU130 | accuracy ① | Q4_K_M | BF16（safetensors） | full-layer | 13.5 秒 | 1.25 秒 | 4.44 | — | 8,273 MiB | 31,487 MiB | 38.52 dB | 0.9899 | 0/4 |
+| i9-14900hx_ddr5-4800-64GiB_rtx4090-laptop-16GiB_CU130 | balance ① | Q4_K_M | Q8_0 | full-layer | 15.42 秒 | 1.25 秒 | 3.89 | — | 7,351 MiB | 25,038 MiB | 38.09 dB | 0.9898 | 0/4 |
+| i9-14900hx_ddr5-4800-64GiB_rtx4090-laptop-16GiB_CU130 | ③ | Q5_K_M | Q5_K_M | full-layer | 15.98 秒 | 1.25 秒 | 3.75 | — | 7,045 MiB | 18,746 MiB | 40.97 dB | 0.9922 | 0/4 |
+| i9-14900hx_ddr5-4800-64GiB_rtx4090-laptop-16GiB_CU130 | accuracy ① | IQ4_XS | BF16（safetensors） | full-layer | 13.52 秒 | 1.24 秒 | 4.44 | — | 8,287 MiB | 30,421 MiB | 37.96 dB | 0.9882 | 0/4 |
+| i9-14900hx_ddr5-4800-64GiB_rtx4090-laptop-16GiB_CU130 | accuracy ② | BF16 | IQ4_XS | full-layer | 13.2 秒 | 1.115 秒 | 4.55 | — | 7,343 MiB | 26,344 MiB | 43.73 dB | 0.9952 | 0/4 |
+| i9-14900hx_ddr5-4800-64GiB_rtx4090-laptop-16GiB_CU130 | balance ② | Q8_0 | IQ4_XS | full-layer | 13.62 秒 | 1.242 秒 | 4.41 | — | 6,935 MiB | 21,096 MiB | 43.08 dB | 0.9948 | 0/4 |
+| i9-14900hx_ddr5-4800-64GiB_rtx4090-laptop-16GiB_CU130 | balance ① | IQ4_XS | Q8_0 | full-layer | 15.43 秒 | 1.24 秒 | 3.89 | — | 7,191 MiB | 23,854 MiB | 37.84 dB | 0.988 | 0/4 |
+| i9-14900hx_ddr5-4800-64GiB_rtx4090-laptop-16GiB_CU130 | accuracy ② | BF16 | IQ3_S | full-layer | 13.26 秒 | 1.12 秒 | 4.52 | — | 7,303 MiB | 24,717 MiB | 40.53 dB | 0.9923 | 0/4 |
+| i9-14900hx_ddr5-4800-64GiB_rtx4090-laptop-16GiB_CU130 | balance ② | Q8_0 | IQ3_S | full-layer | 13.68 秒 | 1.25 秒 | 4.39 | — | 6,895 MiB | 19,681 MiB | 40.49 dB | 0.992 | 0/4 |
+| i9-14900hx_ddr5-4800-64GiB_rtx4090-laptop-16GiB_CU130 | accuracy ② | BF16 | Q4_K_M | full-layer | 15.16 秒 | 1.12 秒 | 3.96 | — | 7,373 MiB | 26,349 MiB | 40.68 dB | 0.9929 | 0/4 |
+| i9-14900hx_ddr5-4800-64GiB_rtx4090-laptop-16GiB_CU130 | balance ② | Q8_0 | Q4_K_M | full-layer | 15.61 秒 | 1.25 秒 | 3.84 | — | 7,025 MiB | 21,223 MiB | 40.39 dB | 0.9926 | 0/4 |
+| i9-14900hx_ddr5-4800-64GiB_rtx4090-laptop-16GiB_CU130 | accuracy ② | BF16 | IQ3_XXS | full-layer | 13.18 秒 | 1.118 秒 | 4.55 | — | 7,209 MiB | 24,646 MiB | 40.44 dB | 0.9918 | 0/4 |
+| i9-14900hx_ddr5-4800-64GiB_rtx4090-laptop-16GiB_CU130 | balance ② | Q8_0 | IQ3_XXS | full-layer | 13.62 秒 | 1.25 秒 | 4.41 | — | 6,801 MiB | 19,376 MiB | 40.91 dB | 0.9917 | 0/4 |
+| i9-14900hx_ddr5-4800-64GiB_rtx4090-laptop-16GiB_CU130 | ③ | Q4_K_M | Q4_K_M | full-layer | 15.46 秒 | 1.25 秒 | 3.88 | — | 6,987 MiB | 20,496 MiB | 37.02 dB | 0.9881 | 0/4 |
+| i9-14900hx_ddr5-4800-64GiB_rtx4090-laptop-16GiB_CU130 | accuracy ① | IQ3_S | BF16（safetensors） | full-layer | 13.64 秒 | 1.21 秒 | 4.4 | — | 8,417 MiB | 28,550 MiB | 32.7 dB | 0.9738 | 0/4 |
+| i9-14900hx_ddr5-4800-64GiB_rtx4090-laptop-16GiB_CU130 | ③ | IQ4_XS | IQ4_XS | full-layer | 13.54 秒 | 1.23 秒 | 4.43 | — | 6,707 MiB | 19,591 MiB | 37.49 dB | 0.9885 | 0/4 |
+| i9-14900hx_ddr5-4800-64GiB_rtx4090-laptop-16GiB_CU130 | balance ① | IQ3_S | Q8_0 | full-layer | 15.56 秒 | 1.22 秒 | 3.86 | — | 7,321 MiB | 21,920 MiB | 32.71 dB | 0.9736 | 0/4 |
+| i9-14900hx_ddr5-4800-64GiB_rtx4090-laptop-16GiB_CU130 | accuracy ② | BF16 | IQ2_XS | full-layer | 13.19 秒 | 1.115 秒 | 4.55 | — | 7,595 MiB | 22,785 MiB | 33.86 dB | 0.9765 | 0/4 |
+| i9-14900hx_ddr5-4800-64GiB_rtx4090-laptop-16GiB_CU130 | balance ② | Q8_0 | IQ2_XS | full-layer | 13.58 秒 | 1.242 秒 | 4.42 | — | 6,991 MiB | 17,836 MiB | 33.69 dB | 0.9761 | 0/4 |
+| i9-14900hx_ddr5-4800-64GiB_rtx4090-laptop-16GiB_CU130 | accuracy ② | BF16 | IQ2_S | full-layer | 13.19 秒 | 1.118 秒 | 4.55 | — | 7,189 MiB | 22,320 MiB | 33.19 dB | 0.9798 | 0/4 |
+| i9-14900hx_ddr5-4800-64GiB_rtx4090-laptop-16GiB_CU130 | balance ② | Q8_0 | IQ2_S | full-layer | 13.61 秒 | 1.25 秒 | 4.41 | — | 6,781 MiB | 17,049 MiB | 33.02 dB | 0.9795 | 0/4 |
+| i9-14900hx_ddr5-4800-64GiB_rtx4090-laptop-16GiB_CU130 | accuracy ① | IQ3_XXS | BF16（safetensors） | te-layer | 13.43 秒 | 1.24 秒 | 4.47 | — | 10,945 MiB | 24,027 MiB | 31.56 dB | 0.9733 | 0/4 |
+| i9-14900hx_ddr5-4800-64GiB_rtx4090-laptop-16GiB_CU130 | balance ① | IQ3_XXS | Q8_0 | te-layer | 15.32 秒 | 1.235 秒 | 3.92 | — | 9,851 MiB | 15,498 MiB | 31.45 dB | 0.9732 | 0/4 |
+| i9-14900hx_ddr5-4800-64GiB_rtx4090-laptop-16GiB_CU130 | ③ | IQ3_S | IQ3_S | full-layer | 13.66 秒 | 1.212 秒 | 4.39 | — | 6,841 MiB | 15,772 MiB | 31.89 dB | 0.9724 | 0/4 |
+| i9-14900hx_ddr5-4800-64GiB_rtx4090-laptop-16GiB_CU130 | ③ | IQ3_XXS | IQ3_XXS | te-layer | 13.38 秒 | 1.235 秒 | 4.49 | — | 9,193 MiB | 11,224 MiB | 31.67 dB | 0.9723 | 0/4 |
+| i9-14900hx_ddr5-4800-64GiB_rtx4090-laptop-16GiB_CU130 | accuracy ① | IQ2_S | BF16（safetensors） | te-layer | 13.42 秒 | 1.24 秒 | 4.47 | — | 10,433 MiB | 24,305 MiB | 24.98 dB | 0.9213 | 0/4 |
+| i9-14900hx_ddr5-4800-64GiB_rtx4090-laptop-16GiB_CU130 | accuracy ① | IQ2_XS | BF16（safetensors） | te-layer | 13.4 秒 | 1.235 秒 | 4.48 | — | 10,059 MiB | 23,984 MiB | 22.12 dB | 0.8899 | 0/4 |
+| i9-14900hx_ddr5-4800-64GiB_rtx4090-laptop-16GiB_CU130 | balance ① | IQ2_S | Q8_0 | te-layer | 15.34 秒 | 1.24 秒 | 3.91 | — | 9,339 MiB | 17,562 MiB | 24.97 dB | 0.9209 | 0/4 |
+| i9-14900hx_ddr5-4800-64GiB_rtx4090-laptop-16GiB_CU130 | balance ① | IQ2_XS | Q8_0 | te-layer | 15.28 秒 | 1.225 秒 | 3.93 | — | 8,965 MiB | 15,418 MiB | 22.07 dB | 0.8893 | 0/4 |
+| i9-14900hx_ddr5-4800-64GiB_rtx4090-laptop-16GiB_CU130 | ③ | IQ2_XS | IQ2_XS | te-layer | 13.37 秒 | 1.225 秒 | 4.49 | — | 8,375 MiB | 9,007 MiB | 22.19 dB | 0.8865 | 0/4 |
+| i9-14900hx_ddr5-4800-64GiB_rtx4090-laptop-16GiB_CU130 | ③ | IQ2_S | IQ2_S | te-layer | 13.34 秒 | 1.228 秒 | 4.5 | — | 8,661 MiB | 9,051 MiB | 22.67 dB | 0.9098 | 0/4 |
 
 ## 旧仕様の結果（schema 1）
 
