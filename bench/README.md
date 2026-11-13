@@ -82,8 +82,12 @@ Web アプリ用などでサーバーを動かしていれば先に止める（�
 ```bash
 bench/models.sh fetch --dest /media/<HDD>/hub   # 回線のある端末で、HDD に取得する（GGUF 20 ファイル約 113 GB と、ベースモデル約 19 GB）
 bench/models.sh copy /media/<HDD>/hub           # 計測する端末で、HDD からこの端末の HF キャッシュへコピーする
+bench/models.sh import /media/<HDD>/<控え>        # リポジトリをそのまま並べた控え（BACKUP-INFO.txt・SHA256SUMS 付き）から取り込む
 bench/models.sh check                           # 揃っているか確かめる（ファイルの大きさも見る）
 ```
+
+- `import` は、ベンチで使う GGUF（DiT 10 種・TE 9 種、約 96 GB）だけを取り込み、コピーした中身の SHA256 を照合する（`--all` で控えの全ファイル）。
+  取り込み先の空きが足りなければ、コピーする前に止まる。`--dest <hub>` で取り込み先を変えられ、その場合は計測のときも `HF_HUB_CACHE=<hub>` を付ける
 
 - `copy` は `blobs/` の実体を写す（HF キャッシュの `blobs/` がほかのキャッシュへのリンクになっている端末でも、リンクではなく中身が移る）
 - 取得は失敗したら 5 回までやり直し、2 回目からは xet を使わず HTTP で取る（`DOWNLOAD_RETRIES`・`HF_HUB_DOWNLOAD_TIMEOUT`）

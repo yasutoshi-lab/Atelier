@@ -8,6 +8,10 @@
 #                                        既定の取得先はこの端末の HF キャッシュ。HDD に置くなら --dest <HDD>/hub
 #   bench/models.sh copy SRC_HUB         SRC_HUB（HDD の hub など、HF キャッシュの形のディレクトリ）から、
 #                                        この端末の HF キャッシュへコピーする
+#   bench/models.sh import DIR [--all] [--dest HUB]
+#                                        リポジトリをそのまま並べた控え（DIR に BACKUP-INFO.txt の revision と SHA256SUMS がある形）を、
+#                                        HF キャッシュの形で取り込む。既定はベンチで使う GGUF だけ（--all で控えの全ファイル）。
+#                                        コピーしたファイルは SHA256 を照合する。取り込み済みで大きさが合うものは飛ばす
 #   bench/models.sh check [--dest HUB]   揃っているか確かめる（大きさも見る）。足りなければ終了コード 1
 #
 # HF キャッシュの場所は HF_HUB_CACHE・HF_HOME で変えられる（huggingface_hub と同じ）。
@@ -32,8 +36,19 @@ case $CMD in
   copy)
     SRC=${1:-}; [[ -n $SRC ]] || die "コピー元（HF キャッシュの形のディレクトリ）を指定してください"
     [[ -d $SRC ]] || die "コピー元がありません: $SRC" ;;
-  -h|--help|"") sed -n '2,17p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
-  *) die "未知のコマンド: $CMD（fetch・copy・check）" ;;
+  import)
+    SRC=${1:-}; shift || true
+    [[ -n $SRC && -f $SRC/SHA256SUMS && -f $SRC/BACKUP-INFO.txt ]] || die "控えのディレクトリ（SHA256SUMS と BACKUP-INFO.txt がある）を指定してください"
+    ALL=0
+    while [[ $# -gt 0 ]]; do
+      case $1 in
+        --all) ALL=1; shift ;;
+        --dest) DEST=$2; shift 2 ;;
+        *) die "未知の引数: $1" ;;
+      esac
+    done ;;
+  -h|--help|"") sed -n '2,21p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+  *) die "未知のコマンド: $CMD（fetch・copy・import・check）" ;;
 esac
 [[ -n $DEST ]] && export HF_HUB_CACHE=$DEST
 
@@ -57,7 +72,9 @@ import autoconfig as a
 m = a.get_model("turbo")
 snap = a.gguf_snapshot("turbo")
 bad = []
-for name, fname, size in [*m.quants, *m.te_quants]:
+# ベンチで使う GGUF（TE の GGUF の BF16 は safetensors と同じ画質なので使わない）
+want = [*m.quants, *[t for t in m.te_quants if t[0] != "BF16"]]
+for name, fname, size in want:
     p = snap / fname
     if not p.is_file():
         bad.append(f"無い: {fname}")
@@ -65,7 +82,7 @@ for name, fname, size in [*m.quants, *m.te_quants]:
         bad.append(f"大きさが違う: {fname}（{p.stat().st_size:,} バイト、正しくは {size:,}）")
 base = a.base_is_local()
 print(f"GGUF: {m.repo}@{m.revision[:7]}（{snap}）")
-print(f"  {len(m.quants) + len(m.te_quants) - len(bad)} / {len(m.quants) + len(m.te_quants)} ファイルが揃っている")
+print(f"  ベンチで使う {len(want)} ファイルのうち {len(want) - len(bad)} ファイルが揃っている")
 for b in bad:
     print(f"  {b}")
 print(f"ベースモデル: {a.BASE_REPO} … {'揃っている' if base else '無い'}")
@@ -75,6 +92,68 @@ PY
 
 case $CMD in
   check) check ;;
+  import)
+    ALL=$ALL "$PY" - "$SRC" <<'PY' || exit 1
+import hashlib, os, shutil, sys
+sys.path.insert(0, "scripts")
+sys.path.insert(0, "bench")
+import autoconfig as a
+from pathlib import Path
+src = Path(sys.argv[1])
+m = a.get_model("turbo")
+info = dict(ln.split(":", 1) for ln in (src / "BACKUP-INFO.txt").read_text().splitlines() if ":" in ln)
+rev = info.get("revision", "").strip()
+if rev != m.revision:
+    sys.exit(f"エラー: 控えのリビジョン（{rev[:7] or '不明'}）が、固定しているリビジョン（{m.revision[:7]}）と違います")
+sums = {}
+for ln in (src / "SHA256SUMS").read_text().splitlines():
+    if ln.strip():
+        h, f = ln.split(None, 1)
+        sums[f.strip().lstrip("*")] = h
+need = {f for _, f, _ in m.quants} | {f for n, f, _ in m.te_quants if n != "BF16"}
+files = sorted(sums) if os.environ.get("ALL") == "1" else sorted(f for f in sums if f in need)
+lost = sorted(need - set(sums))
+if lost:
+    print("控えに無い: " + ", ".join(lost))
+repo_dir = a.hf_hub_cache() / f"models--{m.repo.replace('/', '--')}"
+snap = repo_dir / "snapshots" / m.revision
+blobs = repo_dir / "blobs"
+blobs.mkdir(parents=True, exist_ok=True)
+todo = []
+for f in files:
+    dst = snap / f
+    if dst.is_file() and dst.stat().st_size == (src / f).stat().st_size:
+        continue
+    todo.append(f)
+size = sum((src / f).stat().st_size for f in todo)
+free = shutil.disk_usage(blobs).free
+print(f"取り込み先: {repo_dir}")
+print(f"取り込むもの: {len(todo)} ファイル・{size / 1e9:.1f} GB（空き {free / 1e9:.1f} GB）")
+if size > free - 5e9:
+    sys.exit("エラー: 取り込み先の空きが足りません（5 GB の余裕を残します）。--dest で別の場所を指定してください")
+for i, f in enumerate(todo, 1):
+    h = sums[f]
+    blob = blobs / h
+    if not (blob.is_file() and blob.stat().st_size == (src / f).stat().st_size):
+        tmp = blobs / f"{h}.incomplete"
+        print(f"[{i}/{len(todo)}] コピー: {f}（{(src / f).stat().st_size / 1e9:.1f} GB）", flush=True)
+        digest = hashlib.sha256()
+        with open(src / f, "rb") as r, open(tmp, "wb") as w:
+            while chunk := r.read(64 << 20):
+                digest.update(chunk)
+                w.write(chunk)
+        if digest.hexdigest() != h:
+            tmp.unlink()
+            sys.exit(f"エラー: {f} の SHA256 が合いません（読み出しの誤り。控えを確かめてください）")
+        tmp.rename(blob)
+    dst = snap / f
+    dst.parent.mkdir(parents=True, exist_ok=True)
+    if dst.is_symlink() or dst.exists():
+        dst.unlink()
+    dst.symlink_to(os.path.relpath(blob, dst.parent))
+print("取り込みが終わりました")
+PY
+    check ;;
   fetch)
     echo "取得先: $("$PY" -c 'from huggingface_hub import constants; print(constants.HF_HUB_CACHE)')"
     while read -r repo rev; do
