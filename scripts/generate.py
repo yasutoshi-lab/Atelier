@@ -86,15 +86,14 @@ def parse_args() -> argparse.Namespace:
     model = autoconfig.MODELS[args.model]
     args.steps = model.steps if args.steps is None else args.steps
     args.cfg_scale = model.cfg_scale if args.cfg_scale is None else args.cfg_scale
+    # 量子化（DiT・TE）とオフロード方式は、QWEN_MODE（既定 balance）の予算の中から選ぶ（#103）
     pick = autoconfig.choose(
         autoconfig.detect_or_exit(), args.quant, args.offload, local_only=args.gguf is None, model=args.model
     )
     args.quant, args.offload = pick.quant, pick.offload
     args.gguf = args.gguf or str(autoconfig.local_gguf(pick.gguf_file, args.model))
-    if not pick.fits:
-        print(f"警告: {pick.quant} / {pick.offload} は見積もりではこの端末に収まりません", file=sys.stderr)
-    # QWEN_TE_QUANT を指定したら text encoder も GGUF で読む（plugin が QWEN_TE_GGUF を見る。直接指定があればそちらが優先）
-    te = autoconfig.te_quant_choice(args.model)
+    # TE を GGUF にする組み合わせなら、plugin が見る QWEN_TE_GGUF に渡す（直接指定があればそちらが優先）
+    te = autoconfig.pick_te(pick, model)
     if te and not os.environ.get("QWEN_TE_GGUF"):
         te_path = autoconfig.local_gguf(te[1], args.model)
         if te_path is None:

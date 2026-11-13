@@ -37,25 +37,45 @@ UC 版は `QWEN_MODEL=uc` を付けてサーバーを起動すれば使える。
 `yasutoshi-lab/Qwen-Image-2.1-Turbo-GGUF`（リビジョン `90c6664022357237469142d755036250cfa9a81e`）に替えた（#81）。
 量子化は BF16・Q8_0・Q6_K・Q5_K_M・Q4_K_M・IQ4_XS・IQ3_S・IQ3_XXS・IQ2_S・IQ2_XS の 10 種類（Q4_0 は無い）。
 IQ3_S 以下は画質が大きく落ちるので自動では選ばず、`QWEN_QUANT` で指定したときだけ使う。
-text encoder の GGUF も同じリポジトリにあり、`QWEN_TE_QUANT` で選べる。測った結果は [自作 GGUF の量子化と計測](quant-gguf.md)。
+text encoder の GGUF も同じリポジトリにあり、自動選択の候補になる（`QWEN_TE_QUANT` で固定もできる）。測った結果は [自作 GGUF の量子化と計測](quant-gguf.md)。
 abenzerps 版で取得済みの Turbo 版の GGUF は使われなくなるので、`scripts/download.sh` で取り直す。
 
 ## 量子化とオフロード方式の自動選択
 
-**既定は Q5_K_M・full-layer**（2026-11-06 から）。量子化もオフロードも指定しない（`auto`）とき、この組み合わせが見積もりで収まり、
-`--local` なら取得済みであれば、これを選ぶ。参考画像を使う前提の既定で、理由は次の実測による（[量子化を強めれば te-layer で使えるか](#量子化を強めれば-te-layer-で使えるか)）。
+`scripts/autoconfig.py` が端末の CPU・RAM・VRAM を検出し、DiT の量子化・text encoder（TE）の量子化・オフロード方式の
+全組み合わせについて、必要な VRAM と RAM を見積もる。`--mode`（`./setup.sh --mode`、環境変数 `QWEN_MODE`）の予算に収まるものの中から、
+画質のもっとも高いものを選ぶ（2026-11-13 から。#103）。
 
-- VRAM 16 GB の te-layer では、参考画像あり・CFG 4.0 が Q4_K_M まで量子化を強めても VRAM 不足になる
-- full-layer は重みが小さいほど速く、Q5_K_M は Q8_0 より 1 割強速い。Q4_K_M との差は 1 秒ほどで、画質は Q5_K_M のほうが Q8_0 に近い
+| モード | RAM の予算 | VRAM の予算 | ねらい |
+|---|---|---|---|
+| `accuracy` | 総容量の 92% | 総容量の 97% | 生成品質を重視する。端末の資源をほぼすべて使う |
+| `balance`（既定） | 総容量の 60% | 総容量の 97% | RAM の消費を抑え、ほかの作業もできるようにする |
 
-text-to-image だけなら `QWEN_QUANT=Q8_0 QWEN_OFFLOAD=te-layer` のほうが速い。VRAM 24 GB 以上の GPU でも既定は同じになるが、
-その GPU で参考画像を te-layer や `none` で使えるかは試していない。片方だけ指定したとき、または既定が収まらないときは、次の見積もりで選ぶ。
+- 予算は総容量の割合だけで決め、OS 分の余裕は別に取らない。`scripts/run_job.sh`・`scripts/service.sh` のメモリ上限（cgroup の MemoryHigh・MemoryMax）の中で動かすときは、
+  上限が総容量の代わりになる（MemoryHigh・MemoryMax の小さいほう。例: run_job.sh の既定 MemoryHigh=44G・balance なら RAM の予算は 26.4 GiB）
+- 画質は、[自作 GGUF の量子化と計測](quant-gguf.md) の①（DiT を Q8_0 に固定）と②（TE を Q8_0 に固定）の生成の PSNR から、
+  DiT と TE の誤差（MSE）を足し合わせて推定する。③（同じ量子化の組）の実測より 0〜1.4 dB 低めに出る
+- 並べる順は、段 A（DiT が Q6_K 以上・TE が IQ4_XS 以上）→ 段 B（それ以外）→ 推定の画質 → 速いオフロード方式（none > te-layer > full-layer）。
+  メモリを減らすときは TE を先に削り、DiT は Q6_K 以上に残す。IQ3 以下では DiT 側の画質の低下が大きく、参考画像の編集ではどの量子化でも DiT 側の低下が大きいため
+- DiT の IQ3_S 以下と、TE の IQ3_XXS 以下は自動では選ばない（`QWEN_QUANT`・`QWEN_TE_QUANT` で指定したときだけ使う）
+- `QWEN_QUANT`（DiT）・`QWEN_TE_QUANT`（TE。ベースモデルの BF16 は `BF16-safetensors`）・`QWEN_OFFLOAD` で固定すると、固定していない部分だけを選ぶ
+- **予算に収まる組み合わせが無いとき（固定した組み合わせが収まらないときも）は、エラーで止まる。** サーバーがロード中に落ちたときも、
+  `setup.sh` は別の量子化に切り替えずに止まる。1 段下に切り替えてやり直すかどうかは #104 で検討している
+- `setup.sh` は選んだ構成を 3 秒間表示してから、取得と起動に進む
+- `download.sh`・`serve.sh`・`generate.py` はどれもこの選択に従う。`setup.sh` は `--mode` を `QWEN_MODE` で渡すので、3 つが同じ組み合わせを選ぶ。
+  `serve.sh`・`generate.py`（`--local`）は、取得済みの GGUF だけを候補にする
 
-`scripts/autoconfig.py` が端末の CPU・RAM・VRAM を検出し、量子化 6 種とオフロード方式 3 種の全組み合わせについて、必要な VRAM と RAM を見積もる。
-収まる組み合わせのうち、画質（量子化の精度）の高いものを選び、同じ量子化なら転送の少ない方式を選ぶ。ただし、遅い `full-layer` は
-`none` と `te-layer` のどちらでも収まらないときにだけ選ぶ。
-`download.sh`・`serve.sh`・`generate.py` はどれもこの選択に従うので、端末ごとに設定を書き換える必要はない。
-`serve.sh`・`generate.py`（`--local`）は、取得済みの量子化だけを候補にする。
+机上の選択結果（Turbo 版、端末の容量だけで計算したもの。メモリ上限の外で動かした場合）:
+
+| 端末 | balance | accuracy |
+|---|---|---|
+| VRAM 8 GB・RAM 32 GiB | Q6_K × IQ3_S・full-layer（RAM 18.7 GiB） | Q8_0 × Q8_0・full-layer（RAM 25.0 GiB） |
+| VRAM 12 GB・RAM 48 GiB | Q8_0 × Q8_0・full-layer（RAM 25.0 GiB） | BF16 × BF16・full-layer（RAM 37.5 GiB） |
+| VRAM 16 GB・RAM 64 GiB | BF16 × BF16・full-layer（RAM 37.5 GiB） | BF16 × BF16・full-layer（RAM 37.5 GiB） |
+| VRAM 48 GB・RAM 128 GiB | BF16 × BF16・none（RAM 6.5 GiB） | BF16 × BF16・none（RAM 6.5 GiB） |
+
+（DiT × TE。TE の BF16 はベースモデルの safetensors。）BF16 × BF16 はロードに 7 分ほどかかる（RTX 3060 12 GB で 433 秒。Q8_0 × Q8_0 は 75 秒）。
+full-layer では生成の時間は量子化でほぼ変わらない（[計測](quant-gguf.md)）。
 
 この環境で起動できない量子化は `autoconfig.UNSUPPORTED` に書けば候補から外れる（いまは空）。
 
@@ -64,16 +84,17 @@ $ python3 scripts/autoconfig.py
 CPU : Intel(R) Core(TM) i9-14900HX（32 スレッド, x86_64）
 RAM : 62.5 GiB
 GPU : NVIDIA GeForce RTX 4090 Laptop GPU（VRAM 16.0 GiB, compute capability 8.9）
+モデル: Turbo 版（yasutoshi-lab/Qwen-Image-2.1-Turbo-GGUF@90c6664、既定 8 ステップ・CFG 1.0）
+モード: balance（予算 RAM 37.5 GiB（総容量 62.5 GiB の 60%）・VRAM 15.5 GiB（総容量 16.0 GiB の 97%））
 
-量子化     オフロード           VRAM 見積     RAM 見積  取得済  判定
-BF16    none           34.1 GiB   10.5 GiB    ○     -
-BF16    te-layer       20.4 GiB   24.2 GiB    ○     -
-Q8_0    none           28.0 GiB   10.5 GiB    ○     -
-Q8_0    te-layer       14.3 GiB   24.2 GiB    ○     収まる
-Q6_K    te-layer       12.7 GiB   24.2 GiB    ○     収まる
+画質の高い順（予算に収まるもの。上位 8 件）
+DiT     TE                オフロード       段       画質    VRAM 見積     RAM 見積  取得済  判定
+BF16    BF16-safetensors  full-layer  A       基準    7.7 GiB   37.5 GiB    ○     選択
+Q8_0    BF16-safetensors  full-layer  A     38.3    7.3 GiB   31.4 GiB    -     収まる
+Q6_K    BF16-safetensors  full-layer  A     35.7    7.2 GiB   30.5 GiB    -     収まる
+BF16    Q8_0              full-layer  A     34.9    7.7 GiB   31.1 GiB    ○     収まる
 ...
-→ Q5_K_M / full-layer（qwen-image-2.1-UC-Q5_K_M.gguf）
-  GGUF: /home/<user>/.cache/huggingface/hub/models--abenzerps--Qwen-Image-2.1-Uncensored-Quantized/snapshots/7959e65…/qwen-image-2.1-UC-Q8_0.gguf
+→ DiT BF16 × TE BF16（safetensors）・full-layer（VRAM 7.7 GiB・RAM 37.5 GiB）
 ```
 
 オフロード方式は 3 種類ある。`none` はすべての部品を GPU に置く。`te-layer` は text encoder の層を CPU メモリに置き、
@@ -81,14 +102,16 @@ Q6_K    te-layer       12.7 GiB   24.2 GiB    ○     収まる
 転送のぶん遅くなるのはその 1 回だけだ。`full-layer` は DiT の 32 層も同じように 1 層ずつ送る。DiT はステップごとに全層を通るので
 転送が毎ステップ入り、1024×1024・50 ステップでは te-layer の約 1.8 倍の時間がかかる。そのかわり VRAM は 6.4 GB で足りる。
 
-見積もりの係数は、RTX 4090 Laptop（VRAM 16 GB・RAM 64 GB）で Q8_0・te-layer・1024×1024・CFG ありを測った値から決めている。
-見積もりから外れやすい点もある。
+見積もりの係数は、RTX 4090 Laptop（VRAM 16 GB・RAM 64 GB）で Q8_0・te-layer・1024×1024・CFG ありを測った値と、
+[自作 GGUF の量子化と計測](quant-gguf.md) の full-layer の 28 構成の RAM のピークから決めている。RAM は量子化の大きさどおりには減らないので、
+①②の実測から部品ごとの RAM を逆算し、ファイルの大きさからの値と比べて大きいほうを使う。見積もりから外れやすい点もある。
 
 - VRAM の作業領域（約 2.8 GiB）は 1024×1024 の値で、それより大きい画像では足りなくなる可能性がある【推定】
 - RAM は te-layer（プロセスと共有メモリで 20.4 GiB）と full-layer（29.8 GiB）で実測した。`none` の RAM は推定
 - full-layer の VRAM は、te-layer の作業領域を流用した式で見積もるので、実測（6,561 MiB）より約 1.4 GiB 大きく出る
-- 既定（Q5_K_M・full-layer）を使わない場合の机上の選択結果は、VRAM 8 GB / RAM 64 GB で Q8_0・full-layer、8 GB / 32 GB で Q5_K_M・full-layer、12 GB / 32 GB で Q4_K_M・te-layer、
-  24 GB で BF16・te-layer、48 GB 以上で BF16・オフロードなしになる。8 GB の GPU そのもの、`none` は試していない
+- 参考画像の作業領域（6 GiB）は、`none`・`te-layer` の VRAM にだけ足す。VRAM 16 GB の te-layer では参考画像あり・CFG 4.0 が Q4_K_M でも VRAM 不足になったため
+  （[量子化を強めれば te-layer で使えるか](#量子化を強めれば-te-layer-で使えるか)）。full-layer は 12 GB でも参考画像ありの編集が通った
+- 8 GB の GPU そのもの、`none` は試していない
 - 実機（RTX 4090 Laptop）で動かした組み合わせは次のとおり。1024×1024・50 ステップで測ったのは Q8_0 と Q4_K_M・te-layer だけで、
   ほかは 512×512・8 ステップで 1 枚生成しただけ
 

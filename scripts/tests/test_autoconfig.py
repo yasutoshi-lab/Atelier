@@ -1,0 +1,156 @@
+"""scripts/autoconfig.py の --mode による選択（#103）。
+
+    .venv/bin/python -m pytest scripts/tests
+"""
+
+import sys
+from pathlib import Path
+
+import pytest
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import autoconfig as a  # noqa: E402
+
+GIB = a.GIB
+
+
+def machine(ram_gib: float, vram_gib: float) -> a.Machine:
+    return a.Machine("cpu", 8, "x86_64", int(ram_gib * GIB), "gpu", int(vram_gib * GIB), "8.6")
+
+
+@pytest.fixture(autouse=True)
+def _clean_env(monkeypatch: pytest.MonkeyPatch) -> None:
+    for key in ("QWEN_MODE", "QWEN_MODEL", "QWEN_QUANT", "QWEN_TE_QUANT", "QWEN_OFFLOAD"):
+        monkeypatch.delenv(key, raising=False)
+
+
+def pick(m: a.Machine, **kw: object) -> a.Candidate:
+    return a.choose(m, model=kw.pop("model", "turbo"), **kw)  # type: ignore[arg-type]
+
+
+def test_default_mode_is_balance() -> None:
+    assert a.run_mode() == "balance"
+    b = a.budget(machine(100, 10))
+    assert (b.ram_bytes, b.vram_bytes) == (int(60 * GIB), int(9.7 * GIB))
+
+
+def test_mode_from_env(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("QWEN_MODE", "accuracy")
+    assert a.budget(machine(100, 10)).ram_ratio == 0.92
+
+
+def test_cgroup_limit_replaces_total() -> None:
+    """scripts/run_job.sh などのメモリ上限の中では、上限を総容量の代わりにする。"""
+    m = machine(64, 16)
+    m.ram_limit_bytes = 42 * GIB
+    b = a.budget(m, "accuracy")
+    assert b.ram_bytes == int(42 * GIB * 0.92)
+    assert "メモリ上限 42.0 GiB の 92%" in b.describe(m)
+
+
+def test_unknown_mode() -> None:
+    with pytest.raises(SystemExit, match="未知のモード"):
+        a.run_mode("fast")
+
+
+@pytest.mark.parametrize(
+    ("ram", "vram", "mode", "expected"),
+    [
+        # RAM 48 GiB・VRAM 12 GB: balance は TE を GGUF にし、accuracy は BF16 × BF16
+        (46.9, 12, "balance", ("Q8_0", "Q8_0", "full-layer")),
+        (46.9, 12, "accuracy", ("BF16", a.TE_BASE, "full-layer")),
+        # RAM 32 GiB: 段 A に収まらなければ、DiT は Q6_K に残して TE を削る
+        (32, 8, "balance", ("Q6_K", "IQ3_S", "full-layer")),
+        (32, 8, "accuracy", ("Q8_0", "Q8_0", "full-layer")),
+        # VRAM が十分なら転送の無い none
+        (500, 96, "balance", ("BF16", a.TE_BASE, "none")),
+    ],
+)
+def test_choice_by_mode(ram: float, vram: float, mode: str, expected: tuple[str, str, str]) -> None:
+    c = pick(machine(ram, vram), mode=mode)
+    assert (c.quant, c.te_quant, c.offload) == expected
+    b = a.budget(machine(ram, vram), mode)
+    assert c.ram_bytes <= b.ram_bytes and c.vram_bytes <= b.vram_bytes
+
+
+def test_balance_uses_less_ram_than_accuracy() -> None:
+    m = machine(46.9, 12)
+    assert pick(m, mode="balance").ram_bytes < pick(m, mode="accuracy").ram_bytes
+
+
+def test_tier_a_before_quality() -> None:
+    """段 A（DiT が Q6_K 以上）は、段 B のより画質の推定が高い組み合わせより先に選ぶ。"""
+    assert a.tier("Q6_K", "IQ4_XS") == 0
+    assert a.tier("Q5_K_M", "Q8_0") == 1
+    assert a.tier("Q8_0", "IQ3_S") == 1
+
+
+def test_quality_matches_measured_pairs() -> None:
+    """推定の画質が、doc/quant-gguf.md ③の実測より高くならず、1.5 dB 以内で合う。"""
+    measured = {"Q8_0": 33.25, "Q6_K": 30.84, "Q5_K_M": 27.80, "Q4_K_M": 23.36, "IQ4_XS": 22.56, "IQ3_S": 21.51}
+    for q, psnr in measured.items():
+        assert psnr - 1.5 < a.quality("turbo", q, q) < psnr + 0.1, q
+    assert a.quality("turbo", "BF16", a.TE_BASE) == a.QUALITY_REFERENCE
+
+
+def test_ram_estimate_matches_measured_pairs() -> None:
+    """RAM の見積もりが、doc/quant-gguf.md ③（full-layer）の実測を大きく下回らない。"""
+    m = a.get_model("turbo")
+    dit = {q: size for q, _, size in m.quants}
+    te = {t[0]: t for t in m.te_quants}
+    measured_mib = {"Q8_0": 25593, "Q6_K": 24590, "Q5_K_M": 20823, "Q4_K_M": 16200, "IQ4_XS": 19518}
+    for q, mib in measured_mib.items():
+        _, ram = a.estimate(dit[q], "full-layer", te[q], dit_quant=q)
+        assert ram >= mib * a.MIB - 0.5 * GIB, q
+
+
+def test_te_layer_reserves_reference_images() -> None:
+    """VRAM 16 GB では、参考画像ありで VRAM 不足になる te-layer を選ばない。"""
+    c = pick(machine(64, 16), mode="balance", quant="Q4_K_M")
+    assert c.offload == "full-layer"
+
+
+def test_fixed_parts_are_respected() -> None:
+    c = pick(machine(64, 16), mode="balance", quant="Q8_0", te_quant=a.TE_BASE)
+    assert (c.quant, c.te_quant) == ("Q8_0", a.TE_BASE)
+
+
+def test_fixed_combo_over_budget_stops() -> None:
+    with pytest.raises(SystemExit, match="収まる組み合わせがありません（固定: DiT BF16"):
+        pick(machine(32, 8), mode="balance", quant="BF16", te_quant=a.TE_BASE, offload="full-layer")
+
+
+def test_nothing_fits_stops_with_hint() -> None:
+    with pytest.raises(SystemExit) as e:
+        pick(machine(16, 8), mode="balance")
+    msg = str(e.value)
+    assert "--mode balance の予算" in msg
+    assert "--mode accuracy を試すか" in msg
+
+
+def test_auto_excludes_low_quants() -> None:
+    c = pick(machine(16, 8), mode="accuracy", quant="IQ2_XS", te_quant="IQ2_XS")
+    assert (c.quant, c.te_quant) == ("IQ2_XS", "IQ2_XS")
+    for cand in a.candidates(machine(500, 96), "turbo", mode="balance", tes=a.te_options("turbo")):
+        assert cand.te_quant in a.AUTO_TE
+
+
+def test_uc_keeps_base_te() -> None:
+    c = pick(machine(64, 16), mode="balance", model="uc")
+    assert c.te_quant == a.TE_BASE
+    with pytest.raises(SystemExit, match="text encoder の GGUF がありません"):
+        pick(machine(64, 16), mode="balance", model="uc", te_quant="Q8_0")
+
+
+def test_local_only_picks_from_cache(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    have = {"transformer/DiT-Q6_K.gguf", "text_encoder/TE-Q8_0.gguf"}
+    monkeypatch.setattr(a, "local_gguf", lambda f, model=None: tmp_path / f if f in have else None)
+    c = pick(machine(46.9, 12), mode="balance", local_only=True)
+    assert (c.quant, c.te_quant) == ("Q6_K", "Q8_0")
+
+
+def test_candidates_without_mode_use_total_capacity() -> None:
+    """bench/plan.py は mode を渡さず、総容量で「収まるか」を見る（TE は BF16 だけ）。"""
+    cands = a.candidates(machine(46.9, 12), "turbo")
+    assert {c.te_quant for c in cands} == {a.TE_BASE}
+    assert len(cands) == len(a.get_model("turbo").quants) * len(a.OFFLOADS)

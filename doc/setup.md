@@ -7,7 +7,7 @@
 | 段 | 中身 | 2 回目以降 |
 |---|---|---|
 | 1. `.venv` の構築 | `scripts/setup.sh`。ドライバに合う vLLM・PyTorch のビルドを選んで入れる（[下記](#setupsh-が選ぶビルド)） | 同じビルド・同じ依存（`requirements.txt`・`plugin/pyproject.toml`）なら飛ばす |
-| 2. モデルの選択 | `scripts/autoconfig.py`。端末の VRAM・RAM から量子化・オフロード方式を選び、見積もりの表を出す | 毎回出す |
+| 2. モデルの選択 | `scripts/autoconfig.py`。`--mode` の予算（RAM・VRAM の総容量の割合）に収まる DiT・TE の量子化とオフロード方式のうち、画質のもっとも高いものを選ぶ。選んだ構成を 3 秒間表示する | 毎回出す |
 | 3. 取得 | `scripts/download.sh`。選んだ GGUF とベースモデルを HF キャッシュへ。取得する前に、要る容量・空き・所要時間の目安を出して確認する | 取得済みなら飛ばす |
 | 4. サーバーの起動 | `scripts/serve.sh`。既定はこの端末で動かし続け、Ctrl-C で止まる | 同じポートでサーバーが動いていれば起動しない |
 
@@ -18,12 +18,20 @@
 ./setup.sh --no-serve       # 取得まで
 ./setup.sh --no-download    # 取得しない（取得済みのモデルで起動する）
 ./setup.sh --detect         # 端末の判別と、選ぶモデルを表示するだけ（.venv が無ければ判別だけ）
+./setup.sh --mode accuracy  # 画質を優先し、RAM 92%・VRAM 97% まで使う（既定は balance: RAM 60%・VRAM 97%）
 ./setup.sh --port 8092      # サーバーのポート（既定 8091）
 ./setup.sh --recreate       # .venv を作り直す（--reinstall・--variant cu129 も scripts/setup.sh に渡す）
 ```
 
-- モデル・量子化・オフロード方式は、環境変数 `QWEN_MODEL`・`QWEN_QUANT`・`QWEN_OFFLOAD` で固定できる（`serve.sh` と同じ）
-- 環境変数 `QWEN_TE_QUANT`（`Q8_0` など。Turbo 版のみ）を指定すると、text encoder も GGUF で読む。`download.sh` が取得し、`serve.sh` が使う。RAM が 6〜12 GiB ほど減る代わりに画質は少し下がり、K-quant（Q8_0〜Q4_K_M）では参考画像ありの編集が遅くなる（[計測](quant-gguf.md)）。手元の GGUF を直接使うときは `QWEN_TE_GGUF` にパスを指定する（[仕組み](how-it-works.md#vllm-omni-へのパッチ)）
+- `--mode` は `accuracy`（画質を優先。RAM の総容量の 92%・VRAM の 97% まで）と `balance`（既定。RAM 60%・VRAM 97%。ほかの作業もできるように RAM を抑える）。
+  環境変数 `QWEN_MODE` でも指定でき、`download.sh`・`serve.sh`・`scripts/service.sh` もこの値で選ぶ。選び方と机上の選択結果は [仕組み](how-it-works.md#量子化とオフロード方式の自動選択)
+- Turbo 版では、予算に収まらなければ text encoder も GGUF（`text_encoder/TE-*.gguf`）にする。`download.sh` が取得し、`serve.sh` が使う。
+  RAM が 6〜12 GiB ほど減る代わりに画質は少し下がり、K-quant（Q8_0〜Q4_K_M）では参考画像ありの編集が遅くなる（[計測](quant-gguf.md)）
+- モデル・量子化・オフロード方式は、環境変数 `QWEN_MODEL`・`QWEN_QUANT`（DiT）・`QWEN_TE_QUANT`（TE。ベースモデルの BF16 は `BF16-safetensors`）・`QWEN_OFFLOAD` で固定できる（`serve.sh` と同じ）。
+  固定していない部分だけを選ぶ。手元の GGUF を直接使うときは `QWEN_TE_GGUF` にパスを指定する（[仕組み](how-it-works.md#vllm-omni-へのパッチ)。見積もりには入らない）
+- **予算に収まる組み合わせが無いとき（固定した組み合わせが収まらないときも）・サーバーがロード中に落ちたときは、別の量子化に切り替えずにエラーで止まる。**
+  メッセージに、モード・予算・構成・見積もりと、次に試すこと（`--mode accuracy`、小さい量子化の指定）を出す
+- `scripts/run_job.sh` などのメモリ上限（MemoryHigh・MemoryMax の小さいほう）の中で流すと、上限が総容量の代わりになる（run_job.sh の既定 MemoryHigh=44G・balance なら RAM の予算は 26.4 GiB）
 - 取得の確認は、端末から流したときだけ出す。パイプや systemd など端末の無いところでは、`--yes` を付けないと取得の前で止まる。
   空きが要る容量＋1 GB に満たないときは、確認の前に止まる
 - dev・local の Web アプリは、vLLM のサーバーを起動しない。Web アプリは `pnpm start:*`（[下記](#web-アプリを導入する)）で別に起動する

@@ -46,14 +46,15 @@ services:
             - driver: nvidia
               count: all
               capabilities: [gpu]
-    # full-layer（既定。RAM 約 30 GiB）に合わせる。autoconfig.py は /proc/meminfo（ホストの RAM）を見て選ぶので、
-    # 量子化・オフロード方式を変えるときはこの上限も合わせる
+    # autoconfig.py はこの上限（コンテナの cgroup の memory.max）を RAM の総容量の代わりにして、QWEN_MODE の予算で選ぶ
+    # （36g・balance なら 21.6 GiB、accuracy なら 33.1 GiB）。上限を上げると、より画質の高い組み合わせが選ばれる
     mem_limit: ${VLLM_MEM_LIMIT:-36g}
     shm_size: 8g
     environment:
       HF_HUB_OFFLINE: "1"
       HF_HUB_CACHE: /hf/hub
       HOST: 0.0.0.0
+      QWEN_MODE: ${QWEN_MODE:-}
       QWEN_MODEL: ${QWEN_MODEL:-}
       QWEN_QUANT: ${QWEN_QUANT:-}
       QWEN_TE_QUANT: ${QWEN_TE_QUANT:-}

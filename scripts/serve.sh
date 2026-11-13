@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # OpenAI 互換サーバー（/v1/images/generations）を起動する。
 # モデル（DiT の GGUF）は既定で Turbo 版。UC 版にするときは環境変数 QWEN_MODEL=uc を設定する。
-# 量子化とオフロード方式は scripts/autoconfig.py が端末の VRAM・RAM から選ぶ。
+# 量子化（DiT・TE）とオフロード方式は scripts/autoconfig.py が、環境変数 QWEN_MODE（accuracy / balance。既定 balance）の
+# 予算（RAM・VRAM の総容量の割合）に収まるものの中から、画質のもっとも高いものを選ぶ（#103）。収まるものが無ければ止まる。
 # 固定したいときは環境変数 QWEN_QUANT（Turbo 版は BF16 / Q8_0 / Q6_K / Q5_K_M / Q4_K_M / IQ4_XS / IQ3_S / IQ3_XXS / IQ2_S / IQ2_XS、
 # UC 版は BF16 / Q8_0 / Q6_K / Q5_K_M / Q4_K_M / Q4_0）と
 # QWEN_OFFLOAD（none / te-layer / full-layer）を設定する。QWEN_TE_QUANT（Q8_0 など。Turbo 版のみ）で text encoder も GGUF にできる。
@@ -23,14 +24,14 @@ if [[ -n ${QWEN_TRANSFORMER_DIR:-} ]]; then
   [[ -f $QWEN_TRANSFORMER_DIR/config.json ]] || { echo "[serve] QWEN_TRANSFORMER_DIR に transformer の config.json がありません: $QWEN_TRANSFORMER_DIR" >&2; exit 1; }
   OFFLOAD=${QWEN_OFFLOAD:?QWEN_TRANSFORMER_DIR を使うときは QWEN_OFFLOAD（none / te-layer / full-layer）を指定してください}
   OFFLOAD_CONFIG=$(.venv/bin/python -c 'import json, sys; sys.path.insert(0, "scripts"); import autoconfig as a; c = a.MODE_OFFLOAD_CONFIG[sys.argv[1]]; print(json.dumps(c) if c else "")' "$OFFLOAD")
-  MODEL=turbo QUANT=BF16 GGUF=""
+  MODEL=turbo QUANT=BF16 GGUF="" RUN_MODE="" TE_QUANT=""
   echo "[serve] model=${MODEL} quant=${QUANT} offload=${OFFLOAD} transformer=${QWEN_TRANSFORMER_DIR}" >&2
 else
   CFG=$(.venv/bin/python scripts/autoconfig.py --env --local)   # 検出・選択・GGUF の確認に失敗したらここで止まる
   eval "$CFG"
   GGUF=${GGUF:-$GGUF_PATH}
-  echo "[serve] model=${MODEL} quant=${QUANT} offload=${OFFLOAD} gguf=${GGUF}" >&2
-  # QWEN_TE_QUANT を指定したら、text encoder も GGUF で読む（plugin の te_gguf.py。QWEN_TE_GGUF を直接指定していればそちらが優先）
+  echo "[serve] mode=${RUN_MODE} model=${MODEL} quant=${QUANT} offload=${OFFLOAD} gguf=${GGUF}（見積もり VRAM ${EST_VRAM_GIB} GiB・RAM ${EST_RAM_GIB} GiB）" >&2
+  # TE を GGUF にする組み合わせなら、text encoder も GGUF で読む（plugin の te_gguf.py。QWEN_TE_GGUF を直接指定していればそちらが優先）
   if [[ -n ${TE_GGUF_PATH:-} && -z ${QWEN_TE_GGUF:-} ]]; then
     export QWEN_TE_GGUF=$TE_GGUF_PATH
   fi
@@ -83,11 +84,12 @@ fi
 # 起動したサーバーの構成を logs/server.json に残す（Web アプリの Backend が状態の表示とモデルの判定に使う）。
 # exec で vLLM に置き換わっても PID は変わらないので、$$ がサーバーの PID になる
 mkdir -p logs
-.venv/bin/python - "$$" "$PORT" "$MODEL" "$QUANT" "$OFFLOAD" "${GGUF:-$QWEN_TRANSFORMER_DIR}" <<'PY'
+.venv/bin/python - "$$" "$PORT" "$MODEL" "$QUANT" "$OFFLOAD" "${GGUF:-$QWEN_TRANSFORMER_DIR}" "${TE_QUANT:-}" "${RUN_MODE:-}" <<'PY'
 import json, sys, time
-pid, port, model, quant, offload, weights = sys.argv[1:7]
+pid, port, model, quant, offload, weights, te_quant, mode = sys.argv[1:9]
 info = {"pid": int(pid), "port": int(port), "model": model, "quant": quant, "offload": offload,
-        "weights": weights, "started": time.strftime("%Y-%m-%d %H:%M:%S")}
+        "weights": weights, "te_quant": te_quant or None, "mode": mode or None,
+        "started": time.strftime("%Y-%m-%d %H:%M:%S")}
 json.dump(info, open("logs/server.json", "w"), ensure_ascii=False, indent=1)
 PY
 exec .venv/bin/vllm serve "$BASE" --omni --served-model-name Qwen/Qwen-Image-2.1 "${ARGS[@]}"

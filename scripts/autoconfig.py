@@ -3,18 +3,25 @@
 モデル（DiT の GGUF）は ``MODELS`` の 2 種類から選ぶ。既定は Turbo 版（``DEFAULT_MODEL``）で、
 環境変数 ``QWEN_MODEL``（``turbo`` / ``uc``）か ``--model`` で UC 版に切り替えられる。
 
-見積もりは 2026-11-02 の実測（RTX 4090 Laptop 16 GB・RAM 64 GB、Q8_0・te-layer・1024×1024・CFG あり）を基準にする。
-選び方は次のとおり。
+DiT の量子化・text encoder（TE）の量子化・オフロード方式の組み合わせごとに、必要な VRAM と RAM を見積もり、
+``--mode``（環境変数 ``QWEN_MODE``）の予算に収まるものの中から、画質のもっとも高いものを選ぶ（#103）。
 
-0. 既定の組み合わせ ``DEFAULT``（Q5_K_M・full-layer）が収まれば、それを選ぶ。参考画像を使う前提の既定で、
-   VRAM 16 GB では te-layer だと参考画像あり・CFG > 1.0 が量子化によらず VRAM 不足になり、full-layer の中では
-   Q5_K_M が速さと画質の釣り合いが良かった（2026-11-05 の実測、doc/how-it-works.md）。``--local`` では取得済みのときだけ
-1. 量子化（BF16 > Q8_0 > Q6_K > Q5_K_M > Q4_K_M > IQ4_XS。UC 版は … > Q4_0）とオフロード方式の全組み合わせについて、
-   必要な VRAM と RAM を見積もり、端末に収まるものだけを残す
-2. DiT まで層単位で流す ``full-layer`` は毎ステップ転送が入って遅くなる（1024×1024・50 ステップで te-layer の約 1.8 倍）。
-   ``none`` か ``te-layer`` で収まる組み合わせがあればそちらを優先し、無いときだけ ``full-layer`` を使う
-   （この見積もりは text-to-image の作業領域で、参考画像の分は含まない）
-3. その中で画質（量子化の精度）の高いものを選び、同じ量子化なら転送の少ない方式を選ぶ
+| モード | RAM の予算 | VRAM の予算 | ねらい |
+|---|---|---|---|
+| ``accuracy`` | 総容量の 92% | 総容量の 97% | 生成品質を重視する。端末の資源をほぼすべて使う |
+| ``balance``（既定） | 総容量の 60% | 総容量の 97% | RAM の消費を抑え、ほかの作業もできるようにする |
+
+予算は総容量の割合だけで決め、OS 分の余裕は別に取らない。選び方は次のとおり。
+
+1. 予算に収まる組み合わせだけを残す。DiT の IQ3_S 以下（``AUTO_EXCLUDE``）と、TE の IQ3_XXS 以下・GGUF の BF16
+   （``AUTO_TE`` に無いもの）は自動では選ばない
+2. 段 A（DiT が Q6_K 以上、TE が IQ4_XS 以上）を先に、段 B（それ以外）を後にする。メモリを減らすときは TE を先に削り、
+   DiT は Q6_K 以上に残すほうが画質を保ちやすいため（doc/quant-gguf.md。IQ3 以下では DiT 側の低下が大きく、
+   参考画像の編集ではどの量子化でも DiT 側の低下が大きい）
+3. 同じ段の中では、推定の画質（``quality``。生成の PSNR）の高い順。同じなら速いオフロード方式（none > te-layer > full-layer）
+
+見積もりの係数は、RTX 4090 Laptop（VRAM 16 GB・RAM 64 GB）の te-layer・full-layer の実測と、doc/quant-gguf.md の
+RTX 3060 12 GB・full-layer の 28 構成の実測から決めている（``estimate``）。参考画像の作業領域は none・te-layer の VRAM にだけ見込む。
 
 ``full-layer`` は ``plugin/`` の境界揃えパッチ（問題 4）が前提。これが無いと GGUF の Triton カーネルが
 ``misaligned address`` で落ちる。
@@ -23,17 +30,16 @@
 
 使い方::
 
-    python3 scripts/autoconfig.py            # 検出結果・候補・選択を表示
+    python3 scripts/autoconfig.py            # 検出結果・予算・候補・選択を表示（--mode accuracy|balance）
     python3 scripts/autoconfig.py --json     # JSON で出力
     python3 scripts/autoconfig.py --env      # シェル用（MODEL=... QUANT=... GGUF_FILE=... GGUF_PATH=... OFFLOAD=...）
     python3 scripts/autoconfig.py --local    # 取得済み（HF キャッシュにある）量子化の中から選ぶ
     python3 scripts/autoconfig.py --plan     # 選んだ組み合わせで取得が要るもの・容量・空きディスク（シェル用）
 
-環境変数 ``QWEN_QUANT`` / ``QWEN_OFFLOAD`` を設定すると、自動選択より優先する。
-IQ3_S 以下（``AUTO_EXCLUDE``）は画質が大きく落ちるので自動では選ばず、``QWEN_QUANT`` で指定したときだけ使う。
-
-環境変数 ``QWEN_TE_QUANT``（Turbo 版のみ。``Q8_0`` など）を設定すると、text encoder も GGUF（``text_encoder/TE-*.gguf``）を使う。
-RAM が減る代わりに画質が少し下がり、K-quant の TE では参考画像ありの編集が遅くなる（doc/quant-gguf.md）。既定は BF16 の TE。
+環境変数 ``QWEN_QUANT``（DiT）・``QWEN_TE_QUANT``（TE）・``QWEN_OFFLOAD`` で固定すると、固定していない部分だけを選ぶ。
+固定した組み合わせでも予算に収まらなければ止める（終了コード 1）。別の量子化に落としてやり直すことはしない（#104 で検討）。
+``QWEN_TE_QUANT`` は TE の GGUF の量子化（Turbo 版のみ。``Q8_0`` など）か、ベースモデルの BF16（safetensors）を表す
+``BF16-safetensors``。UC 版の TE はいつも BF16（safetensors）。
 
 GGUF は配布元のリビジョンに固定する（``Model.revision``）。配布元は 2026-11-04 に Turbo 版へ改名・差し替えされ、
 ``main`` には UC 版のファイルが無い（#5）。Turbo 版も、比較に使ったリビジョンに固定する。サーバーやオフライン生成には ``repo/file.gguf`` ではなく
@@ -46,6 +52,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import os
 import platform
 import shlex
@@ -159,21 +166,50 @@ def get_model(key: str | None = None) -> Model:
 # この環境で起動できない量子化と理由（名前 → 理由）。自動選択・Web UI の選択肢から外し、明示的に指定されたら起動前に止める。
 # Q5_K_M・Q4_K_M は q・k と v で量子化方式が混在してウォームアップで落ちていたが、plugin/ のパッチ（問題 5）で直した（#8）
 UNSUPPORTED: dict[str, str] = {}
-# 量子化・オフロードとも auto のときに最初に試す組み合わせ（参考画像を使う前提）。収まらなければ見積もりで選ぶ
-DEFAULT = ("Q5_K_M", "full-layer")
 # 速い順。none=全部 GPU、te-layer=text encoder を層単位で CPU から流す（DiT は GPU に常駐）、
-# full-layer=DiT も層単位で流す（ほかで収まらないときだけ選ぶ）
-MODES = ["none", "te-layer", "full-layer"]
+# full-layer=DiT も層単位で流す。画質が同じなら速い方式を選ぶ
+OFFLOADS = ["none", "te-layer", "full-layer"]
+MODES = OFFLOADS  # 旧名（bench/plan.py など）。--mode（選び方のモード）とは別物
 MODE_OFFLOAD_CONFIG = {
     "none": None,
     "te-layer": {"mode": "layer", "components": ["text_encoder"]},
     "full-layer": {"mode": "layer", "components": ["dit", "text_encoder"]},
 }
 
+# --- 選び方のモード（--mode・QWEN_MODE。#103） -------------------------------
+# (RAM の割合, VRAM の割合)。総容量に対する予算で、OS 分の余裕は別に取らない
+RUN_MODES: dict[str, tuple[float, float]] = {"accuracy": (0.92, 0.97), "balance": (0.60, 0.97)}
+DEFAULT_RUN_MODE = "balance"
+
+# --- text encoder の選択肢 -----------------------------------------------------
+# ベースモデル（Qwen/Qwen-Image-2.1）の BF16 の safetensors。GGUF を使わない。UC 版はいつもこれ
+TE_BASE = "BF16-safetensors"
+# 自動で選ぶ TE（画質の高い順。doc/quant-gguf.md ①）。IQ3_XXS 以下は画質が大きく落ち、GGUF の BF16 は
+# safetensors と同じ画質で利点が無いので、QWEN_TE_QUANT で指定したときだけ使う
+AUTO_TE = [TE_BASE, "Q8_0", "Q6_K", "Q5_K_M", "IQ4_XS", "IQ3_S", "Q4_K_M"]
+# 段 A（先に選ぶ）: DiT は Q6_K 以上、TE は IQ4_XS 以上。メモリが足りなければ TE から削る
+TIER_A_DIT = {"BF16", "Q8_0", "Q6_K"}
+TIER_A_TE = {TE_BASE, "BF16", "Q8_0", "Q6_K", "Q5_K_M", "IQ4_XS"}
+
+# --- 画質（doc/quant-gguf.md の文字からの生成の PSNR、dB。基準は DiT・TE とも BF16） ----------
+# ① DiT を Q8_0 に固定して TE を替えたもの（TE の BF16 は safetensors）
+GEN_PSNR_BY_TE = {
+    TE_BASE: 38.16, "BF16": 38.16, "Q8_0": 33.25, "Q6_K": 30.91, "Q5_K_M": 29.05, "Q4_K_M": 24.46,
+    "IQ4_XS": 25.22, "IQ3_S": 24.68, "IQ3_XXS": 23.26, "IQ2_S": 22.01, "IQ2_XS": 22.25,
+}
+# ② TE を Q8_0 に固定して DiT を替えたもの
+GEN_PSNR_BY_DIT = {
+    "BF16": 34.89, "Q8_0": 33.25, "Q6_K": 32.25, "Q5_K_M": 28.22, "Q4_K_M": 26.69,
+    "IQ4_XS": 25.13, "IQ3_S": 22.38, "IQ3_XXS": 20.99, "IQ2_S": 18.46, "IQ2_XS": 18.38,
+}
+# 基準（BF16 × BF16）と同じ画質を表す値（推定の誤差が 0 のとき）
+QUALITY_REFERENCE = 99.0
+
 # --- 部品のサイズ（バイト） ---------------------------------------------------
 TE_TOTAL = 17_534_409_013        # text encoder（BF16）全体
 TE_LAYERS = 14_710_000_000       # うち層単位で CPU に置く部分（言語モデル 36 層 13.89 GB＋画像 27 層 0.82 GB）
 TE_REST = TE_TOTAL - TE_LAYERS   # 埋め込み・LM head など、GPU に残る部分
+TE_GGUF_BF16 = 16_388_045_280    # text encoder の GGUF（BF16）。GGUF の TE の RAM をファイルの大きさから比で見積もる基準
 DIT_NONBLOCK = 176_000_000       # DiT の層以外（GGUF でも BF16 のまま）
 DIT_BLOCKS = 32                  # DiT の層数
 VAE = 1_350_989_512
@@ -182,13 +218,27 @@ VAE = 1_350_989_512
 # te-layer・Q8_0 の VRAM ピーク 14,077 MiB から常駐分（DiT＋TE_REST＋VAE）を引いた残り。
 # 活性化・作業領域・CUDA コンテキスト・他プロセス分を含む（1024×1024・CFG あり）
 WORKSPACE = 2_862 * MIB
-VRAM_MARGIN = 512 * MIB
-# RAM: プロセス（1.6 GB）と、text encoder の層以外の共有メモリ（約 4.6 GB）を合わせた基礎分。
-# 実測は te-layer のみで、ほかの方式は推定
+# 参考画像の作業領域（none・te-layer だけに足す）。VRAM 16 GB の te-layer では、参考画像あり・CFG 4.0 が Q4_K_M でも
+# VRAM 不足になった（doc/how-it-works.md）。Q4_K_M の文字だけのピークは約 11,000 MiB（Q8_0 の 14,077 MiB から DiT の差を引いた値）
+# なので、参考画像と CFG の分は 5.2 GiB より多い。CFG 1.0 では 1.8 GiB（Q8_0 で 15,927 MiB）だった。
+# full-layer は DiT の層を流すので作業領域が空き、12 GB でも参考画像ありの編集が通った（doc/quant-gguf.md）
+REF_WORKSPACE = 6 * GIB
+# RAM: プロセス（1.6 GB）と、text encoder の層以外の共有メモリ（約 4.6 GB）を合わせた基礎分
 RAM_BASE = int(6.5 * GIB)
-RAM_HEADROOM = 4 * GIB           # OS・ページキャッシュ用の余裕
-# full-layer の RAM 実測（Q8_0・1024×1024、プロセス＋共有メモリ 29.8 GiB）が、上の積み上げより 2.7 GiB 多かった分の補正
+# full-layer の RAM 実測（Q8_0・1024×1024、プロセス＋共有メモリ 29.8 GiB）が、積み上げより 2.7 GiB 多かった分の補正
 RAM_FULL_LAYER_EXTRA = 3 * GIB
+# doc/quant-gguf.md の full-layer の RAM ピーク（MiB）。部品ごとの RAM をここから逆算し、ファイルの大きさからの値と
+# 比べて大きいほうを使う（RAM は量子化の大きさどおりには減らない。DiT の Q4_K_M・IQ4_XS などは大きさより多く使う）
+RAM_PEAK_BY_TE = {  # ① DiT = Q8_0
+    TE_BASE: 32139, "Q8_0": 25593, "Q6_K": 25596, "Q5_K_M": 23351, "Q4_K_M": 21436,
+    "IQ4_XS": 21280, "IQ3_S": 18203, "IQ3_XXS": 18315, "IQ2_S": 16017, "IQ2_XS": 18206,
+}
+RAM_PEAK_BY_DIT = {  # ② TE = Q8_0
+    "BF16": 30409, "Q8_0": 25593, "Q6_K": 24641, "Q5_K_M": 23281, "Q4_K_M": 24539,
+    "IQ4_XS": 23750, "IQ3_S": 21897, "IQ3_XXS": 21474, "IQ2_S": 21725, "IQ2_XS": 19396,
+}
+# 上の 2 つを測った構成の DiT（Q8_0）の大きさ
+_DIT_Q8_0 = 7_687_164_960
 
 
 @dataclass
@@ -202,11 +252,12 @@ class Machine:
     gpu_name: str
     vram_bytes: int
     compute_capability: str
+    ram_limit_bytes: int | None = None  # cgroup のメモリ上限（MemoryMax）。あれば RAM の予算はこれと総容量の小さいほうから
 
 
 @dataclass
 class Candidate:
-    """量子化とオフロード方式の 1 組と、その見積もり。"""
+    """DiT の量子化・TE・オフロード方式の 1 組と、その見積もり。"""
 
     model: str
     quant: str
@@ -215,6 +266,27 @@ class Candidate:
     vram_bytes: int
     ram_bytes: int
     fits: bool
+    te_quant: str = TE_BASE  # TE_BASE か、TE の GGUF の量子化
+    te_file: str = ""  # TE の GGUF のファイル名（TE_BASE なら空）
+    quality: float = 0.0  # 推定の画質（生成の PSNR、dB。Turbo 版のみ。UC 版は精度の順位を負の数で）
+    tier: int = 0  # 0 = 段 A、1 = 段 B
+
+
+@dataclass
+class Budget:
+    """--mode の予算（バイト）。"""
+
+    mode: str
+    ram_bytes: int
+    vram_bytes: int
+    ram_ratio: float
+    vram_ratio: float
+    limited: bool = False  # cgroup のメモリ上限を総容量の代わりにした
+
+    def describe(self, machine: Machine) -> str:
+        total = f"メモリ上限 {fmt(ram_total(machine))}" if self.limited else f"総容量 {fmt(machine.ram_bytes)}"
+        return (f"RAM {fmt(self.ram_bytes)}（{total} の {self.ram_ratio:.0%}）・"
+                f"VRAM {fmt(self.vram_bytes)}（総容量 {fmt(machine.vram_bytes)} の {self.vram_ratio:.0%}）")
 
 
 def hf_hub_cache() -> Path:
@@ -314,6 +386,36 @@ def _ram_bytes() -> int:
             if line.startswith("MemTotal:"):
                 return int(line.split()[1]) * 1024
     raise RuntimeError("/proc/meminfo から MemTotal を読めません")
+
+
+def _cgroup_mem_limit() -> int | None:
+    """このプロセスの cgroup（v2）のメモリ上限（memory.max・memory.high）。祖先も含めていちばん小さい値。無ければ None。
+
+    scripts/run_job.sh・scripts/service.sh は MemoryMax を付けて起動するので、その中では上限が総容量の代わりになる。
+    memory.high も見る（超えると回収とスワップで極端に遅くなるため。run_job.sh の既定は MemoryHigh=44G・MemoryMax=48G）。
+    """
+    try:
+        with open("/proc/self/cgroup", encoding="utf-8") as f:
+            rel = next((ln.split(":", 2)[2].strip() for ln in f if ln.startswith("0::")), None)
+    except OSError:
+        return None
+    if rel is None:
+        return None
+    limits = []
+    path = Path("/sys/fs/cgroup") / rel.lstrip("/")
+    root = Path("/sys/fs/cgroup")
+    while True:
+        for name in ("memory.max", "memory.high"):
+            try:
+                value = (path / name).read_text().strip()
+                if value != "max":
+                    limits.append(int(value))
+            except (OSError, ValueError):
+                pass
+        if path == root or path == path.parent:
+            break
+        path = path.parent
+    return min(limits) if limits else None
 
 
 TOOLKIT_NOTE = "CUDA Toolkit は不要（CUDA ランタイムは .venv に入る）。必要なのは NVIDIA ドライバだけ。"
@@ -416,15 +518,71 @@ def detect() -> Machine:
         gpu_name=name,
         vram_bytes=vram,
         compute_capability=cc,
+        ram_limit_bytes=_cgroup_mem_limit(),
     )
 
 
-def estimate(dit_bytes: int, mode: str) -> tuple[int, int]:
-    """1 組の量子化・オフロード方式に必要な VRAM と RAM（バイト）を見積もる。
+def _mse(psnr: float) -> float:
+    return 10 ** (-psnr / 10)
+
+
+def quality(model: str, dit_quant: str, te_quant: str = TE_BASE) -> float:
+    """推定の画質（文字からの生成の PSNR、dB）。大きいほど良い。
+
+    DiT と TE の誤差（MSE）は足し合わさるとみなし、doc/quant-gguf.md の①（DiT = Q8_0）と②（TE = Q8_0）から
+    それぞれの誤差を求めて足す。③（同じ量子化の組）の実測より 0〜1.4 dB 低めに出る（Q6_K×Q6_K: 推定 30.3、実測 30.84。Q5_K_M×Q5_K_M: 26.4、27.80）。
+    UC 版は測っていないので、DiT の精度の順位を負の数で返す（TE は BF16 で固定）。
+    """
+    if model != "turbo":
+        return -float(QUANT_NAMES.index(dit_quant))
+    dit_err = _mse(GEN_PSNR_BY_DIT[dit_quant]) - _mse(GEN_PSNR_BY_DIT["BF16"])
+    te_err = _mse(GEN_PSNR_BY_TE[te_quant]) - _mse(GEN_PSNR_BY_TE[TE_BASE])
+    err = max(dit_err, 0.0) + max(te_err, 0.0)
+    if err <= 0:
+        return QUALITY_REFERENCE
+    return min(round(-10 * math.log10(err), 2), QUALITY_REFERENCE)
+
+
+def tier(dit_quant: str, te_quant: str = TE_BASE) -> int:
+    """段 A（DiT が Q6_K 以上・TE が IQ4_XS 以上）なら 0、それ以外は 1。"""
+    return 0 if dit_quant in TIER_A_DIT and te_quant in TIER_A_TE else 1
+
+
+def _te_ram(te: tuple[str, str, int] | None) -> int:
+    """TE のうち、層単位で CPU に置く分の RAM。ファイルの大きさからの値と、実測から逆算した値の大きいほう。"""
+    name = te[0] if te else TE_BASE
+    by_size = TE_LAYERS if te is None else TE_LAYERS * te[2] // TE_GGUF_BF16
+    peak = RAM_PEAK_BY_TE.get(name)
+    if peak is None:
+        return by_size
+    measured = peak * MIB - (RAM_BASE + (_DIT_Q8_0 - DIT_NONBLOCK) + RAM_FULL_LAYER_EXTRA)
+    return max(by_size, measured)
+
+
+def _dit_ram(dit_bytes: int, dit_quant: str | None) -> int:
+    """full-layer で CPU に置く DiT の層の RAM。ファイルの大きさからの値と、実測から逆算した値の大きいほう。"""
+    by_size = dit_bytes - DIT_NONBLOCK
+    peak = RAM_PEAK_BY_DIT.get(dit_quant or "")
+    if peak is None:
+        return by_size
+    measured = peak * MIB - (RAM_BASE + _te_ram(("Q8_0", "", 0)) + RAM_FULL_LAYER_EXTRA)
+    return max(by_size, measured)
+
+
+def estimate(
+    dit_bytes: int,
+    offload: str,
+    te: tuple[str, str, int] | None = None,
+    *,
+    dit_quant: str | None = None,
+) -> tuple[int, int]:
+    """1 組の DiT・TE・オフロード方式に必要な VRAM と RAM（バイト）を見積もる。余裕は足さない。
 
     Args:
         dit_bytes: DiT（GGUF ファイル）のサイズ。
-        mode: ``MODES`` のいずれか。
+        offload: ``OFFLOADS`` のいずれか。
+        te: TE の GGUF（名前, ファイル名, バイト数）。None ならベースモデルの BF16（safetensors）。
+        dit_quant: DiT の量子化の名前。実測の RAM を引くのに使う（None ならファイルの大きさだけで見積もる）。
 
     Returns:
         tuple[int, int]: 必要な VRAM と RAM。
@@ -433,37 +591,89 @@ def estimate(dit_bytes: int, mode: str) -> tuple[int, int]:
         ValueError: 未知のオフロード方式の場合。
     """
     block = (dit_bytes - DIT_NONBLOCK) // DIT_BLOCKS
-    if mode == "none":
-        vram = dit_bytes + TE_TOTAL + VAE + WORKSPACE
-        ram_offloaded = 0
-    elif mode == "te-layer":
-        vram = dit_bytes + TE_REST + VAE + WORKSPACE
-        ram_offloaded = TE_LAYERS
-    elif mode == "full-layer":
+    te_gpu = TE_TOTAL if te is None else te[2] + TE_REST  # none で TE を丸ごと GPU に置く分（GGUF は埋め込みを二重に数える）
+    te_ram = _te_ram(te)
+    if offload == "none":
+        vram = dit_bytes + te_gpu + VAE + WORKSPACE + REF_WORKSPACE
+        ram = RAM_BASE
+    elif offload == "te-layer":
+        vram = dit_bytes + TE_REST + VAE + WORKSPACE + REF_WORKSPACE
+        ram = RAM_BASE + te_ram
+    elif offload == "full-layer":
         # 常駐するのは DiT の層以外と、転送中・次の層の 2 層分。Q8_0・1024×1024 の実測 VRAM ピークは 6,561 MiB で、
-        # この式（作業領域は te-layer の値を流用）は約 1.4 GiB 大きめに出る
+        # この式（作業領域は te-layer の値を流用）は約 1.4 GiB 大きめに出る。その分で参考画像の作業領域もまかなえる
         vram = DIT_NONBLOCK + 2 * block + TE_REST + VAE + WORKSPACE
-        ram_offloaded = TE_LAYERS + (dit_bytes - DIT_NONBLOCK) + RAM_FULL_LAYER_EXTRA
+        ram = RAM_BASE + te_ram + _dit_ram(dit_bytes, dit_quant) + RAM_FULL_LAYER_EXTRA
     else:
-        raise ValueError(f"未知のオフロード方式: {mode}")
-    return vram + VRAM_MARGIN, RAM_BASE + ram_offloaded + RAM_HEADROOM
+        raise ValueError(f"未知のオフロード方式: {offload}")
+    return vram, ram
 
 
-def candidates(machine: Machine, model: str | None = None) -> list[Candidate]:
-    """全組み合わせの見積もりを返す（精度の高い順・速い順）。
+def run_mode(mode: str | None = None) -> str:
+    """選び方のモード。None か空なら環境変数 ``QWEN_MODE``、それも無ければ ``DEFAULT_RUN_MODE``。"""
+    mode = mode or os.environ.get("QWEN_MODE") or DEFAULT_RUN_MODE
+    if mode not in RUN_MODES:
+        sys.exit(f"未知のモード: {mode}（{' / '.join(RUN_MODES)}）")
+    return mode
+
+
+def budget(machine: Machine, mode: str | None = None) -> Budget:
+    """--mode の予算。"""
+    mode = run_mode(mode)
+    ram_ratio, vram_ratio = RUN_MODES[mode]
+    return Budget(mode, int(ram_total(machine) * ram_ratio), int(machine.vram_bytes * vram_ratio), ram_ratio, vram_ratio,
+                  limited=ram_total(machine) < machine.ram_bytes)
+
+
+def ram_total(machine: Machine) -> int:
+    """予算の基準にする RAM の総容量。cgroup のメモリ上限があり、物理メモリより小さければそちら。"""
+    limit = machine.ram_limit_bytes
+    return min(machine.ram_bytes, limit) if limit else machine.ram_bytes
+
+
+def te_options(model: str | None = None) -> list[tuple[str, str, int] | None]:
+    """自動で選ぶ TE（None はベースモデルの BF16）。UC 版はベースモデルの BF16 だけ。"""
+    m = get_model(model)
+    by_name = {t[0]: t for t in m.te_quants}
+    return [None if name == TE_BASE else by_name[name] for name in AUTO_TE if name == TE_BASE or name in by_name]
+
+
+def candidates(
+    machine: Machine,
+    model: str | None = None,
+    *,
+    mode: str | None = None,
+    tes: list[tuple[str, str, int] | None] | None = None,
+) -> list[Candidate]:
+    """全組み合わせの見積もりを返す（DiT の精度の高い順 → TE → 速い順）。
 
     Args:
         machine: ``detect`` の戻り値。
         model: ``MODELS`` の名前（None で既定）。
+        mode: 予算に使うモード。None なら総容量そのもので判定する（bench/plan.py の「この端末に収まるか」）。
+        tes: 組み合わせる TE。None ならベースモデルの BF16 だけ。
     """
     m = get_model(model)
+    if mode is None:
+        ram_limit, vram_limit = machine.ram_bytes, machine.vram_bytes
+    else:
+        b = budget(machine, mode)
+        ram_limit, vram_limit = b.ram_bytes, b.vram_bytes
     out = []
     for quant, fname, size in m.quants:
-        for mode in MODES:
-            vram, ram = estimate(size, mode)
-            fits = vram <= machine.vram_bytes and ram <= machine.ram_bytes
-            out.append(Candidate(m.key, quant, fname, mode, vram, ram, fits))
+        for te in tes if tes is not None else [None]:
+            te_quant = te[0] if te else TE_BASE
+            for offload in OFFLOADS:
+                vram, ram = estimate(size, offload, te, dit_quant=quant)
+                fits = vram <= vram_limit and ram <= ram_limit
+                out.append(Candidate(m.key, quant, fname, offload, vram, ram, fits, te_quant, te[1] if te else "",
+                                     quality(m.key, quant, te_quant), tier(quant, te_quant)))
     return out
+
+
+def rank_key(c: Candidate) -> tuple[int, float, int]:
+    """並べ替えの鍵（小さいほど良い）: 段 → 推定の画質 → 速いオフロード方式。"""
+    return (c.tier, -c.quality, OFFLOADS.index(c.offload))
 
 
 def choose(
@@ -473,38 +683,47 @@ def choose(
     *,
     local_only: bool = False,
     model: str | None = None,
+    mode: str | None = None,
+    te_quant: str | None = None,
 ) -> Candidate:
-    """端末に合う組み合わせを選ぶ。``quant`` / ``offload`` を指定すると、その条件の中から選ぶ。
+    """--mode の予算に収まる組み合わせのうち、画質のもっとも高いものを選ぶ。
 
-    どちらも指定しないときは、``DEFAULT`` が収まれば（``local_only`` なら取得済みなら）それを選ぶ。
+    ``quant``（DiT）・``te_quant``・``offload`` を指定すると、その条件の中から選ぶ。
 
     Args:
         machine: ``detect`` の戻り値。
-        quant: 量子化の指定（``None`` または ``"auto"`` で自動）。
+        quant: DiT の量子化の指定（``None`` または ``"auto"`` で自動）。
         offload: オフロード方式の指定（``None`` または ``"auto"`` で自動）。
-        local_only: True なら取得済み（キャッシュにある）量子化だけから選ぶ。
+        local_only: True なら取得済み（キャッシュにある）GGUF だけから選ぶ。
         model: ``MODELS`` の名前（None なら ``QWEN_MODEL``、それも無ければ ``DEFAULT_MODEL``）。
+        mode: 選び方のモード（None なら ``QWEN_MODE``、それも無ければ ``DEFAULT_RUN_MODE``）。
+        te_quant: TE の指定（None なら ``QWEN_TE_QUANT``。空か ``"auto"`` で自動。``TE_BASE`` で BF16 の safetensors）。
 
     Returns:
-        Candidate: 選んだ組み合わせ。両方を指定した場合は、収まらなくてもその組を返す（``fits`` で判別）。
+        Candidate: 選んだ組み合わせ。
 
     Raises:
-        SystemExit: 指定が不正、収まる組み合わせが無い、または ``local_only`` で使える GGUF が無い場合。
+        SystemExit: 指定が不正、予算に収まる組み合わせが無い（指定した組み合わせが収まらない場合も）、
+            または ``local_only`` で使える GGUF が無い場合。
     """
     m = get_model(model)
+    b = budget(machine, mode)
     quant = None if quant in (None, "", "auto") else quant
     offload = None if offload in (None, "", "auto") else offload
+    te_name = (os.environ.get("QWEN_TE_QUANT", "") if te_quant is None else te_quant).strip()
+    te_name = None if te_name in ("", "auto") else te_name
     names = [q[0] for q in m.quants]
     if quant is not None and quant not in names:
         sys.exit(f"{m.label}に無い量子化: {quant}（{' / '.join(names)}）")
-    if offload is not None and offload not in MODES:
-        sys.exit(f"未知のオフロード方式: {offload}（{' / '.join(MODES)}）")
+    if offload is not None and offload not in OFFLOADS:
+        sys.exit(f"未知のオフロード方式: {offload}（{' / '.join(OFFLOADS)}）")
     if quant in UNSUPPORTED:
         sys.exit(f"{quant} はこの環境では使えません: {UNSUPPORTED[quant]}")
+    tes = [te_quant_choice(m.key, te_name)] if te_name is not None else te_options(m.key)
 
     pool = [
         c
-        for c in candidates(machine, m.key)
+        for c in candidates(machine, m.key, mode=b.mode, tes=tes)
         if c.quant not in UNSUPPORTED
         and (quant is None or c.quant == quant)
         and (quant is not None or c.quant not in AUTO_EXCLUDE)
@@ -520,25 +739,35 @@ def choose(
                 f"{m.label}の GGUF がキャッシュに 1 つもありません（{snap}）。"
                 f"QWEN_MODEL={m.key} scripts/download.sh で取得してください"
             )
-        pool = [c for c in pool if c.quant in have]
-    if quant is not None and offload is not None:
-        return pool[0]
-    fitting = [c for c in pool if c.fits]
-    if quant is None and offload is None:
-        default = [c for c in fitting if (c.quant, c.offload) == DEFAULT]
-        if default:
-            return default[0]
-    preferred = [c for c in fitting if c.offload != "full-layer"]
-    for group in (preferred, fitting):
-        if group:
-            # pool は精度の高い順・速い順に並んでいるので、先頭が最良
-            return group[0]
-    scope = f"取得済みの量子化（{' / '.join(local_quants(m.key))}）に" if local_only else ""
-    sys.exit(
-        f"この端末に収まる組み合わせが{scope}ありません"
-        f"（VRAM {fmt(machine.vram_bytes)} / RAM {fmt(machine.ram_bytes)}）。"
-        "python3 scripts/autoconfig.py で見積もりを確認してください"
+        if te_name not in (None, TE_BASE) and tes[0] and local_gguf(tes[0][1], m.key) is None:
+            sys.exit(f"text encoder の {te_name} の GGUF がキャッシュにありません（{snap}）。"
+                     f"QWEN_TE_QUANT={te_name} scripts/download.sh で取得してください")
+        pool = [c for c in pool if c.quant in have and (not c.te_file or local_gguf(c.te_file, m.key))]
+    fitting = sorted((c for c in pool if c.fits), key=rank_key)
+    if fitting:
+        return fitting[0]
+
+    fixed = [f"DiT {quant}" if quant else "", f"TE {te_name}" if te_name else "", offload or ""]
+    fixed_text = "・".join(x for x in fixed if x)
+    scope = f"取得済みの GGUF（DiT: {' / '.join(local_quants(m.key))}）で、" if local_only else ""
+    # 予算をはみ出す割合がいちばん小さいもの（RAM と VRAM の大きいほう）
+    smallest = min(pool, key=lambda c: max(c.ram_bytes / b.ram_bytes, c.vram_bytes / b.vram_bytes), default=None)
+    need = f"いちばん小さいもの（{label(smallest)}）でも RAM {fmt(smallest.ram_bytes)}・VRAM {fmt(smallest.vram_bytes)} 要ります。" if smallest else ""
+    hint = (
+        "--mode accuracy を試すか、QWEN_QUANT・QWEN_TE_QUANT で小さい量子化を指定してください"
+        if b.mode != "accuracy" else "QWEN_QUANT・QWEN_TE_QUANT で小さい量子化を指定してください"
     )
+    sys.exit(
+        f"エラー: {scope}--mode {b.mode} の予算（{b.describe(machine)}）に収まる組み合わせがありません"
+        + (f"（固定: {fixed_text}）" if fixed_text else "")
+        + f"。{need}{hint}。見積もりは python3 scripts/autoconfig.py --mode {b.mode} で確認できます"
+    )
+
+
+def label(c: Candidate) -> str:
+    """組み合わせの短い表記（例: DiT Q8_0 × TE Q8_0・full-layer）。"""
+    te = "BF16（safetensors）" if c.te_quant == TE_BASE else c.te_quant
+    return f"DiT {c.quant} × TE {te}・{c.offload}"
 
 
 def fmt(n: int) -> str:
@@ -602,6 +831,11 @@ def hf_cache_dir() -> Path:
     return Path(constants.HF_HUB_CACHE)
 
 
+def pick_te(pick: Candidate, model: Model) -> tuple[str, str, int] | None:
+    """選んだ組み合わせの TE の GGUF（名前, ファイル名, バイト数）。ベースモデルの BF16 なら None。"""
+    return next((t for t in model.te_quants if t[1] == pick.te_file), None) if pick.te_file else None
+
+
 def download_plan(pick: Candidate, model: Model) -> dict[str, int | str]:
     """選んだ組み合わせで、取得が要るものとその大きさ、キャッシュの置き場所の空きを返す。
 
@@ -614,7 +848,7 @@ def download_plan(pick: Candidate, model: Model) -> dict[str, int | str]:
     """
     gguf_needed = local_gguf(pick.gguf_file, model.key) is None
     gguf_size = next(size for q, f, size in model.quants if f == pick.gguf_file)
-    te = te_quant_choice(model.key)
+    te = pick_te(pick, model)
     if te and local_gguf(te[1], model.key) is None:
         gguf_needed = True
         gguf_size += te[2]
@@ -646,9 +880,18 @@ def main() -> None:
         choices=list(MODELS),
         help=f"モデル（既定は {DEFAULT_MODEL}。環境変数 QWEN_MODEL でも指定できる）",
     )
-    p.add_argument("--quant", default=os.environ.get("QWEN_QUANT"), help="量子化を固定する（既定は自動）")
+    p.add_argument(
+        "--mode",
+        default=os.environ.get("QWEN_MODE") or DEFAULT_RUN_MODE,
+        choices=list(RUN_MODES),
+        help="選び方（accuracy: RAM 92%%・VRAM 97%% まで使って画質を優先、balance: RAM 60%%・VRAM 97%%。"
+        f"既定は {DEFAULT_RUN_MODE}。環境変数 QWEN_MODE でも指定できる）",
+    )
+    p.add_argument("--quant", default=os.environ.get("QWEN_QUANT"), help="DiT の量子化を固定する（既定は自動）")
+    p.add_argument("--te-quant", default=os.environ.get("QWEN_TE_QUANT"),
+                   help=f"TE を固定する（GGUF の量子化か {TE_BASE}。既定は自動）")
     p.add_argument("--offload", default=os.environ.get("QWEN_OFFLOAD"), help="オフロード方式を固定する（既定は自動）")
-    p.add_argument("--local", action="store_true", help="取得済み（HF キャッシュにある）量子化の中から選ぶ")
+    p.add_argument("--local", action="store_true", help="取得済み（HF キャッシュにある）GGUF の中から選ぶ")
     g = p.add_mutually_exclusive_group()
     g.add_argument("--json", action="store_true", help="JSON で出力する")
     g.add_argument("--env", action="store_true", help="シェルで eval できる形で出力する")
@@ -656,22 +899,24 @@ def main() -> None:
     args = p.parse_args()
 
     machine = detect_or_exit()
-    pick = choose(machine, args.quant, args.offload, local_only=args.local, model=args.model)
+    b = budget(machine, args.mode)
+    pick = choose(machine, args.quant, args.offload, local_only=args.local, model=args.model, mode=b.mode,
+                  te_quant=args.te_quant or "")
     model = MODELS[pick.model]
     path = local_gguf(pick.gguf_file, pick.model)
-    te = te_quant_choice(model.key)
+    te = pick_te(pick, model)
     te_path = local_gguf(te[1], model.key) if te else None
-    if te and args.local and te_path is None:
-        sys.exit(f"text encoder の {te[0]} の GGUF がキャッシュにありません（{gguf_snapshot(model.key)}）。"
-                 f"QWEN_TE_QUANT={te[0]} scripts/download.sh で取得してください")
     if args.plan:
         for k, v in download_plan(pick, model).items():
             print(f"PLAN_{k.upper()}={shlex.quote(str(v))}")
         print(f"PLAN_QUANT={pick.quant}")
+        print(f"PLAN_TE_QUANT={pick.te_quant}")
         print(f"PLAN_OFFLOAD={pick.offload}")
         print(f"PLAN_GGUF_FILE={pick.gguf_file}")
+        print(f"PLAN_TE_GGUF_FILE={pick.te_file}")
         return
     if args.env:
+        print(f"RUN_MODE={b.mode}")
         print(f"MODEL={model.key}")
         print(f"GGUF_REPO={model.repo}")
         print(f"GGUF_REVISION={model.revision}")
@@ -682,11 +927,16 @@ def main() -> None:
         print(f"TE_QUANT={te[0] if te else ''}")
         print(f"TE_GGUF_FILE={te[1] if te else ''}")
         print(f"TE_GGUF_PATH={shlex.quote(str(te_path)) if te_path else ''}")
+        print(f"EST_VRAM_GIB={pick.vram_bytes / GIB:.1f}")
+        print(f"EST_RAM_GIB={pick.ram_bytes / GIB:.1f}")
+        print(f"BUDGET={shlex.quote(b.describe(machine))}")
+        print(f"PICK_LABEL={shlex.quote(label(pick))}")
         cfg = MODE_OFFLOAD_CONFIG[pick.offload]
         print(f"OFFLOAD_CONFIG='{json.dumps(cfg) if cfg else ''}'")
         return
     if args.json:
-        print(json.dumps({"machine": asdict(machine), "choice": asdict(pick), "gguf_path": str(path) if path else None,
+        print(json.dumps({"machine": asdict(machine), "budget": asdict(b), "choice": asdict(pick),
+                          "gguf_path": str(path) if path else None, "te_gguf_path": str(te_path) if te_path else None,
                           "offload_config": MODE_OFFLOAD_CONFIG[pick.offload]}, ensure_ascii=False, indent=2))
         return
 
@@ -699,22 +949,40 @@ def main() -> None:
         print(f"      GPU は {n} 枚見えています。サーバーが使うのは 1 枚目だけで、上の見積もりも 1 枚分です"
               "（複数枚で並列化するときの注意は doc/setup.md「GPU が複数あるとき」）")
     print(f"モデル: {model.label}（{model.repo}@{model.revision[:7]}、既定 {model.steps} ステップ・CFG {model.cfg_scale}）")
+    print(f"モード: {b.mode}（予算 {b.describe(machine)}）")
     print()
-    have = local_quants(model.key)
-    print(f"{'量子化':<8}{'オフロード':<12}{'VRAM 見積':>11}{'RAM 見積':>11}  取得済  判定")
-    for c in candidates(machine, model.key):
-        mark = "選択" if (c.quant, c.offload) == (pick.quant, pick.offload) else ("収まる" if c.fits else "-")
-        got = "○" if c.quant in have else ("×" if c.quant in UNSUPPORTED else "-")
-        print(f"{c.quant:<8}{c.offload:<12}{fmt(c.vram_bytes):>11}{fmt(c.ram_bytes):>11}  {got:^6}  {mark}")
+    have = set(local_quants(model.key))
+    tes = [te_quant_choice(model.key, args.te_quant)] if args.te_quant not in (None, "", "auto") else te_options(model.key)
+    ranked = sorted(
+        (c for c in candidates(machine, model.key, mode=b.mode, tes=tes)
+         if c.quant not in UNSUPPORTED and (args.quant not in (None, "", "auto") or c.quant not in AUTO_EXCLUDE)),
+        key=lambda c: (not c.fits, *rank_key(c)),
+    )
+    print(f"画質の高い順（予算に収まるもの。上位 {TOP_N} 件）")
+    print(f"{'DiT':<8}{'TE':<18}{'オフロード':<12}{'段':<3}{'画質':>7}{'VRAM 見積':>11}{'RAM 見積':>11}  取得済  判定")
+    shown = [c for c in ranked if c.fits][:TOP_N]
+    if pick not in shown:
+        shown.append(pick)
+    for c in shown:
+        mark = "選択" if c == pick else ("収まる" if c.fits else "-")
+        got = "○" if c.quant in have and (not c.te_file or local_gguf(c.te_file, model.key)) else "-"
+        q = "基準" if c.quality >= QUALITY_REFERENCE else (f"{c.quality:.1f}" if model.key == "turbo" else "-")
+        te_label = c.te_quant
+        print(f"{c.quant:<8}{te_label:<18}{c.offload:<12}{'AB'[c.tier]:<3}{q:>7}{fmt(c.vram_bytes):>11}"
+              f"{fmt(c.ram_bytes):>11}  {got:^6}  {mark}")
+    print("（画質は doc/quant-gguf.md から推定した文字からの生成の PSNR、dB。段 A = DiT が Q6_K 以上・TE が IQ4_XS 以上）")
     print()
     for q, why in UNSUPPORTED.items():
         print(f"× {q}: {why}")
     for q in sorted(AUTO_EXCLUDE & {c[0] for c in model.quants}, key=QUANT_NAMES.index):
-        print(f"△ {q}: 画質が大きく落ちるので自動では選びません（QWEN_QUANT={q} で指定できます）")
-    print(f"→ {pick.quant} / {pick.offload}（{pick.gguf_file}）" + ("" if pick.fits else "  ※ 見積もりでは収まらない"))
+        print(f"△ DiT {q}: 画質が大きく落ちるので自動では選びません（QWEN_QUANT={q} で指定できます）")
+    print(f"→ {label(pick)}（VRAM {fmt(pick.vram_bytes)}・RAM {fmt(pick.ram_bytes)}）")
+    print(f"  DiT: {path}" if path else f"  DiT: 未取得（{pick.gguf_file}）")
     if te:
-        print(f"  text encoder: {te[0]}（{te[1]}）" + ("" if te_path else "  未取得"))
-    print(f"  GGUF: {path}" if path else f"  GGUF: 未取得。{download_hint(pick.quant, model.key)}")
+        print(f"  TE : {te_path}" if te_path else f"  TE : 未取得（{te[1]}）")
+
+
+TOP_N = 8
 
 
 if __name__ == "__main__":

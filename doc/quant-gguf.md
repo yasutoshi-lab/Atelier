@@ -12,6 +12,12 @@ Qwen-Image-2.1-Turbo の DiT と TE（Qwen3-VL 8B）を GGUF に量子化し、�
 - **速さ**：full-layer では DiT を 1 層ずつ GPU へ送るので、生成の時間は量子化でほぼ変わらない（25〜27 秒）。参考画像ありの編集は TE の型で決まり、K-quant（Q8_0〜Q4_K_M）の TE だと 38〜40 秒、BF16・IQ 系の TE だと 33 秒。
 - **VRAM**：full-layer なので差は小さい（6.3〜8.5 GiB）。
 
+## 自動選択での使い方
+
+`./setup.sh` の自動選択（`--mode accuracy` / `balance`）は、この結果を使って DiT × TE の組み合わせを選ぶ（#103）。
+①②の生成の PSNR から DiT と TE の誤差を足し合わせて画質を推定し、メモリを減らすときは TE を先に削って DiT を Q6_K 以上に残す。
+RAM の見積もりにも、下の full-layer の RAM のピークを使っている。詳しくは [仕組み](how-it-works.md#量子化とオフロード方式の自動選択)。
+
 ## 計測環境
 
 | 項目 | 内容 |
