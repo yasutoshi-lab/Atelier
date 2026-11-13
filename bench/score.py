@@ -1,9 +1,10 @@
-"""measure.py の生データを集計し、result.json・summary.md・並べた画像（sheet_<条件>.jpg）を書く。
+"""measure.py の生データを集計し、result.json・summary.md・並べた画像（sheet_<条件>_<集合>.jpg）を書く。
 
 使い方: score.py --out <bench/results/端末名-日付> --raw <生データ> --name <端末名> --date <YYYYMMDD>
 
-画質は、この端末で測った中で最も精度の高い組み合わせ（量子化の精度が高い順、同じならオフロードの少ない順）を基準に、
-同じ条件・プロンプト・シードの画像との PSNR・SSIM で表す。基準の組み合わせ自身は空欄にする。
+画質は、この端末で測った中で推定の画質（scripts/autoconfig.py の quality。DiT・TE とも BF16 が最も高い）が最も高い組
+（同じならオフロードの少ない順）を基準に、同じ条件・プロンプト・シードの画像との PSNR・SSIM で表す。基準の組自身は「基準」と出す。
+表は集合（モードごとの ①TE 固定・②DiT 固定と、③同じ量子化の組）ごとに出す。同じ組が複数の集合に入っていれば、それぞれの表に出る。
 """
 
 from __future__ import annotations
@@ -19,21 +20,26 @@ from PIL import Image, ImageDraw
 from skimage.metrics import peak_signal_noise_ratio, structural_similarity
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 
-from measure import CONDITIONS, SCHEMA  # noqa: E402
+import autoconfig  # noqa: E402
+from measure import CONDITIONS, SCHEMA, raw_name  # noqa: E402
+from plan import set_label, te_label  # noqa: E402
 
-QUANT_ORDER = ["BF16", "Q8_0", "Q6_K", "Q5_K_M", "Q4_K_M", "IQ4_XS", "Q4_0", "IQ3_S", "IQ3_XXS", "IQ2_S", "IQ2_XS"]
-OFFLOAD_ORDER = ["none", "te-layer", "full-layer"]
 THUMB = 256
 
 
-def qlabel(run: dict) -> str:
-    """表に出す量子化の名前。公式の Turbo 版の完全精度は「BF16（公式）」。"""
-    return "BF16（公式）" if run.get("source") == "official" else run["quant"]
+def est_quality(run: dict) -> float:
+    return autoconfig.quality("turbo", run["quant"], run["te_quant"])
 
 
-def rank(run: dict) -> tuple[int, int]:
-    return QUANT_ORDER.index(run["quant"]), OFFLOAD_ORDER.index(run["offload"])
+def rank(run: dict) -> tuple[float, int, int]:
+    """並べる順: 推定の画質の高い順 → DiT の精度の高い順 → オフロードの少ない順。"""
+    return (-est_quality(run), autoconfig.QUANT_NAMES.index(run["quant"]), autoconfig.OFFLOADS.index(run["offload"]))
+
+
+def same_run(a: dict, b: dict) -> bool:
+    return (a["quant"], a["te_quant"], a["offload"]) == (b["quant"], b["te_quant"], b["offload"])
 
 
 def load(p: Path) -> np.ndarray:
@@ -99,6 +105,7 @@ def aggregate(raw: Path, run: dict, key: str, base: dict | None) -> dict | None:
 
 def sheet(raw: Path, runs: list[dict], key: str, dest: Path) -> bool:
     """行が組み合わせ、列がプロンプト（シードは最初のもの）の画像を並べる。参考画像ありなら先頭列に参考画像。"""
+    runs = [x for x in runs if x.get("conditions")]
     cond = CONDITIONS[key]
     seed = cond["seeds"][0]
     cols = len(cond["prompts"]) + (1 if cond["refs"] else 0)
@@ -114,7 +121,8 @@ def sheet(raw: Path, runs: list[dict], key: str, dest: Path) -> bool:
         d.text((lw + ci * THUMB + 6, 4), label, fill="black")
     for ri, run in enumerate(rows):
         y = pad + ri * (th + pad)
-        d.text((6, y + th // 2 - 6), f"{run['quant']}{' (official)' if run.get('source') == 'official' else ''}\n{run['offload']}", fill="black")
+        te = "BF16 (st)" if run["te_quant"] == autoconfig.TE_BASE else run["te_quant"]
+        d.text((6, y + th // 2 - 18), f"DiT {run['quant']}\nTE {te}\n{run['offload']}", fill="black")
         recs = {(x["prompt"], x["seed"]): x for x in run["conditions"][key]["records"]}
         for ci in range(cols):
             x0 = lw + ci * THUMB
@@ -195,34 +203,48 @@ def summary_md(res: dict, env: dict) -> str:
         size = next((x["scores"][key]["size"] for x in res["runs"] if key in x["scores"]), c["size"])
         lines.append(f"| {c['label']} | {size} | {c['steps']} | {c['cfg']:g} | {len(c['prompts']) * len(c['seeds'])} |")
     ref = res["reference"] or {}
-    bf = res.get("bf16") or {}
-    if ref.get("quant") == "BF16":
-        ref_text = (f"完全精度（公式の `{bf.get('repo')}`（リビジョン `{(bf.get('revision') or '')[:7]}`）の DiT、BF16）・{ref.get('offload')}。"
-                    "DiT だけを差し替え、text encoder・VAE・scheduler は GGUF と同じベースモデルのものを使う")
-    else:
-        why = f"完全精度（公式の BF16）は測っていない（{bf['blocked']}）。" if bf.get("blocked") else ""
-        ref_text = f"{ref.get('quant')}・{ref.get('offload')}。{why}"
-    lines += ["", f"画質（PSNR・SSIM）の基準は **{ref_text}**。"
-              "同じプロンプト・シードの画像と比べた平均で、基準と同じ画像になったものは PSNR を出さない。", ""]
+    lines += ["", f"画質（PSNR・SSIM）の基準は **DiT {ref.get('quant')} × TE {te_label(ref.get('te_quant', ''))}・{ref.get('offload')}**"
+              "（測った組のうち推定の画質が最も高い組）。同じプロンプト・シードの画像と比べた平均で、基準と同じ画像になったものは PSNR を出さない。",
+              "", "## 集合", "",
+              "予算は setup.sh の `--mode` と同じ割合。計測のジョブのメモリ上限があれば、それを総容量の代わりにする。"
+              "オフロード方式は、組ごとに予算に収まるうち最も速いもの。", "",
+              "| 集合 | モード | 予算 | 基準の組 | 固定 | 組数 |", "|---|---|---|---|---|---:|"]
+    for key, st_ in res["sets"].items():
+        an = st_.get("anchor")
+        if st_.get("error"):
+            lines.append(f"| {set_label(key)} | {st_['mode']} | {st_['budget']['describe']} | 測らない（{st_['error']}） | | 0 |")
+            continue
+        base = f"DiT {an['dit']} × TE {te_label(an['te'])}・{an['offload']}" if an else "—"
+        fixed = ("TE（DiT を替える）" if st_["kind"] == "te-fixed" else "DiT（TE を替える）") if an else "DiT と TE を同じ量子化に"
+        lines.append(f"| {set_label(key)} | {st_['mode']} | {st_['budget']['describe']} | {base} | {fixed} | {len(st_['members'])} |")
+    lines.append("")
     for key, c in res["conditions"].items():
-        lines += [f"## {c['label']}", "",
-                  "| 量子化 | オフロード | 1 枚（平均） | 最小〜最大 | 1 ステップ | 枚/分 | 初回レイテンシ | VRAM ピーク | RAM ピーク | PSNR | SSIM | 失敗 |",
-                  "|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|"]
-        for run in res["runs"]:
-            a = run["scores"].get(key)
-            if a is None:
-                lines.append(f"| {qlabel(run)} | {run['offload']} | 起動失敗 | | | | | | | | | |")
+        lines += [f"## {c['label']}", ""]
+        for skey, st_ in res["sets"].items():
+            members = [x for x in res["runs"] if skey in x.get("sets", [])]
+            if not members:
                 continue
-            psnr = "基準" if run is res["_ref_run"] else (fmt(a["psnr"], " dB") if a["psnr"] is not None else ("同一" if a["quality_pairs"] else "—"))
-            ssim = "基準" if run is res["_ref_run"] else fmt(a["ssim"])
-            span = "—" if a["sec_min"] is None else f"{a['sec_min']}〜{a['sec_max']} 秒"
-            lines.append(
-                f"| {qlabel(run)} | {run['offload']} | {fmt(a['sec_mean'], ' 秒')} | {span} | "
-                f"{fmt(a['step_sec_mean'], ' 秒')} | {fmt(a['images_per_min'])} | {fmt(run['first_latency_sec'], ' 秒') if key == 't2i' else '—'} | "
-                f"{fmt(a['vram_peak_smi_mib'])} MiB | {fmt(a['ram_peak_mib'])} MiB | {psnr} | {ssim} | {a['failed']}/{a['n']} |")
-        if (Path(res["_out"]) / f"sheet_{key}.jpg").exists():
-            lines += ["", f"![{c['label']}](sheet_{key}.jpg)"]
-        lines.append("")
+            lines += [f"### {set_label(skey)}", "",
+                      "| DiT | TE | オフロード | 推定の画質 | 1 枚（平均） | 最小〜最大 | 1 ステップ | 枚/分 | 初回レイテンシ | VRAM ピーク | RAM ピーク | PSNR | SSIM | 失敗 |",
+                      "|---|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|"]
+            for run in members:
+                a = run["scores"].get(key)
+                head = f"| {run['quant']} | {te_label(run['te_quant'])} | {run['offload']} | {fmt(run['estimate']['quality'], ' dB')} |"
+                if a is None:
+                    lines.append(f"{head} 起動失敗 | | | | | | | | | |")
+                    continue
+                is_ref = res["_ref_run"] is not None and same_run(run, res["_ref_run"])
+                psnr = "基準" if is_ref else (fmt(a["psnr"], " dB") if a["psnr"] is not None else ("同一" if a["quality_pairs"] else "—"))
+                ssim = "基準" if is_ref else fmt(a["ssim"])
+                span = "—" if a["sec_min"] is None else f"{a['sec_min']}〜{a['sec_max']} 秒"
+                lines.append(
+                    f"{head} {fmt(a['sec_mean'], ' 秒')} | {span} | "
+                    f"{fmt(a['step_sec_mean'], ' 秒')} | {fmt(a['images_per_min'])} | {fmt(run['first_latency_sec'], ' 秒') if key == 't2i' else '—'} | "
+                    f"{fmt(a['vram_peak_smi_mib'])} MiB | {fmt(a['ram_peak_mib'])} MiB | {psnr} | {ssim} | {a['failed']}/{a['n']} |")
+            sheet_name = f"sheet_{key}_{skey.replace(':', '-')}.jpg"
+            if (Path(res["_out"]) / sheet_name).exists():
+                lines += ["", f"![{c['label']}・{set_label(skey)}]({sheet_name})"]
+            lines.append("")
     ram_src = {r_["ram_source"] for r_ in res["runs"]}
     lines += [
         "## 指標の定義",
@@ -232,12 +254,14 @@ def summary_md(res: dict, env: dict) -> str:
         "- **VRAM ピーク**: `nvidia-smi` で見た GPU 全体の値。サーバーが返す `metrics.peak_memory_mb` は result.json の `vram_peak_server_mib`",
         "- **RAM ピーク**: " + ("systemd のユニット内の anon＋shmem（プロセスと共有メモリ）" if ram_src == {"cgroup"}
                               else "端末全体の使用量（MemTotal − MemAvailable）。ほかのプロセスの分も含む"),
+        "- **推定の画質**: doc/quant-gguf.md の実測から求めた、文字からの生成の PSNR（dB）の推定。基準の組を決めるのに使う（99 は BF16 × BF16）",
         "- **失敗**: VRAM 不足・停止（サーバーのログが 90 秒進まない）・エラーの合計 / 枚数",
         "",
     ]
     if res["skipped"]:
         lines += ["## 測らなかった組み合わせ", ""]
-        lines += [f"- {qlabel(s)}・{s['offload']}: {s['reason']}" for s in res["skipped"]]
+        lines += [f"- {set_label(s['set'])}: DiT {s['dit']} × TE {te_label(s['te'])}"
+                  + (f"・{s['offload']}" if s.get("offload") else "") + f": {s['reason']}" for s in res["skipped"]]
         lines.append("")
     return "\n".join(lines)
 
@@ -251,36 +275,36 @@ def main() -> None:
     a = p.parse_args()
     plan = json.loads((a.out / "plan.json").read_text())
     env = json.loads((a.out / "env.json").read_text())
-    # 完全精度（公式の Turbo 版の BF16）は plan_bf16.json（GGUF を測り終えてから決める。無ければ測っていない）
-    bplan = json.loads((a.out / "plan_bf16.json").read_text()) if (a.out / "plan_bf16.json").exists() else None
-    runs, skipped = [], list(plan["skipped"]) + (bplan["skipped"] if bplan else [])
-    for item in plan["runs"] + (bplan["runs"] if bplan else []):
-        f = a.raw / f"{item['quant']}_{item['offload']}.json"
+    runs, skipped = [], list(plan["skipped"])
+    for item in plan["runs"]:
+        f = a.raw / f"{raw_name(item['dit'], item['te'], item['offload'])}.json"
         if f.exists():
-            runs.append({**json.loads(f.read_text()), **({"source": item["source"]} if item.get("source") else {})})
+            runs.append({**json.loads(f.read_text()), "sets": item["sets"]})
         else:
-            missing = "公式の BF16 の DiT が未取得" if item.get("source") == "official" else "GGUF が未取得"
-            skipped.append({**item, "reason": missing if not item.get("downloaded") else "計測していない（中断）"})
+            reason = f"GGUF が無い（{', '.join(item['missing'])}）" if item.get("missing") else "計測していない（中断）"
+            skipped.extend({"set": k, "dit": item["dit"], "te": item["te"], "offload": item["offload"], "reason": reason}
+                           for k in item["sets"])
     runs.sort(key=rank)
-    # 基準は、1 枚でも生成できた中で最も精度の高い組み合わせ
+    # 基準は、1 枚でも生成できた中で推定の画質が最も高い組
     measured = [x for x in runs if any(r.get("ok") for c in x["conditions"].values() for r in c["records"])]
     ref_run = measured[0] if measured else None
     conds = sorted({k for x in runs for k in x["conditions"]}, key=list(CONDITIONS).index)
     for run in runs:
         run["scores"] = {k: aggregate(a.raw, run, k, ref_run) for k in conds if k in run["conditions"]}
     for k in conds:
-        sheet(a.raw, runs, k, a.out / f"sheet_{k}.jpg")
+        for skey in plan["sets"]:
+            sheet(a.raw, [x for x in runs if skey in x["sets"]], k, a.out / f"sheet_{k}_{skey.replace(':', '-')}.jpg")
     res = {
         "schema": SCHEMA, "name": a.name, "date": a.date, "model": plan["model"], "repo": plan["repo"],
         "revision": plan["revision"],
         "conditions": {k: {kk: v for kk, v in CONDITIONS[k].items()} for k in conds},
-        "reference": {"quant": ref_run["quant"], "offload": ref_run["offload"]} if ref_run else None,
-        "bf16": {"repo": bplan["repo"], "revision": bplan["revision"], "blocked": bplan.get("blocked")} if bplan else None,
+        "sets": plan["sets"], "machine": plan["machine"],
+        "reference": {"quant": ref_run["quant"], "te_quant": ref_run["te_quant"], "offload": ref_run["offload"]} if ref_run else None,
         "runs": [{kk: v for kk, v in x.items() if kk != "conditions"} for x in runs],
         "skipped": skipped,
     }
     (a.out / "result.json").write_text(json.dumps(res, ensure_ascii=False, indent=1))
-    res["_ref_run"] = next((x for x in res["runs"] if ref_run and x["quant"] == ref_run["quant"] and x["offload"] == ref_run["offload"]), None)
+    res["_ref_run"] = next((x for x in res["runs"] if ref_run and same_run(x, ref_run)), None)
     res["_out"] = str(a.out)
     (a.out / "summary.md").write_text(summary_md(res, env))
     print(f"wrote {a.out / 'result.json'} and summary.md（{len(runs)} 組、基準 {res['reference']}）")

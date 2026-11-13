@@ -1,14 +1,16 @@
 # ベンチマーク
 
-端末ごとに、量子化・オフロード方式による生成時間・メモリ・画質の差を、同じ手順で測って記録する。
+端末ごとに、DiT と text encoder（TE）の量子化の組み合わせによる生成時間・メモリ・画質の差を、同じ手順で測って記録する。
+測る組み合わせは、setup.sh の `--mode`（accuracy・balance）の予算で決める（#106）。
 結果の一覧は [doc/benchmarks.md](../doc/benchmarks.md) にある（`report.py` が生成する）。
-ここは仕様（条件・指標・記録する項目）をまとめる。ほかの端末で実際に流す手順と、端末ごとの注意は [新しい端末でベンチマークを測る](../doc/benchmark-guide.md) にある。
+ここは仕様（組み合わせ・条件・指標・記録する項目）をまとめる。ほかの端末で実際に流す手順と、端末ごとの注意は [新しい端末でベンチマークを測る](../doc/benchmark-guide.md) にある。
 
 ## 測り方
 
 ```bash
-scripts/setup.sh                 # まだなら
-bench/run.sh                     # 端末の呼び名はハードウェアから付ける（下記）
+scripts/setup.sh                       # まだなら
+bench/models.sh copy <HDD の hub>       # モデルを用意する（下記「モデルの用意」）
+bench/run.sh                           # 端末の呼び名はハードウェアから付ける（下記）
 ```
 
 `run.sh` は次を順に行い、結果を `bench/results/<端末名>-<日付>/` に保存する。
@@ -25,56 +27,78 @@ bench/run.sh                     # 端末の呼び名はハードウェアから
 例: `i9-14900hx_ddr5-4800-64GiB_rtx4090-laptop-16GiB_CU130`。同じ構成の端末が 2 台あるときは、`--name` で末尾に `-b` などを付けて分ける。
 
 1. **環境の収集**（`collect_env.sh` → `env.json`）
-2. **組み合わせの決定**（`plan.py` → `plan.json`）。`scripts/autoconfig.py` の見積もりで、VRAM と RAM に収まる量子化×オフロード方式をすべて選ぶ
-3. **GGUF の取得**。足りない量子化を `scripts/download.sh` で取得し、SHA256 を照合する（`--no-download` で飛ばす）。途中で止まったら 5 回までやり直し、2 回目からは xet を使わず HTTP で取る
+2. **組み合わせの決定**（`plan.py` → `plan.json`）。下の「組み合わせ」を参照
+3. **モデルの確認**。足りない GGUF・ベースモデルがあれば、一覧を出して止まる（`--skip-missing` で、足りない組を飛ばして測る）。`run.sh` は取得しない
 4. **計測**（`measure.py`）。メモリ上限を付けて動かし、終わるまで待つ。sudo が使えれば `scripts/run_job.sh` でシステム側のユニット `qwen-bench-<端末名>` として、使えなければユーザーの systemd の一時的なサービス `qwen-bench-<端末名>.service` として動かす（`--job` で選べる。`--no-job` はこのシェルで直接、上限なし）
-5. **完全精度（BF16）の計測**（`plan.py --bf16` → `plan_bf16.json`、`fetch_bf16.py`、`measure.py`）。下の「完全精度」を参照
-6. **集計**（`score.py` → `result.json`・`summary.md`・`sheet_<条件>.jpg`）
-7. **一覧の更新**（`report.py` → `doc/benchmarks.md`）
+5. **集計**（`score.py` → `result.json`・`summary.md`・`sheet_<条件>_<集合>.jpg`）
+6. **一覧の更新**（`report.py` → `doc/benchmarks.md`）
 
 かかる時間の目安は、1 組あたり 5〜10 分（ロード約 80 秒、text-to-image 9 枚、参考画像あり 5 枚）。
-収まる組み合わせが 10 組ある端末で、1〜2 時間かかる。
+組数は端末とメモリ上限で変わり、VRAM 16 GB・上限 43G の端末では、重なりを除いて 44 組（4〜7 時間）になる。
 
 途中で止まっても、同じ `--date` で流し直せば、測定済みの組み合わせを飛ばして続きから測る。
 画像やサーバーのログなどの生データは `outputs/bench/<端末名>-<日付>/` に残す（git では追跡しない）。
 
 ```bash
-bench/run.sh --quants Q8_0 --offloads full-layer --conditions t2i               # 1 組・1 条件だけ測る
-bench/run.sh --date 20261109                                                      # 中断した計測を続ける
-sudo systemctl stop qwen-bench-<端末名>                                           # 計測を止める（--job user なら systemctl --user stop qwen-bench-<端末名>.service）
-.venv/bin/python bench/report.py                                                  # doc/benchmarks.md だけ作り直す
+bench/plan.py --mem-high 43G --mem-max 44G                         # 測る組み合わせだけを見る
+bench/run.sh --modes balance --no-same --conditions t2i             # balance の①②だけを、text-to-image だけで測る
+bench/run.sh --date 20261113                                        # 中断した計測を続ける
+sudo systemctl stop qwen-bench-<端末名>                              # 計測を止める（--job user なら systemctl --user stop qwen-bench-<端末名>.service）
+.venv/bin/python bench/report.py                                     # doc/benchmarks.md だけ作り直す
 ```
 
 GPU が複数ある端末では、1 枚で測る。使う GPU は `CUDA_VISIBLE_DEVICES=1 bench/run.sh` のように選ぶ（既定は 0 番）。
 端末名と VRAM の値はその 1 枚のもので、`env.json` にはすべての GPU と、どれを使ったか（`used`）を残す。
 
 測るときは、ほかに GPU やメモリを使う作業を止めておく。計測用のサーバーはポート 8091 で起動するので、
-Web UI などでサーバーを動かしていれば先に止める（動いていると、起動できずに失敗として記録される）。
+Web アプリ用などでサーバーを動かしていれば先に止める（動いていると、起動できずに失敗として記録される）。
 
-## 完全精度
+## 組み合わせ
 
-量子化（GGUF）による画質の劣化を測るため、完全精度（BF16）を画質の基準にする。GGUF の配布元は BF16 を配っていないので、
-**公式の [`Qwen/Qwen-Image-2.1-Turbo`](https://huggingface.co/Qwen/Qwen-Image-2.1-Turbo)（リビジョン `fc13ba1`）の DiT** を使う。
-GGUF はこの公式版を量子化したもの（配布元の README の Base Model）。
+`plan.py` が、setup.sh と同じ `--mode` の予算（`scripts/autoconfig.py` の `RUN_MODES`。RAM と VRAM の割合）で決める。
 
-- **DiT だけを差し替える。** text encoder・VAE・scheduler は、GGUF のときと同じベースモデル（`Qwen/Qwen-Image-2.1`）のものを使い、
-  DiT の差（量子化による差）だけを比べる。公式の Turbo 版のパイプラインは scheduler の設定（`sample_sigmas` など）が違うので、そのままは使わない。
-  `scripts/serve.sh` に `QWEN_TRANSFORMER_DIR`（公式版の `transformer/`）と `QWEN_OFFLOAD` を渡すと、この形で起動する
-- **Q8_0 で VRAM 不足（OOM）が 1 件でもあれば、BF16 は取得も計測もしない。** BF16 の DiT（14.2 GB）は Q8_0（7.6 GB）の約 2 倍で、収まらないため。
-  Q8_0 を測っていない端末・Q8_0 のサーバーが起動できなかった端末でも測らない。理由は `plan_bf16.json` の `blocked` と `summary.md` に残す
-- 測るときは、GGUF を測り終えてから、DiT（約 14.2 GB）を取得して SHA256 を照合し、見積もりで収まるオフロード方式をすべて測る
-- BF16 を測れた端末では BF16 が画質の基準、測れなかった端末では Q8_0 が基準になる。`--no-bf16` で測らない
+| 集合 | いつ | 中身 |
+|---|---|---|
+| ① TE 固定・DiT 可変（`<mode>:te-fixed`） | モードごと（accuracy・balance） | 基準の組の TE に固定し、予算に収まる DiT をすべて |
+| ② DiT 固定・TE 可変（`<mode>:dit-fixed`） | モードごと | 基準の組の DiT に固定し、予算に収まる TE をすべて |
+| ③ 同じ量子化の組（`same`） | 1 回だけ | DiT と TE が同じ量子化の組（BF16 は TE の safetensors）で、accuracy の予算に収まるものすべて |
+
+- **基準の組**: setup.sh がそのモードで選ぶ組（`autoconfig.choose`）。予算に収まる組のうち、推定の画質が最も高いもの。
+  段 A（DiT が Q6_K 以上、TE が IQ4_XS 以上）を優先する。単に「最高精度」を固定すると、片方が BF16 になり、もう片方は IQ2 系しか収まらない、ということが起こりうる。それを避けるため、この組を基準にする
+- **③を分ける理由**: ①②は、モードの予算によって固定する側（基準の組）が変わる。③は組が決まっているので、モードで変わらない
+- **予算の基準**: 計測のジョブのメモリ上限（MemoryHigh・MemoryMax の小さいほう）を総容量の代わりにする。setup.sh を `scripts/run_job.sh` から起動したときと同じ扱いで、上限を超える組を選ばないため。`--no-job` なら端末の総容量
+- **オフロード方式**: 組ごとに、予算に収まるうち最も速いもの（setup.sh と同じ）
+- **重なり**: 同じ組（DiT・TE・オフロード方式）が複数の集合に入っても、測るのは 1 回。結果の `sets` に、入っていた集合をすべて残す
+- **測る量子化の範囲**: 自動では選ばない量子化（IQ3・IQ2 系）も、予算に収まれば測る。TE の GGUF の BF16 は safetensors と同じ画質なので測らない
+- **サーバーに渡す値**: 組を `QWEN_QUANT`・`QWEN_TE_QUANT`・`QWEN_OFFLOAD` で固定し、`QWEN_MODE=accuracy` で起動する（どの組も accuracy の予算に収まる）
+- **画質の基準**: 測った組のうち推定の画質が最も高い組（BF16 × BF16 が収まればそれ）。DiT と TE の両方の量子化による劣化を、この組との PSNR・SSIM で表す
+
+## モデルの用意
+
+`run.sh` はモデルを取得しない。公開している GGUF（[`yasutoshi-lab/Qwen-Image-2.1-Turbo-GGUF`](https://huggingface.co/yasutoshi-lab/Qwen-Image-2.1-Turbo-GGUF)。
+リビジョンは `scripts/autoconfig.py` で固定）と、ベースモデル（`Qwen/Qwen-Image-2.1`。text encoder の safetensors・VAE など）を先に用意する。
+大容量の HDD に一度取得しておき、計測する端末へはコピーする運用にする。
+
+```bash
+bench/models.sh fetch --dest /media/<HDD>/hub   # 回線のある端末で、HDD に取得する（GGUF 20 ファイル約 113 GB と、ベースモデル約 19 GB）
+bench/models.sh copy /media/<HDD>/hub           # 計測する端末で、HDD からこの端末の HF キャッシュへコピーする
+bench/models.sh check                           # 揃っているか確かめる（ファイルの大きさも見る）
+```
+
+- `copy` は `blobs/` の実体を写す（HF キャッシュの `blobs/` がほかのキャッシュへのリンクになっている端末でも、リンクではなく中身が移る）
+- 取得は失敗したら 5 回までやり直し、2 回目からは xet を使わず HTTP で取る（`DOWNLOAD_RETRIES`・`HF_HUB_DOWNLOAD_TIMEOUT`）
 
 ## 条件
 
 条件は `measure.py` の `CONDITIONS` で固定している。端末をまたいで比べるため、変えるときは `SCHEMA` を上げ、この節も直す。
+今の `SCHEMA` は 2（#106。DiT × TE を `--mode` の予算で選ぶ）。1 は DiT の量子化 × オフロード方式の総当たり（TE は BF16、GGUF は旧配布元）で、`doc/benchmarks.md` では旧仕様として分けて載せる。
 
 | 条件 | 画像 | ステップ | CFG | プロンプト | シード | 枚数 |
 |---|---|---:|---:|---|---|---:|
 | `t2i`（text-to-image） | 1024×1024 | 8 | 1.0 | リンゴ・カフェ・水彩の山と湖・老人の肖像 | 1, 2 | 8 |
 | `ref`（参考画像 1 枚） | 参考画像に合わせる（1024×1024） | 8 | 1.0 | リンゴを洋梨に替える・テーブルを白い大理石にする | 1, 2 | 4 |
 
-- モデルは Turbo 版（`abenzerps/Qwen-Image-2.1-Turbo-Quantized` のリビジョン `24d33dd`）。ネガティブプロンプトは空白 1 文字
+- モデルは Turbo 版（`yasutoshi-lab/Qwen-Image-2.1-Turbo-GGUF`。リビジョンは `scripts/autoconfig.py` で固定）。ネガティブプロンプトは空白 1 文字
 - 参考画像は [assets/ref_apple.jpg](assets/ref_apple.jpg)。`t2i` のリンゴのプロンプトで生成した画像（RTX 3060 の端末、Turbo 版・Q8_0・full-layer・シード 1）。
   はじめは生成したカフェの画像で「雪の夜にする」「椅子に猫を足す」を試したが、Turbo 版の 8 ステップでは指示が効かず、
   元の画像の色調が強まるだけだった（量子化・`QWEN_PREFIX_KV` を変えても同じ）。リンゴを洋梨に替える指示は効いたので、こちらにした
@@ -84,7 +108,7 @@ GGUF はこの公式版を量子化したもの（配布元の README の Base M
 
 ## 記録する項目
 
-`result.json` の `runs[].scores.<条件>` に、組み合わせ×条件ごとに入る。
+`result.json` の `runs[].scores.<条件>` に、組み合わせ×条件ごとに入る。組み合わせは `runs[].quant`（DiT）・`te_quant`（TE。`BF16-safetensors` はベースモデルの safetensors）・`offload` で、入っていた集合は `runs[].sets`、見積もり（VRAM・RAM・推定の画質）は `runs[].estimate`。
 
 | 項目 | キー | 内容 |
 |---|---|---|
@@ -98,7 +122,7 @@ GGUF はこの公式版を量子化したもの（配布元の README の Base M
 | VRAM ピーク（サーバー） | `vram_peak_server_mib` | サーバーが返す `metrics.peak_memory_mb`。`nvidia-smi` の値より約 420 MiB 小さく出る |
 | RAM ピーク | `ram_peak_mib` | ユニットの中なら cgroup の anon＋shmem（プロセスと共有メモリ）。`--no-job` なら端末全体の使用量。どちらかは `runs[].ram_source` |
 | スワップ | `swap_used_max_mib` | 端末全体のスワップ使用量の最大 |
-| 画質 | `psnr`・`ssim` | 端末内で最も精度の高い組み合わせ（`reference`。測れれば完全精度の BF16、無ければ Q8_0）と、同じプロンプト・シードの画像を比べた平均。完全に同じ画像は `identical` に数える |
+| 画質 | `psnr`・`ssim` | 端末内で推定の画質が最も高い組（`reference`。BF16 × BF16 が測れればそれ）と、同じプロンプト・シードの画像を比べた平均。完全に同じ画像は `identical` に数える |
 | 失敗 | `failed`・`oom`・`stalled` | 失敗の合計、うち VRAM 不足、うち停止 |
 
 `env.json` には次を記録する。個体を特定できる情報（ホスト名・シリアル番号・MAC アドレス・ユーザー名・ホームディレクトリのパス）は記録しない。
@@ -113,21 +137,21 @@ GGUF はこの公式版を量子化したもの（配布元の README の Base M
 ```
 bench/
 ├── run.sh            # 入口
+├── models.sh         # モデルの用意（HDD への取得・HDD からのコピー・確認）
 ├── collect_env.sh    # 環境情報 → env.json
-├── plan.py           # 測る組み合わせ → plan.json・plan_bf16.json
-├── fetch_bf16.py     # 公式の Qwen/Qwen-Image-2.1-Turbo の DiT（BF16）の取得と SHA256 の照合
+├── plan.py           # 測る組み合わせ → plan.json
 ├── measure.py        # 計測（条件の定義もここ）
-├── score.py          # 集計 → result.json・summary.md・sheet_<条件>.jpg
+├── score.py          # 集計 → result.json・summary.md・sheet_<条件>_<集合>.jpg
 ├── report.py         # bench/results/ → doc/benchmarks.md
+├── tests/            # plan.py の単体テスト（.venv/bin/python -m pytest bench/tests）
 ├── assets/           # 計測に使う参考画像
 ├── results/<端末名>-<日付>/
 │   ├── env.json      # 環境情報
-│   ├── plan.json     # 測った組み合わせと外した組み合わせ（GGUF）
-│   ├── plan_bf16.json # 完全精度（公式の BF16）を測った組み合わせと、測らなかった理由（blocked）
+│   ├── plan.json     # 集合ごとの基準の組・予算、測った組み合わせ、外した組み合わせ
 │   ├── result.json   # 計測結果
 │   ├── summary.md    # 結果の要約（score.py が生成）
 │   ├── notes.md      # 所見（任意・手で書く）。あれば summary.md と doc/benchmarks.md からリンクする
-│   └── sheet_*.jpg   # 組み合わせごとに並べた画像
+│   └── sheet_*.jpg   # 集合ごとに、組み合わせを並べた画像
 ├── archive/          # bench/ を作る前の記録（条件が違うので results/ とは比べない）
 ├── turbo_compare/    # UC 版と Turbo 版の比較（doc/turbo-compare.md）
 └── quant_bench/      # 参考画像ありの量子化×オフロードの比較・UC 版 50 ステップ（doc/how-it-works.md）

@@ -2,11 +2,18 @@
 
 <!-- bench/report.py が bench/results/ から生成する。手で書き換えない -->
 
-`bench/run.sh` で測った結果の一覧。端末ごとに、収まる量子化とオフロード方式の組み合わせをすべて測っている。
+`bench/run.sh` で測った結果の一覧。端末ごとに、setup.sh の `--mode`（accuracy・balance）の予算で選ぶ DiT × TE の組み合わせを測っている。
 測り方・条件・指標の定義は [bench/README.md](../bench/README.md) を参照。新しい端末で測る手順は
 [新しい端末でベンチマークを測る](benchmark-guide.md) にある。測ったら `bench/report.py` でこの文書を作り直す。
 
-## 端末
+今の仕様（#106）で測った結果はまだ無い。
+
+
+## 旧仕様の結果（schema 1）
+
+#106 より前の仕様で測った結果。TE はベースモデルの BF16 に固定し、端末に収まる DiT の量子化 × オフロード方式を総当たりで測った。GGUF は旧配布元（`abenzerps/Qwen-Image-2.1-Turbo-Quantized`）のもので、完全精度は公式の Qwen/Qwen-Image-2.1-Turbo の DiT。上の表とは直接比べない。
+
+### 端末
 
 | 端末 | 日付 | GPU | CPU | RAM | ドライバ | 詳細 |
 |---|---|---|---|---|---|---|
@@ -14,7 +21,7 @@
 | ryzen-9-7950x_ddr5-5200-64GiB_rtx-a6000-48GiB_CU129 | 20261109 | RTX A6000 48 GiB | AMD Ryzen 9 7950X 16-Core Processor | DDR5-5200・64 GiB（2 枚、OS から 61.9 GiB） | 575.51.03 | [summary](../bench/results/ryzen-9-7950x_ddr5-5200-64GiB_rtx-a6000-48GiB_CU129-20261109/summary.md)・[所見](../bench/results/ryzen-9-7950x_ddr5-5200-64GiB_rtx-a6000-48GiB_CU129-20261109/notes.md) |
 | ryzen-threadripper-pro-7975wx_ddr5-5200-512GiB_rtx-pro-6000-blackwell-max-q-96GiB_CU129 | 20261109 | RTX PRO 6000 Blackwell Max-Q 96 GiB（2 枚のうち 1 枚を使用） | AMD Ryzen Threadripper PRO 7975WX 32-Cores | DDR5-5200・512 GiB（4 枚、OS から 503.2 GiB） | 575.51.03 | [summary](../bench/results/ryzen-threadripper-pro-7975wx_ddr5-5200-512GiB_rtx-pro-6000-blackwell-max-q-96GiB_CU129-20261109/summary.md)・[所見](../bench/results/ryzen-threadripper-pro-7975wx_ddr5-5200-512GiB_rtx-pro-6000-blackwell-max-q-96GiB_CU129-20261109/notes.md) |
 
-## text-to-image（8 ステップ・CFG 1）
+### text-to-image（8 ステップ・CFG 1）
 
 PSNR・SSIM は、端末ごとに最も精度の高い組み合わせ（「基準」）と比べた値。完全精度（公式の Qwen/Qwen-Image-2.1-Turbo の BF16）を測れた端末ではそれが基準で、測れなかった端末（Q8_0 で VRAM 不足があった、など）では Q8_0 が基準。端末をまたいでは比べない。
 
@@ -66,7 +73,7 @@ PSNR・SSIM は、端末ごとに最も精度の高い組み合わせ（「基�
 | ryzen-threadripper-pro-7975wx_ddr5-5200-512GiB_rtx-pro-6000-blackwell-max-q-96GiB_CU129 | Q4_0 | te-layer | 3.17 秒 | 0.272 秒 | 18.96 | 31.3 秒 | 11,387 MiB | 21,525 MiB | 23.13 dB | 0.8801 | 0/8 |
 | ryzen-threadripper-pro-7975wx_ddr5-5200-512GiB_rtx-pro-6000-blackwell-max-q-96GiB_CU129 | Q4_0 | full-layer | 3.17 秒 | 0.256 秒 | 18.94 | 35.3 秒 | 7,739 MiB | 25,671 MiB | 23.13 dB | 0.8801 | 0/8 |
 
-## 参考画像 1 枚（8 ステップ・CFG 1）
+### 参考画像 1 枚（8 ステップ・CFG 1）
 
 PSNR・SSIM は、端末ごとに最も精度の高い組み合わせ（「基準」）と比べた値。完全精度（公式の Qwen/Qwen-Image-2.1-Turbo の BF16）を測れた端末ではそれが基準で、測れなかった端末（Q8_0 で VRAM 不足があった、など）では Q8_0 が基準。端末をまたいでは比べない。
 
