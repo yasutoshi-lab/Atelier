@@ -4,7 +4,8 @@
 #    既定は Turbo 版（yasutoshi-lab/Qwen-Image-2.1-Turbo-GGUF のリビジョン 90c6664 の transformer/DiT-*.gguf。#81）。
 #    QWEN_MODEL=uc で UC 版（abenzerps/Qwen-Image-2.1-Uncensored-Quantized のリビジョン 7959e65）。
 #    どちらもコミットに固定する（配布元の差し替えで壊れないように。#5）
-#  - text encoder の GGUF（QWEN_TE_QUANT を指定したときだけ。Turbo 版のみ）: text_encoder/TE-*.gguf
+#  - text encoder の GGUF（autoconfig.py が TE を GGUF にする組み合わせを選んだとき。QWEN_TE_QUANT で固定もできる。Turbo 版のみ）:
+#    text_encoder/TE-*.gguf。選び方は QWEN_MODE（accuracy / balance。既定 balance）の予算による（#103）
 #  - それ以外（text encoder / VAE / scheduler / tokenizer / 各 config）: Qwen/Qwen-Image-2.1
 #    ベースの BF16 の DiT（約 14GB）は GGUF で置き換えるため取得しない。text encoder の GGUF を使うときも、
 #    ビジョン部と設定はここから読むので、text encoder（BF16）は取得する
@@ -19,7 +20,7 @@ eval "$CFG"
 GGUF_REV=$GGUF_REVISION
 FILES=("$GGUF_FILE")
 [[ -n ${TE_GGUF_FILE:-} ]] && FILES+=("$TE_GGUF_FILE")
-echo "[download] model=${MODEL} quant=${QUANT}（${GGUF_FILE}）offload=${OFFLOAD}${TE_QUANT:+ text_encoder=${TE_QUANT}（${TE_GGUF_FILE}）}"
+echo "[download] mode=${RUN_MODE} model=${MODEL} quant=${QUANT}（${GGUF_FILE}）offload=${OFFLOAD}${TE_QUANT:+ text_encoder=${TE_QUANT}（${TE_GGUF_FILE}）}"
 
 "$HF" download "$GGUF_REPO" "${FILES[@]}" README.md SHA256SUMS --revision "$GGUF_REV"
 "$HF" download "$BASE_REPO" --exclude "transformer/*.safetensors" --exclude "assets/*"
