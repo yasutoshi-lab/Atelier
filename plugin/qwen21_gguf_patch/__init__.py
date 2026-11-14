@@ -23,6 +23,10 @@ vLLM-Omni 0.32.0 の ``QwenImage21Pipeline``（と vllm-gguf-plugin 0.0.5）に�
    （説明文・翻訳）はこちらを通るので、IQ3_S の行列積も Triton 版に替える。
 8. TE（Qwen3-VL）は BF16 の safetensors（16.4GB）でしか読めず、RAM の大半を占める。環境変数 ``QWEN_TE_GGUF`` で
    llama.cpp 形式の GGUF を指定したときは、言語側を量子化したまま組み立てる（``te_gguf.py``、#82）。
+9. vllm-gguf-plugin 0.0.5 の CUDA 拡張は CUDA 13 向けで、cu129 版の環境（ドライバが CUDA 12.x）では読み込めず、
+   dequant はすべて Triton 版になる。Triton 版の IQ 系は、最初の呼び出しで gguf-py の表を numpy で作る。これが
+   DiT の ``torch.compile`` の中で起きると dynamo が扱えずに落ちる（オフロードなしで DiT が IQ 系・TE が IQ 系以外の組）。
+   Triton 版を通る IQ 系の dequant は、compile の外で動かす。
 
 ``vllm.general_plugins`` のエントリポイントとして登録するので、エンジンのワーカープロセスでも読み込まれる。
 
@@ -255,15 +259,19 @@ def _patch_gguf_mixed_shard_concat() -> None:
 
 # ggml の型番号（gguf.GGMLQuantizationType.IQ3_S）
 _GGML_TYPE_IQ3_S = 21
+# IQ 系の型番号（IQ2_XXS・IQ2_XS・IQ3_XXS・IQ1_S・IQ4_NL・IQ3_S・IQ2_S・IQ4_XS・IQ1_M）。Triton 版は gguf-py の表を使う
+_GGML_TYPES_IQ = frozenset({16, 17, 18, 19, 20, 21, 22, 23, 29})
 
 
 def _patch_iq3s_dequant() -> None:
-    """IQ3_S の dequant だけ、CUDA カーネルの代わりに Triton 版を通す（問題 7）。
+    """IQ3_S の dequant を Triton 版に替え、Triton 版を通る IQ 系の dequant を compile の外で動かす（問題 7・9）。
 
     拡散モデルの GGUF の線形層は、どれも ``ops.ggml_dequantize`` → GEMM で計算する（``dequant_gemm_gguf``）。
-    Triton 版は gguf-py の表（``IQ3_S.grid``）を使うので正しい。ただし Python で書かれていて、vLLM-Omni が DiT に
-    かける ``torch.compile`` から追われると、numpy の表を扱えずに落ちる。そのため ``torch.compiler.disable`` で包む。
-    ほかの型は元の処理のまま。上流が修正版をリリースして入れ替えたら外す。
+    IQ3_S は、CUDA カーネルの表が誤っているので Triton 版を通す（問題 7）。Triton 版は gguf-py の表（``IQ3_S.grid``）を
+    使うので正しい。ただし Python で書かれていて、最初の呼び出しで numpy の表を作る。vLLM-Omni が DiT にかける
+    ``torch.compile`` から追われると、numpy の表を扱えずに落ちる。そのため ``torch.compiler.disable`` で包む。
+    CUDA 拡張が読み込めない環境（cu129 版、問題 9）では、ほかの IQ 系も Triton 版を通るので、同じく compile の外で動かす。
+    CUDA カーネルで計算する型と IQ 系以外の型は元の処理のまま。上流が修正版をリリースして入れ替えたら外す。
 
     Raises:
         ImportError: 対象モジュールが無い場合（呼び出し側で握りつぶす）。
@@ -277,13 +285,16 @@ def _patch_iq3s_dequant() -> None:
     orig_dequantize = ops.ggml_dequantize
 
     @torch.compiler.disable
-    def _dequantize_iq3s(W, quant_type, m, n, dtype):
+    def _dequantize_triton_eager(W, quant_type, m, n, dtype):
         return ggml_dequantize_triton(W, quant_type, m, n, dtype)
 
     @functools.wraps(orig_dequantize)
     def ggml_dequantize(W, quant_type, m, n, dtype):
-        if int(quant_type) == _GGML_TYPE_IQ3_S:
-            return _dequantize_iq3s(W, quant_type, m, n, dtype)
+        qt = int(quant_type)
+        if qt == _GGML_TYPE_IQ3_S or (
+            qt in _GGML_TYPES_IQ and not ops._cuda_kernel_available("ggml_dequantize", qt)
+        ):
+            return _dequantize_triton_eager(W, quant_type, m, n, dtype)
         return orig_dequantize(W, quant_type, m, n, dtype)
 
     ggml_dequantize._qwen21_iq3s_patched = True
