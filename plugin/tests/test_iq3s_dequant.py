@@ -106,3 +106,27 @@ def test_iq3s_matmul_patch_is_idempotent():
     a, b = ops.ggml_mul_mat_vec_a8, ops.ggml_mul_mat_a8
     qwen21_gguf_patch._patch_iq3s_matmul()
     assert ops.ggml_mul_mat_vec_a8 is a and ops.ggml_mul_mat_a8 is b
+
+
+@pytest.mark.parametrize("name", ["IQ4_XS", "IQ2_XS"])
+def test_iq_triton_dequant_under_compile(name, monkeypatch):
+    """CUDA 拡張が読めない環境（cu129 版）を模し、表を作る前の IQ 系の dequant を torch.compile の中から呼べること（問題 9）。"""
+    from vllm_gguf_plugin.triton.gemm.iq_quant import iq_tables
+
+    monkeypatch.setattr(ops, "_cuda_kernel_available", lambda *a, **k: False)
+    # 表をまだ作っていない状態に戻す（最初の呼び出しで numpy の表を作るところが compile と合わない）
+    iq_tables._cpu_iq_tables.cache_clear()
+    iq_tables._DEVICE_TABLES.clear()
+    for cls in (gguf.quants.IQ1_S, gguf.quants.IQ2_XXS, gguf.quants.IQ2_S, gguf.quants.IQ2_XS, gguf.quants.IQ3_S, gguf.quants.IQ3_XXS):
+        monkeypatch.setattr(cls, "grid", None)
+    torch._dynamo.reset()
+
+    qtype = gguf.GGMLQuantizationType[name]
+    raw = _random_blocks(qtype, seed=3)
+    W = torch.from_numpy(raw.copy()).cuda()
+
+    @torch.compile
+    def f(w):
+        return ops.ggml_dequantize(w, int(qtype), ROWS, COLS, torch.float32) * 1.0
+
+    assert torch.equal(f(W).cpu(), _reference(raw, qtype))
