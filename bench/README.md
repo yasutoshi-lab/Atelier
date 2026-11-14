@@ -124,7 +124,9 @@ bench/models.sh check                           # 揃っているか確かめる
 | ロード時間 | `runs[].load_sec` | サーバーの起動から `/health` が応答するまで |
 | VRAM ピーク | `vram_peak_smi_mib` | `nvidia-smi` で見た GPU 全体の値。0.5 秒ごとに測った最大 |
 | VRAM ピーク（サーバー） | `vram_peak_server_mib` | サーバーが返す `metrics.peak_memory_mb`。`nvidia-smi` の値より約 420 MiB 小さく出る |
-| RAM ピーク | `ram_peak_mib` | ユニットの中なら cgroup の anon＋shmem（プロセスと共有メモリ）。`--no-job` なら端末全体の使用量。どちらかは `runs[].ram_source` |
+| RAM ピーク | `ram_peak_mib` | ユニットの中なら cgroup の anon＋shmem（プロセスと共有メモリ）。`--no-job` なら端末全体の使用量。どちらかは `runs[].ram_source`。ロードとウォームアップの間の値は含めない |
+| ロード中のピーク | `runs[].load`・`warmup_ram_peak_mib` | ロード中（`load`。VRAM・RAM）と、条件ごとのウォームアップ中（RAM）のピーク。画像ごとの値とは分けて記録する（#111） |
+| 起動前の RAM | `runs[].before` | サーバーを起動する直前の RAM と、直前の組のメモリの解放を待った秒数（`settle_sec`）。計測を始めたときより 1 GiB 以上多いまま 120 秒たつと `settled` が false |
 | スワップ | `swap_used_max_mib` | 端末全体のスワップ使用量の最大 |
 | 画質 | `psnr`・`ssim` | 端末内で推定の画質が最も高い組（`reference`。BF16 × BF16 が測れればそれ）と、同じプロンプト・シードの画像を比べた平均。完全に同じ画像は `identical` に数える |
 | 失敗 | `failed`・`oom`・`stalled` | 失敗の合計、うち VRAM 不足、うち停止 |

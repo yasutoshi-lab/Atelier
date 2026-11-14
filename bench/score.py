@@ -79,6 +79,8 @@ def aggregate(raw: Path, run: dict, key: str, base: dict | None) -> dict | None:
         "step_sec_mean": r(st.mean(steps), 3) if steps else None,
         "images_per_min": r(60 / st.mean(secs)) if secs else None,
         "warmup_sec": c.get("warmup_sec"),
+        # ウォームアップ中のピーク（#111 から記録。画像ごとの値には含めない）
+        "warmup_ram_peak_mib": (c.get("warmup_peaks") or {}).get("ram_peak_mib"),
         "vram_peak_smi_mib": max((x["vram_peak_smi_mib"] for x in recs), default=None),
         "vram_peak_server_mib": r(max(srv), 0) if srv else None,
         "ram_peak_mib": max((x["ram_peak_mib"] for x in recs), default=None),
