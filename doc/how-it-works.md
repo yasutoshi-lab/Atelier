@@ -285,12 +285,7 @@ RAM はジョブの cgroup のプロセスメモリと共有メモリの合計�
 MEM_HIGH=44G MEM_MAX=48G MEM_SWAP_MAX=0 scripts/run_job.sh qwen-quant-bench bench/quant_bench/run.sh outputs/quant-bench <参考画像>
 ```
 
-生データ（1 枚ごとの成否・時間・VRAM）、集計（`summary.json`）、並べた画像（上段 te-layer・下段 full-layer、左から Q8_0・Q6_K・Q5_K_M・Q4_K_M）は
-[`bench/archive/quant-bench-20261105/`](../bench/archive/quant-bench-20261105/) に置いた。
-
-| CFG 4.0・雪の夜 | CFG 4.0・猫 |
-|---|---|
-| ![](../bench/archive/quant-bench-20261105/sheet_s50_cfg4_p0_seed1.jpg) | ![](../bench/archive/quant-bench-20261105/sheet_s50_cfg4_p1_seed1.jpg) |
+生データ（1 枚ごとの成否・時間・VRAM）、集計（`summary.json`）、並べた画像は、git の履歴から取り出せる（2026-11-14 に `bench/archive/` ごと消した）。
 
 **画質**: カフェの写真を雪の夜にする・椅子に猫を足す、では構図を保ったまま狙いどおりに変わった
 （[例](results/image-input-20261105/cafe_snow_cat.jpg)。左から参考画像、雪の夜、猫）。
