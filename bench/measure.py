@@ -9,6 +9,8 @@
   サーバーの起動から、この 1 枚が返るまでを「初回レイテンシ」とする
 - 生成が途中で止まったものは失敗として扱う。サーバーのログが ``--stall-sec`` 秒伸びなければ「停止」とみなし、
   サーバーを起動し直して次へ進む。VRAM 不足（HTTP 500）も失敗として記録し、サーバーは止めずに次へ進む
+- 組ごとに、直前の組のメモリが解放されるのを待ってからサーバーを起動する（``--settle-sec``）。ロード中とウォームアップの
+  VRAM・RAM のピークは、画像ごとの値とは分けて記録する（``load``・``warmup_peaks``。#111）
 - RAM は、systemd のユニット（``scripts/run_job.sh``）の中で動いていれば cgroup の anon＋shmem（プロセスと共有メモリ）を、
   そうでなければ端末全体の使用量（MemTotal − MemAvailable）を記録する。どちらで測ったかも残す
 """
@@ -101,11 +103,17 @@ def smi_target() -> list[str]:
 
 
 class Sampler:
-    """0.5 秒ごとに VRAM・RAM・スワップを測り、区間ごとの最悪値を取る。VRAM は計測に使う GPU 1 枚の値。"""
+    """0.5 秒ごとに VRAM・RAM・スワップを測り、区間ごとの最悪値を取る。VRAM は計測に使う GPU 1 枚の値。
+
+    区間の区切り（``take``）と測る側のスレッドは、ロックと世代の番号で分ける。区切りの前に読んだ値は、
+    区切りの後の区間に入れない（#111。ロード中のピークが、次の区間の 1 枚目に入ることがあった）。
+    """
 
     def __init__(self) -> None:
         self.cg = cgroup_dir()
         self.ram_source = "cgroup" if self.cg else "system"
+        self._lock = threading.Lock()
+        self._gen = 0
         self.reset()
         self.stop = False
         threading.Thread(target=self._run, daemon=True).start()
@@ -119,24 +127,35 @@ class Sampler:
             return (int(st["anon"]) + int(st["shmem"])) // 1024**2
         return mi["MemTotal"] - mi["MemAvailable"]
 
+    def ram_now(self) -> int:
+        """いまの RAM（MiB）。測り方は ``ram_source`` と同じ。"""
+        return self._ram_mib(meminfo())
+
     def _run(self) -> None:
         while not self.stop:
             try:
+                with self._lock:
+                    gen = self._gen
                 v = int(subprocess.run(["nvidia-smi", *smi_target(), "--query-gpu=memory.used", "--format=csv,noheader,nounits"],
                                        capture_output=True, text=True, timeout=5).stdout.split()[0])
-                self.vram = max(self.vram, v)
                 mi = meminfo()
-                self.ram = max(self.ram, self._ram_mib(mi))
-                self.avail_min = min(self.avail_min, mi["MemAvailable"])
-                self.swap_max = max(self.swap_max, mi["SwapTotal"] - mi["SwapFree"])
+                ram = self._ram_mib(mi)
+                with self._lock:
+                    if gen == self._gen:  # 読んでいる間に区切られたら、この値は捨てる
+                        self.vram = max(self.vram, v)
+                        self.ram = max(self.ram, ram)
+                        self.avail_min = min(self.avail_min, mi["MemAvailable"])
+                        self.swap_max = max(self.swap_max, mi["SwapTotal"] - mi["SwapFree"])
             except Exception:  # noqa: BLE001
                 pass
             time.sleep(0.5)
 
     def take(self) -> dict:
-        r = {"vram_peak_smi_mib": self.vram, "ram_peak_mib": self.ram,
-             "mem_available_min_mib": self.avail_min, "swap_used_max_mib": self.swap_max}
-        self.reset()
+        with self._lock:
+            r = {"vram_peak_smi_mib": self.vram, "ram_peak_mib": self.ram,
+                 "mem_available_min_mib": self.avail_min, "swap_used_max_mib": self.swap_max}
+            self._gen += 1
+            self.reset()
         return r
 
 
@@ -157,6 +176,23 @@ class Runner:
         # Web UI の状態ファイル（logs/serve-managed.json）とは分け、利用者のサーバーを引き継がないようにする
         self.m = ServerManager(self.url, state_file=args.raw / "serve-state.json", log_dir=args.raw / "logs")
         self.label = raw_name(quant, te, offload)
+
+    def wait_settled(self) -> dict:
+        """直前の組のメモリが解放されるのを待つ（#111）。RAM が計測を始めたときの値＋``--settle-mib`` 以下になるまで、
+        最大 ``--settle-sec`` 秒。待った結果（起動前の RAM と待った秒数）を返す。"""
+        t0 = time.time()
+        limit = self.args.idle_ram_mib + self.args.settle_mib
+        ram = self.sampler.ram_now()
+        while ram > limit and time.time() - t0 < self.args.settle_sec:
+            time.sleep(1)
+            ram = self.sampler.ram_now()
+        waited = round(time.time() - t0, 1)
+        if ram > limit:
+            print(f"  起動前の RAM が {ram:,} MiB のまま下がらない（計測を始めたときは {self.args.idle_ram_mib:,} MiB）。このまま測る",
+                  flush=True)
+        elif waited >= 1:
+            print(f"  直前の組のメモリの解放を {waited:.0f} 秒待った（{ram:,} MiB）", flush=True)
+        return {"ram_mib": ram, "settle_sec": waited, "settled": ram <= limit}
 
     def start_server(self) -> tuple[str, float]:
         print(f"[{self.label}] {self.m.start(self.quant, self.offload, extra_env=self.extra_env, model=self.model)}", flush=True)
@@ -212,10 +248,12 @@ class Runner:
         img_dir = raw / "images"
         img_dir.mkdir(parents=True, exist_ok=True)
         restarts = 0
+        before = self.wait_settled()
+        self.sampler.take()
         t_launch = time.time()
         state, load_sec = self.start_server()
         out = {"quant": self.quant, "te_quant": self.te, "offload": self.offload, "state": state, "load_sec": round(load_sec, 1),
-               "ram_source": self.sampler.ram_source, "conditions": {}}
+               "ram_source": self.sampler.ram_source, "before": before, "load": self.sampler.take(), "conditions": {}}
         if state != "ready":
             out["error"] = self.m.status().message
         first_latency = None
@@ -229,7 +267,7 @@ class Runner:
             print(f"  warmup {key}: {warm.get('sec', warm.get('error'))}", flush=True)
             if warm.get("stalled"):
                 print(f"  {self.m.stop()}", flush=True)
-            self.sampler.take()
+            warm_peaks = self.sampler.take()
             records = []
             for pi, prompt in enumerate(cond["prompts"]):
                 for seed in cond["seeds"]:
@@ -256,7 +294,7 @@ class Runner:
                     records.append(rec)
                     print(f"  {key} {rec}", flush=True)
             out["conditions"][key] = {"size": size, "warmup_sec": round(warm["sec"], 2) if "sec" in warm else None,
-                                      "warmup_error": warm.get("error"), "records": records}
+                                      "warmup_error": warm.get("error"), "warmup_peaks": warm_peaks, "records": records}
         out.update(first_latency_sec=first_latency, restarts=restarts, log=str(self.m.log_path.relative_to(raw)))
         print(f"  {self.m.stop()}", flush=True)
         return out
@@ -271,6 +309,8 @@ def main() -> None:
     p.add_argument("--stall-sec", type=float, default=90)
     p.add_argument("--hard-timeout", type=float, default=1200)
     p.add_argument("--load-timeout", type=float, default=900)
+    p.add_argument("--settle-sec", type=float, default=120, help="組の間で、直前の組のメモリの解放を待つ最大の秒数")
+    p.add_argument("--settle-mib", type=int, default=1024, help="計測を始めたときの RAM からの、解放されたとみなす差")
     args = p.parse_args()
     args.conditions = [c.strip() for c in args.conditions.split(",") if c.strip()]
     unknown = [c for c in args.conditions if c not in CONDITIONS]
@@ -280,7 +320,8 @@ def main() -> None:
     args.raw.mkdir(parents=True, exist_ok=True)
     plan = json.loads(args.plan.read_text())
     sampler = Sampler()
-    print(f"RAM の測り方: {sampler.ram_source}", flush=True)
+    args.idle_ram_mib = sampler.ram_now()
+    print(f"RAM の測り方: {sampler.ram_source}（計測を始めたとき {args.idle_ram_mib:,} MiB）", flush=True)
     for item in plan["runs"]:
         name = raw_name(item["dit"], item["te"], item["offload"])
         dest = args.raw / f"{name}.json"
