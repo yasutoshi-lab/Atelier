@@ -108,6 +108,8 @@ BF16    Q8_0              full-layer  A     34.9    7.7 GiB   31.1 GiB    ○   
 
 - VRAM の作業領域（約 2.8 GiB）は 1024×1024 の値で、それより大きい画像では足りなくなる可能性がある【推定】
 - RAM は te-layer（プロセスと共有メモリで 20.4 GiB）と full-layer（29.8 GiB）で実測した。`none` の RAM は推定
+- te-layer の RAM は、組によって積み上げより最大 2.3 GiB 多くなる（[#106 のベンチ](benchmarks.md)の 9 組。DiT の大きさとは比例しない）。
+  この分を見込んで 2.5 GiB 足す（#108）
 - full-layer の VRAM は、te-layer の作業領域を流用した式で見積もるので、実測（6,561 MiB）より約 1.4 GiB 大きく出る
 - 参考画像の作業領域（6 GiB）は、`none`・`te-layer` の VRAM にだけ足す。VRAM 16 GB の te-layer では参考画像あり・CFG 4.0 が Q4_K_M でも VRAM 不足になったため
   （[量子化を強めれば te-layer で使えるか](#量子化を強めれば-te-layer-で使えるか)）。full-layer は 12 GB でも参考画像ありの編集が通った
