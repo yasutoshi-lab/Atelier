@@ -95,7 +95,7 @@ bench/models.sh check                           # 揃っているか確かめる
 ## 条件
 
 条件は `measure.py` の `CONDITIONS` で固定している。端末をまたいで比べるため、変えるときは `SCHEMA` を上げ、この節も直す。
-今の `SCHEMA` は 2（#106。DiT × TE を `--mode` の予算で選ぶ）。1 は DiT の量子化 × オフロード方式の総当たり（TE は BF16、GGUF は旧配布元）で、`doc/benchmarks.md` では旧仕様として分けて載せる。
+今の `SCHEMA` は 2（#106。DiT × TE を `--mode` の予算で選ぶ）。1（DiT の量子化 × オフロード方式の総当たり。TE は BF16、GGUF は旧配布元）の結果は消した。`bench/report.py` は schema 1 の結果を載せない。
 
 | 条件 | 画像 | ステップ | CFG | プロンプト | シード | 枚数 |
 |---|---|---:|---:|---|---|---:|

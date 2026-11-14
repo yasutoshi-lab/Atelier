@@ -127,33 +127,10 @@ def render_v2(items: list[tuple[Path, dict, dict]]) -> list[str]:
     return lines
 
 
-def render_v1(items: list[tuple[Path, dict, dict]]) -> list[str]:
-    """schema 1: DiT の量子化 × オフロード方式の総当たり（TE はベースモデルの BF16、GGUF は旧配布元）。"""
-    lines = ["## 旧仕様の結果（schema 1）", "",
-             "#106 より前の仕様で測った結果。TE はベースモデルの BF16 に固定し、端末に収まる DiT の量子化 × オフロード方式を総当たりで測った。"
-             "GGUF は旧配布元（`abenzerps/Qwen-Image-2.1-Turbo-Quantized`）のもので、完全精度は公式の Qwen/Qwen-Image-2.1-Turbo の DiT。"
-             "上の表とは直接比べない。", "", "### 端末", "", *terminal_rows(items)]
-    for key, c in conditions(items).items():
-        lines += ["", f"### {c['label']}（{c['steps']} ステップ・CFG {c['cfg']:g}）", "",
-                  "PSNR・SSIM は、端末ごとに最も精度の高い組み合わせ（「基準」）と比べた値。完全精度（公式の Qwen/Qwen-Image-2.1-Turbo の BF16）を"
-                  "測れた端末ではそれが基準で、測れなかった端末（Q8_0 で VRAM 不足があった、など）では Q8_0 が基準。端末をまたいでは比べない。", "",
-                  "| 端末 | 量子化 | オフロード | 1 枚（平均） | 1 ステップ | 枚/分 | 初回レイテンシ | VRAM ピーク | RAM ピーク | PSNR | SSIM | 失敗 |",
-                  "|---|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|"]
-        for _, res, _ in items:
-            ref = res.get("reference") or {}
-            for run in res["runs"]:
-                a = run["scores"].get(key)
-                if a is None:
-                    continue
-                is_ref = run["quant"] == ref.get("quant") and run["offload"] == ref.get("offload")
-                q = "BF16（公式）" if run.get("source") == "official" else run["quant"]
-                lines.append(f"| {res['name']} | {q} | {run['offload']} | " + cells(a, run, key, is_ref))
-    return lines
-
-
 def render(items: list[tuple[Path, dict, dict]]) -> str:
     v2 = [x for x in items if x[1].get("schema", 1) >= 2]
-    v1 = [x for x in items if x[1].get("schema", 1) < 2]
+    for path, _, _ in (x for x in items if x[1].get("schema", 1) < 2):
+        print(f"旧仕様（schema 1）の結果は載せません: {path}", file=sys.stderr)
     lines = [
         "# 端末ごとの生成速度",
         "",
@@ -165,8 +142,6 @@ def render(items: list[tuple[Path, dict, dict]]) -> str:
         "",
     ]
     lines += render_v2(v2) if v2 else ["今の仕様（#106）で測った結果はまだ無い。", ""]
-    if v1:
-        lines += ["", *render_v1(v1)]
     lines += [
         "",
         "## 過去の記録",
