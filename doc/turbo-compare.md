@@ -90,18 +90,8 @@ MEM_HIGH=44G MEM_MAX=48G MEM_SWAP_MAX=0 scripts/run_job.sh qwen-turbo-cmp bench/
 
 ## 記録
 
-計測の生データと、並べた画像は [`bench/archive/turbo-compare-20261105/`](../bench/archive/turbo-compare-20261105/) に置いた。
-
-- `uc.json`・`turbo.json`: 1 枚ごとの成否・所要時間・ノイズ除去の時間・VRAM ピーク・空きメモリの最小値・スワップの最大値
-- `metrics.json`: 組ごとの PSNR・SSIM・平均差・構図の差・明暗の差と、速度の集計
-- `pair_<条件>_p<プロンプト>.jpg`: 上段 UC 版・中段 Turbo 版・下段 差分（3 倍に強調）。左がシード 1、右がシード 2
-
+計測の生データ（`uc.json`・`turbo.json`・`metrics.json`）と、UC 版・Turbo 版・差分を並べた画像は、git の履歴から取り出せる（2026-11-14 に `bench/archive/` ごと消した）。
 1024×1024 の元画像（32 枚、約 140 MB）は git に入れていない。手元の `outputs/turbo-compare/` にある。
-
-| 条件 | リンゴ | カフェ | 水彩 | 肖像 |
-|---|---|---|---|---|
-| 8 ステップ・CFG 1.0 | ![](../bench/archive/turbo-compare-20261105/pair_s8_cfg1_p0.jpg) | ![](../bench/archive/turbo-compare-20261105/pair_s8_cfg1_p1.jpg) | ![](../bench/archive/turbo-compare-20261105/pair_s8_cfg1_p2.jpg) | ![](../bench/archive/turbo-compare-20261105/pair_s8_cfg1_p3.jpg) |
-| 50 ステップ・CFG 4.0 | ![](../bench/archive/turbo-compare-20261105/pair_s50_cfg4_p0.jpg) | ![](../bench/archive/turbo-compare-20261105/pair_s50_cfg4_p1.jpg) | ![](../bench/archive/turbo-compare-20261105/pair_s50_cfg4_p2.jpg) | ![](../bench/archive/turbo-compare-20261105/pair_s50_cfg4_p3.jpg) |
 
 ## 重みの違い
 

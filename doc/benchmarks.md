@@ -309,11 +309,3 @@
 | ryzen-threadripper-pro-7975wx_ddr5-5200-512GiB_rtx-pro-6000-blackwell-max-q-96GiB_CU129 | accuracy ①・balance ① | IQ2_XS | BF16（safetensors） | none | 3.87 秒 | 0.358 秒 | 15.52 | — | 24,967 MiB | 2,404 MiB | 23.74 dB | 0.8938 | 0/4 |
 | ryzen-threadripper-pro-7975wx_ddr5-5200-512GiB_rtx-pro-6000-blackwell-max-q-96GiB_CU129 | ③ | IQ2_XS | IQ2_XS | none | 3.91 秒 | 0.354 秒 | 15.35 | — | 12,871 MiB | 2,488 MiB | 23.0 dB | 0.8865 | 0/4 |
 | ryzen-threadripper-pro-7975wx_ddr5-5200-512GiB_rtx-pro-6000-blackwell-max-q-96GiB_CU129 | ③ | IQ2_S | IQ2_S | none | 3.9 秒 | 0.353 秒 | 15.39 | — | 13,665 MiB | 2,470 MiB | 23.82 dB | 0.9145 | 0/4 |
-
-## 過去の記録
-
-`bench/` を作る前に、別の手順で測った記録。条件が違うので、上の表とは直接比べない。
-
-- [量子化×オフロードの比較（参考画像あり・UC 版・50 ステップ、RTX 4090 Laptop、2026-11-05）](../bench/archive/quant-bench-20261105/) — [仕組み](how-it-works.md#参考画像から生成する場合12) に考察
-- [UC 版と Turbo 版の比較（Q8_0・te-layer、RTX 4090 Laptop、2026-11-05）](../bench/archive/turbo-compare-20261105/) — [UC 版と Turbo 版の比較](turbo-compare.md) に考察
-- [RTX 3060・Q8_0・full-layer の text-to-image（2026-11-09）](../bench/archive/bench-rtx3060-20261109/) — 1 枚 26.2 秒（8 枚）

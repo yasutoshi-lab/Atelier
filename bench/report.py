@@ -142,20 +142,6 @@ def render(items: list[tuple[Path, dict, dict]]) -> str:
         "",
     ]
     lines += render_v2(v2) if v2 else ["今の仕様（#106）で測った結果はまだ無い。", ""]
-    lines += [
-        "",
-        "## 過去の記録",
-        "",
-        "`bench/` を作る前に、別の手順で測った記録。条件が違うので、上の表とは直接比べない。",
-        "",
-        "- [量子化×オフロードの比較（参考画像あり・UC 版・50 ステップ、RTX 4090 Laptop、2026-11-05）](../bench/archive/quant-bench-20261105/)"
-        " — [仕組み](how-it-works.md#参考画像から生成する場合12) に考察",
-        "- [UC 版と Turbo 版の比較（Q8_0・te-layer、RTX 4090 Laptop、2026-11-05）](../bench/archive/turbo-compare-20261105/)"
-        " — [UC 版と Turbo 版の比較](turbo-compare.md) に考察",
-        "- [RTX 3060・Q8_0・full-layer の text-to-image（2026-11-09）](../bench/archive/bench-rtx3060-20261109/)"
-        " — 1 枚 26.2 秒（8 枚）",
-        "",
-    ]
     return "\n".join(lines)
 
 

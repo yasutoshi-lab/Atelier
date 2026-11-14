@@ -158,7 +158,6 @@ bench/
 │   ├── summary.md    # 結果の要約（score.py が生成）
 │   ├── notes.md      # 所見（任意・手で書く）。あれば summary.md と doc/benchmarks.md からリンクする
 │   └── sheet_*.jpg   # 集合ごとに、組み合わせを並べた画像
-├── archive/          # bench/ を作る前の記録（条件が違うので results/ とは比べない）
 ├── turbo_compare/    # UC 版と Turbo 版の比較（doc/turbo-compare.md）
 └── quant_bench/      # 参考画像ありの量子化×オフロードの比較・UC 版 50 ステップ（doc/how-it-works.md）
 ```
