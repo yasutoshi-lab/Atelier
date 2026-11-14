@@ -1,0 +1,1030 @@
+{
+ "schema": 2,
+ "model": "turbo",
+ "repo": "yasutoshi-lab/Qwen-Image-2.1-Turbo-GGUF",
+ "revision": "90c6664022357237469142d755036250cfa9a81e",
+ "serve_mode": "accuracy",
+ "machine": {
+  "ram_gib": 62.5,
+  "vram_gib": 16.0,
+  "ram_limit_gib": 47.0
+ },
+ "base_downloaded": true,
+ "sets": {
+  "accuracy:te-fixed": {
+   "mode": "accuracy",
+   "kind": "te-fixed",
+   "budget": {
+    "ram_gib": 43.2,
+    "vram_gib": 15.5,
+    "ram_ratio": 0.92,
+    "vram_ratio": 0.97,
+    "limited": true,
+    "describe": "RAM 43.2 GiB（メモリ上限 47.0 GiB の 92%）・VRAM 15.5 GiB（総容量 16.0 GiB の 97%）"
+   },
+   "anchor": {
+    "dit": "BF16",
+    "te": "BF16-safetensors",
+    "offload": "full-layer",
+    "est_quality": 99.0
+   },
+   "members": [
+    {
+     "dit": "BF16",
+     "te": "BF16-safetensors",
+     "offload": "full-layer"
+    },
+    {
+     "dit": "Q8_0",
+     "te": "BF16-safetensors",
+     "offload": "full-layer"
+    },
+    {
+     "dit": "Q6_K",
+     "te": "BF16-safetensors",
+     "offload": "full-layer"
+    },
+    {
+     "dit": "Q5_K_M",
+     "te": "BF16-safetensors",
+     "offload": "full-layer"
+    },
+    {
+     "dit": "Q4_K_M",
+     "te": "BF16-safetensors",
+     "offload": "full-layer"
+    },
+    {
+     "dit": "IQ4_XS",
+     "te": "BF16-safetensors",
+     "offload": "full-layer"
+    },
+    {
+     "dit": "IQ3_S",
+     "te": "BF16-safetensors",
+     "offload": "full-layer"
+    },
+    {
+     "dit": "IQ3_XXS",
+     "te": "BF16-safetensors",
+     "offload": "te-layer"
+    },
+    {
+     "dit": "IQ2_S",
+     "te": "BF16-safetensors",
+     "offload": "te-layer"
+    },
+    {
+     "dit": "IQ2_XS",
+     "te": "BF16-safetensors",
+     "offload": "te-layer"
+    }
+   ]
+  },
+  "accuracy:dit-fixed": {
+   "mode": "accuracy",
+   "kind": "dit-fixed",
+   "budget": {
+    "ram_gib": 43.2,
+    "vram_gib": 15.5,
+    "ram_ratio": 0.92,
+    "vram_ratio": 0.97,
+    "limited": true,
+    "describe": "RAM 43.2 GiB（メモリ上限 47.0 GiB の 92%）・VRAM 15.5 GiB（総容量 16.0 GiB の 97%）"
+   },
+   "anchor": {
+    "dit": "BF16",
+    "te": "BF16-safetensors",
+    "offload": "full-layer",
+    "est_quality": 99.0
+   },
+   "members": [
+    {
+     "dit": "BF16",
+     "te": "BF16-safetensors",
+     "offload": "full-layer"
+    },
+    {
+     "dit": "BF16",
+     "te": "Q8_0",
+     "offload": "full-layer"
+    },
+    {
+     "dit": "BF16",
+     "te": "Q6_K",
+     "offload": "full-layer"
+    },
+    {
+     "dit": "BF16",
+     "te": "Q5_K_M",
+     "offload": "full-layer"
+    },
+    {
+     "dit": "BF16",
+     "te": "Q4_K_M",
+     "offload": "full-layer"
+    },
+    {
+     "dit": "BF16",
+     "te": "IQ4_XS",
+     "offload": "full-layer"
+    },
+    {
+     "dit": "BF16",
+     "te": "IQ3_S",
+     "offload": "full-layer"
+    },
+    {
+     "dit": "BF16",
+     "te": "IQ3_XXS",
+     "offload": "full-layer"
+    },
+    {
+     "dit": "BF16",
+     "te": "IQ2_S",
+     "offload": "full-layer"
+    },
+    {
+     "dit": "BF16",
+     "te": "IQ2_XS",
+     "offload": "full-layer"
+    }
+   ]
+  },
+  "balance:te-fixed": {
+   "mode": "balance",
+   "kind": "te-fixed",
+   "budget": {
+    "ram_gib": 28.2,
+    "vram_gib": 15.5,
+    "ram_ratio": 0.6,
+    "vram_ratio": 0.97,
+    "limited": true,
+    "describe": "RAM 28.2 GiB（メモリ上限 47.0 GiB の 60%）・VRAM 15.5 GiB（総容量 16.0 GiB の 97%）"
+   },
+   "anchor": {
+    "dit": "Q8_0",
+    "te": "Q8_0",
+    "offload": "full-layer",
+    "est_quality": 33.29
+   },
+   "members": [
+    {
+     "dit": "Q8_0",
+     "te": "Q8_0",
+     "offload": "full-layer"
+    },
+    {
+     "dit": "Q6_K",
+     "te": "Q8_0",
+     "offload": "full-layer"
+    },
+    {
+     "dit": "Q5_K_M",
+     "te": "Q8_0",
+     "offload": "full-layer"
+    },
+    {
+     "dit": "Q4_K_M",
+     "te": "Q8_0",
+     "offload": "full-layer"
+    },
+    {
+     "dit": "IQ4_XS",
+     "te": "Q8_0",
+     "offload": "full-layer"
+    },
+    {
+     "dit": "IQ3_S",
+     "te": "Q8_0",
+     "offload": "full-layer"
+    },
+    {
+     "dit": "IQ3_XXS",
+     "te": "Q8_0",
+     "offload": "te-layer"
+    },
+    {
+     "dit": "IQ2_S",
+     "te": "Q8_0",
+     "offload": "te-layer"
+    },
+    {
+     "dit": "IQ2_XS",
+     "te": "Q8_0",
+     "offload": "te-layer"
+    }
+   ]
+  },
+  "balance:dit-fixed": {
+   "mode": "balance",
+   "kind": "dit-fixed",
+   "budget": {
+    "ram_gib": 28.2,
+    "vram_gib": 15.5,
+    "ram_ratio": 0.6,
+    "vram_ratio": 0.97,
+    "limited": true,
+    "describe": "RAM 28.2 GiB（メモリ上限 47.0 GiB の 60%）・VRAM 15.5 GiB（総容量 16.0 GiB の 97%）"
+   },
+   "anchor": {
+    "dit": "Q8_0",
+    "te": "Q8_0",
+    "offload": "full-layer",
+    "est_quality": 33.29
+   },
+   "members": [
+    {
+     "dit": "Q8_0",
+     "te": "Q8_0",
+     "offload": "full-layer"
+    },
+    {
+     "dit": "Q8_0",
+     "te": "Q6_K",
+     "offload": "full-layer"
+    },
+    {
+     "dit": "Q8_0",
+     "te": "Q5_K_M",
+     "offload": "full-layer"
+    },
+    {
+     "dit": "Q8_0",
+     "te": "Q4_K_M",
+     "offload": "full-layer"
+    },
+    {
+     "dit": "Q8_0",
+     "te": "IQ4_XS",
+     "offload": "full-layer"
+    },
+    {
+     "dit": "Q8_0",
+     "te": "IQ3_S",
+     "offload": "full-layer"
+    },
+    {
+     "dit": "Q8_0",
+     "te": "IQ3_XXS",
+     "offload": "full-layer"
+    },
+    {
+     "dit": "Q8_0",
+     "te": "IQ2_S",
+     "offload": "full-layer"
+    },
+    {
+     "dit": "Q8_0",
+     "te": "IQ2_XS",
+     "offload": "full-layer"
+    }
+   ]
+  },
+  "same": {
+   "mode": "accuracy",
+   "kind": "same",
+   "budget": {
+    "ram_gib": 43.2,
+    "vram_gib": 15.5,
+    "ram_ratio": 0.92,
+    "vram_ratio": 0.97,
+    "limited": true,
+    "describe": "RAM 43.2 GiB（メモリ上限 47.0 GiB の 92%）・VRAM 15.5 GiB（総容量 16.0 GiB の 97%）"
+   },
+   "anchor": null,
+   "members": [
+    {
+     "dit": "BF16",
+     "te": "BF16-safetensors",
+     "offload": "full-layer"
+    },
+    {
+     "dit": "Q8_0",
+     "te": "Q8_0",
+     "offload": "full-layer"
+    },
+    {
+     "dit": "Q6_K",
+     "te": "Q6_K",
+     "offload": "full-layer"
+    },
+    {
+     "dit": "Q5_K_M",
+     "te": "Q5_K_M",
+     "offload": "full-layer"
+    },
+    {
+     "dit": "Q4_K_M",
+     "te": "Q4_K_M",
+     "offload": "full-layer"
+    },
+    {
+     "dit": "IQ4_XS",
+     "te": "IQ4_XS",
+     "offload": "full-layer"
+    },
+    {
+     "dit": "IQ3_S",
+     "te": "IQ3_S",
+     "offload": "full-layer"
+    },
+    {
+     "dit": "IQ3_XXS",
+     "te": "IQ3_XXS",
+     "offload": "te-layer"
+    },
+    {
+     "dit": "IQ2_S",
+     "te": "IQ2_S",
+     "offload": "te-layer"
+    },
+    {
+     "dit": "IQ2_XS",
+     "te": "IQ2_XS",
+     "offload": "te-layer"
+    }
+   ]
+  }
+ },
+ "runs": [
+  {
+   "dit": "BF16",
+   "te": "BF16-safetensors",
+   "offload": "full-layer",
+   "gguf_file": "transformer/DiT-BF16.gguf",
+   "te_file": "",
+   "est_vram_gib": 7.7,
+   "est_ram_gib": 37.5,
+   "est_quality": 99.0,
+   "missing": [],
+   "sets": [
+    "accuracy:te-fixed",
+    "accuracy:dit-fixed",
+    "same"
+   ],
+   "downloaded": true
+  },
+  {
+   "dit": "BF16",
+   "te": "Q8_0",
+   "offload": "full-layer",
+   "gguf_file": "transformer/DiT-BF16.gguf",
+   "te_file": "text_encoder/TE-Q8_0.gguf",
+   "est_vram_gib": 7.7,
+   "est_ram_gib": 31.1,
+   "est_quality": 34.94,
+   "missing": [],
+   "sets": [
+    "accuracy:dit-fixed"
+   ],
+   "downloaded": true
+  },
+  {
+   "dit": "BF16",
+   "te": "Q6_K",
+   "offload": "full-layer",
+   "gguf_file": "transformer/DiT-BF16.gguf",
+   "te_file": "text_encoder/TE-Q6_K.gguf",
+   "est_vram_gib": 7.7,
+   "est_ram_gib": 31.1,
+   "est_quality": 31.82,
+   "missing": [],
+   "sets": [
+    "accuracy:dit-fixed"
+   ],
+   "downloaded": true
+  },
+  {
+   "dit": "BF16",
+   "te": "Q5_K_M",
+   "offload": "full-layer",
+   "gguf_file": "transformer/DiT-BF16.gguf",
+   "te_file": "text_encoder/TE-Q5_K_M.gguf",
+   "est_vram_gib": 7.7,
+   "est_ram_gib": 28.9,
+   "est_quality": 29.62,
+   "missing": [],
+   "sets": [
+    "accuracy:dit-fixed"
+   ],
+   "downloaded": true
+  },
+  {
+   "dit": "BF16",
+   "te": "Q4_K_M",
+   "offload": "full-layer",
+   "gguf_file": "transformer/DiT-BF16.gguf",
+   "te_file": "text_encoder/TE-Q4_K_M.gguf",
+   "est_vram_gib": 7.7,
+   "est_ram_gib": 27.0,
+   "est_quality": 24.65,
+   "missing": [],
+   "sets": [
+    "accuracy:dit-fixed"
+   ],
+   "downloaded": true
+  },
+  {
+   "dit": "BF16",
+   "te": "IQ4_XS",
+   "offload": "full-layer",
+   "gguf_file": "transformer/DiT-BF16.gguf",
+   "te_file": "text_encoder/TE-IQ4_XS.gguf",
+   "est_vram_gib": 7.7,
+   "est_ram_gib": 26.9,
+   "est_quality": 25.45,
+   "missing": [],
+   "sets": [
+    "accuracy:dit-fixed"
+   ],
+   "downloaded": true
+  },
+  {
+   "dit": "BF16",
+   "te": "IQ3_S",
+   "offload": "full-layer",
+   "gguf_file": "transformer/DiT-BF16.gguf",
+   "te_file": "text_encoder/TE-IQ3_S.gguf",
+   "est_vram_gib": 7.7,
+   "est_ram_gib": 25.8,
+   "est_quality": 24.88,
+   "missing": [],
+   "sets": [
+    "accuracy:dit-fixed"
+   ],
+   "downloaded": true
+  },
+  {
+   "dit": "BF16",
+   "te": "IQ3_XXS",
+   "offload": "full-layer",
+   "gguf_file": "transformer/DiT-BF16.gguf",
+   "te_file": "text_encoder/TE-IQ3_XXS.gguf",
+   "est_vram_gib": 7.7,
+   "est_ram_gib": 25.4,
+   "est_quality": 23.4,
+   "missing": [],
+   "sets": [
+    "accuracy:dit-fixed"
+   ],
+   "downloaded": true
+  },
+  {
+   "dit": "BF16",
+   "te": "IQ2_S",
+   "offload": "full-layer",
+   "gguf_file": "transformer/DiT-BF16.gguf",
+   "te_file": "text_encoder/TE-IQ2_S.gguf",
+   "est_vram_gib": 7.7,
+   "est_ram_gib": 25.0,
+   "est_quality": 22.12,
+   "missing": [],
+   "sets": [
+    "accuracy:dit-fixed"
+   ],
+   "downloaded": true
+  },
+  {
+   "dit": "BF16",
+   "te": "IQ2_XS",
+   "offload": "full-layer",
+   "gguf_file": "transformer/DiT-BF16.gguf",
+   "te_file": "text_encoder/TE-IQ2_XS.gguf",
+   "est_vram_gib": 7.7,
+   "est_ram_gib": 24.8,
+   "est_quality": 22.36,
+   "missing": [],
+   "sets": [
+    "accuracy:dit-fixed"
+   ],
+   "downloaded": true
+  },
+  {
+   "dit": "Q8_0",
+   "te": "BF16-safetensors",
+   "offload": "full-layer",
+   "gguf_file": "transformer/DiT-Q8_0.gguf",
+   "te_file": "",
+   "est_vram_gib": 7.3,
+   "est_ram_gib": 31.4,
+   "est_quality": 38.27,
+   "missing": [],
+   "sets": [
+    "accuracy:te-fixed"
+   ],
+   "downloaded": true
+  },
+  {
+   "dit": "Q8_0",
+   "te": "Q8_0",
+   "offload": "full-layer",
+   "gguf_file": "transformer/DiT-Q8_0.gguf",
+   "te_file": "text_encoder/TE-Q8_0.gguf",
+   "est_vram_gib": 7.3,
+   "est_ram_gib": 25.0,
+   "est_quality": 33.29,
+   "missing": [],
+   "sets": [
+    "balance:te-fixed",
+    "balance:dit-fixed",
+    "same"
+   ],
+   "downloaded": true
+  },
+  {
+   "dit": "Q8_0",
+   "te": "Q6_K",
+   "offload": "full-layer",
+   "gguf_file": "transformer/DiT-Q8_0.gguf",
+   "te_file": "text_encoder/TE-Q6_K.gguf",
+   "est_vram_gib": 7.3,
+   "est_ram_gib": 25.0,
+   "est_quality": 30.93,
+   "missing": [],
+   "sets": [
+    "balance:dit-fixed"
+   ],
+   "downloaded": true
+  },
+  {
+   "dit": "Q8_0",
+   "te": "Q5_K_M",
+   "offload": "full-layer",
+   "gguf_file": "transformer/DiT-Q8_0.gguf",
+   "te_file": "text_encoder/TE-Q5_K_M.gguf",
+   "est_vram_gib": 7.3,
+   "est_ram_gib": 22.8,
+   "est_quality": 29.06,
+   "missing": [],
+   "sets": [
+    "balance:dit-fixed"
+   ],
+   "downloaded": true
+  },
+  {
+   "dit": "Q8_0",
+   "te": "Q4_K_M",
+   "offload": "full-layer",
+   "gguf_file": "transformer/DiT-Q8_0.gguf",
+   "te_file": "text_encoder/TE-Q4_K_M.gguf",
+   "est_vram_gib": 7.3,
+   "est_ram_gib": 20.9,
+   "est_quality": 24.46,
+   "missing": [],
+   "sets": [
+    "balance:dit-fixed"
+   ],
+   "downloaded": true
+  },
+  {
+   "dit": "Q8_0",
+   "te": "IQ4_XS",
+   "offload": "full-layer",
+   "gguf_file": "transformer/DiT-Q8_0.gguf",
+   "te_file": "text_encoder/TE-IQ4_XS.gguf",
+   "est_vram_gib": 7.3,
+   "est_ram_gib": 20.8,
+   "est_quality": 25.23,
+   "missing": [],
+   "sets": [
+    "balance:dit-fixed"
+   ],
+   "downloaded": true
+  },
+  {
+   "dit": "Q8_0",
+   "te": "IQ3_S",
+   "offload": "full-layer",
+   "gguf_file": "transformer/DiT-Q8_0.gguf",
+   "te_file": "text_encoder/TE-IQ3_S.gguf",
+   "est_vram_gib": 7.3,
+   "est_ram_gib": 19.7,
+   "est_quality": 24.69,
+   "missing": [],
+   "sets": [
+    "balance:dit-fixed"
+   ],
+   "downloaded": true
+  },
+  {
+   "dit": "Q8_0",
+   "te": "IQ3_XXS",
+   "offload": "full-layer",
+   "gguf_file": "transformer/DiT-Q8_0.gguf",
+   "te_file": "text_encoder/TE-IQ3_XXS.gguf",
+   "est_vram_gib": 7.3,
+   "est_ram_gib": 19.3,
+   "est_quality": 23.26,
+   "missing": [],
+   "sets": [
+    "balance:dit-fixed"
+   ],
+   "downloaded": true
+  },
+  {
+   "dit": "Q8_0",
+   "te": "IQ2_S",
+   "offload": "full-layer",
+   "gguf_file": "transformer/DiT-Q8_0.gguf",
+   "te_file": "text_encoder/TE-IQ2_S.gguf",
+   "est_vram_gib": 7.3,
+   "est_ram_gib": 18.9,
+   "est_quality": 22.01,
+   "missing": [],
+   "sets": [
+    "balance:dit-fixed"
+   ],
+   "downloaded": true
+  },
+  {
+   "dit": "Q8_0",
+   "te": "IQ2_XS",
+   "offload": "full-layer",
+   "gguf_file": "transformer/DiT-Q8_0.gguf",
+   "te_file": "text_encoder/TE-IQ2_XS.gguf",
+   "est_vram_gib": 7.3,
+   "est_ram_gib": 18.7,
+   "est_quality": 22.25,
+   "missing": [],
+   "sets": [
+    "balance:dit-fixed"
+   ],
+   "downloaded": true
+  },
+  {
+   "dit": "Q6_K",
+   "te": "BF16-safetensors",
+   "offload": "full-layer",
+   "gguf_file": "transformer/DiT-Q6_K.gguf",
+   "te_file": "",
+   "est_vram_gib": 7.2,
+   "est_ram_gib": 30.5,
+   "est_quality": 35.67,
+   "missing": [],
+   "sets": [
+    "accuracy:te-fixed"
+   ],
+   "downloaded": true
+  },
+  {
+   "dit": "Q6_K",
+   "te": "Q8_0",
+   "offload": "full-layer",
+   "gguf_file": "transformer/DiT-Q6_K.gguf",
+   "te_file": "text_encoder/TE-Q8_0.gguf",
+   "est_vram_gib": 7.2,
+   "est_ram_gib": 24.1,
+   "est_quality": 32.28,
+   "missing": [],
+   "sets": [
+    "balance:te-fixed"
+   ],
+   "downloaded": true
+  },
+  {
+   "dit": "Q6_K",
+   "te": "Q6_K",
+   "offload": "full-layer",
+   "gguf_file": "transformer/DiT-Q6_K.gguf",
+   "te_file": "text_encoder/TE-Q6_K.gguf",
+   "est_vram_gib": 7.2,
+   "est_ram_gib": 24.1,
+   "est_quality": 30.32,
+   "missing": [],
+   "sets": [
+    "same"
+   ],
+   "downloaded": true
+  },
+  {
+   "dit": "Q5_K_M",
+   "te": "BF16-safetensors",
+   "offload": "full-layer",
+   "gguf_file": "transformer/DiT-Q5_K_M.gguf",
+   "te_file": "",
+   "est_vram_gib": 7.1,
+   "est_ram_gib": 29.1,
+   "est_quality": 29.27,
+   "missing": [],
+   "sets": [
+    "accuracy:te-fixed"
+   ],
+   "downloaded": true
+  },
+  {
+   "dit": "Q5_K_M",
+   "te": "Q8_0",
+   "offload": "full-layer",
+   "gguf_file": "transformer/DiT-Q5_K_M.gguf",
+   "te_file": "text_encoder/TE-Q8_0.gguf",
+   "est_vram_gib": 7.1,
+   "est_ram_gib": 22.7,
+   "est_quality": 28.23,
+   "missing": [],
+   "sets": [
+    "balance:te-fixed"
+   ],
+   "downloaded": true
+  },
+  {
+   "dit": "Q5_K_M",
+   "te": "Q5_K_M",
+   "offload": "full-layer",
+   "gguf_file": "transformer/DiT-Q5_K_M.gguf",
+   "te_file": "text_encoder/TE-Q5_K_M.gguf",
+   "est_vram_gib": 7.1,
+   "est_ram_gib": 20.5,
+   "est_quality": 26.43,
+   "missing": [],
+   "sets": [
+    "same"
+   ],
+   "downloaded": true
+  },
+  {
+   "dit": "Q4_K_M",
+   "te": "BF16-safetensors",
+   "offload": "full-layer",
+   "gguf_file": "transformer/DiT-Q4_K_M.gguf",
+   "te_file": "",
+   "est_vram_gib": 7.1,
+   "est_ram_gib": 30.4,
+   "est_quality": 27.4,
+   "missing": [],
+   "sets": [
+    "accuracy:te-fixed"
+   ],
+   "downloaded": true
+  },
+  {
+   "dit": "Q4_K_M",
+   "te": "Q8_0",
+   "offload": "full-layer",
+   "gguf_file": "transformer/DiT-Q4_K_M.gguf",
+   "te_file": "text_encoder/TE-Q8_0.gguf",
+   "est_vram_gib": 7.1,
+   "est_ram_gib": 24.0,
+   "est_quality": 26.7,
+   "missing": [],
+   "sets": [
+    "balance:te-fixed"
+   ],
+   "downloaded": true
+  },
+  {
+   "dit": "Q4_K_M",
+   "te": "Q4_K_M",
+   "offload": "full-layer",
+   "gguf_file": "transformer/DiT-Q4_K_M.gguf",
+   "te_file": "text_encoder/TE-Q4_K_M.gguf",
+   "est_vram_gib": 7.1,
+   "est_ram_gib": 19.9,
+   "est_quality": 22.8,
+   "missing": [],
+   "sets": [
+    "same"
+   ],
+   "downloaded": true
+  },
+  {
+   "dit": "IQ4_XS",
+   "te": "BF16-safetensors",
+   "offload": "full-layer",
+   "gguf_file": "transformer/DiT-IQ4_XS.gguf",
+   "te_file": "",
+   "est_vram_gib": 7.1,
+   "est_ram_gib": 29.6,
+   "est_quality": 25.62,
+   "missing": [],
+   "sets": [
+    "accuracy:te-fixed"
+   ],
+   "downloaded": true
+  },
+  {
+   "dit": "IQ4_XS",
+   "te": "Q8_0",
+   "offload": "full-layer",
+   "gguf_file": "transformer/DiT-IQ4_XS.gguf",
+   "te_file": "text_encoder/TE-Q8_0.gguf",
+   "est_vram_gib": 7.1,
+   "est_ram_gib": 23.2,
+   "est_quality": 25.14,
+   "missing": [],
+   "sets": [
+    "balance:te-fixed"
+   ],
+   "downloaded": true
+  },
+  {
+   "dit": "IQ4_XS",
+   "te": "IQ4_XS",
+   "offload": "full-layer",
+   "gguf_file": "transformer/DiT-IQ4_XS.gguf",
+   "te_file": "text_encoder/TE-IQ4_XS.gguf",
+   "est_vram_gib": 7.1,
+   "est_ram_gib": 19.0,
+   "est_quality": 22.52,
+   "missing": [],
+   "sets": [
+    "same"
+   ],
+   "downloaded": true
+  },
+  {
+   "dit": "IQ3_S",
+   "te": "BF16-safetensors",
+   "offload": "full-layer",
+   "gguf_file": "transformer/DiT-IQ3_S.gguf",
+   "te_file": "",
+   "est_vram_gib": 7.0,
+   "est_ram_gib": 27.8,
+   "est_quality": 22.63,
+   "missing": [],
+   "sets": [
+    "accuracy:te-fixed"
+   ],
+   "downloaded": true
+  },
+  {
+   "dit": "IQ3_S",
+   "te": "Q8_0",
+   "offload": "full-layer",
+   "gguf_file": "transformer/DiT-IQ3_S.gguf",
+   "te_file": "text_encoder/TE-Q8_0.gguf",
+   "est_vram_gib": 7.0,
+   "est_ram_gib": 21.4,
+   "est_quality": 22.38,
+   "missing": [],
+   "sets": [
+    "balance:te-fixed"
+   ],
+   "downloaded": true
+  },
+  {
+   "dit": "IQ3_S",
+   "te": "IQ3_S",
+   "offload": "full-layer",
+   "gguf_file": "transformer/DiT-IQ3_S.gguf",
+   "te_file": "text_encoder/TE-IQ3_S.gguf",
+   "est_vram_gib": 7.0,
+   "est_ram_gib": 16.1,
+   "est_quality": 20.6,
+   "missing": [],
+   "sets": [
+    "same"
+   ],
+   "downloaded": true
+  },
+  {
+   "dit": "IQ3_XXS",
+   "te": "BF16-safetensors",
+   "offload": "te-layer",
+   "gguf_file": "transformer/DiT-IQ3_XXS.gguf",
+   "te_file": "",
+   "est_vram_gib": 15.4,
+   "est_ram_gib": 21.4,
+   "est_quality": 21.17,
+   "missing": [],
+   "sets": [
+    "accuracy:te-fixed"
+   ],
+   "downloaded": true
+  },
+  {
+   "dit": "IQ3_XXS",
+   "te": "Q8_0",
+   "offload": "te-layer",
+   "gguf_file": "transformer/DiT-IQ3_XXS.gguf",
+   "te_file": "text_encoder/TE-Q8_0.gguf",
+   "est_vram_gib": 15.4,
+   "est_ram_gib": 15.0,
+   "est_quality": 20.99,
+   "missing": [],
+   "sets": [
+    "balance:te-fixed"
+   ],
+   "downloaded": true
+  },
+  {
+   "dit": "IQ3_XXS",
+   "te": "IQ3_XXS",
+   "offload": "te-layer",
+   "gguf_file": "transformer/DiT-IQ3_XXS.gguf",
+   "te_file": "text_encoder/TE-IQ3_XXS.gguf",
+   "est_vram_gib": 15.4,
+   "est_ram_gib": 9.3,
+   "est_quality": 19.13,
+   "missing": [],
+   "sets": [
+    "same"
+   ],
+   "downloaded": true
+  },
+  {
+   "dit": "IQ2_S",
+   "te": "BF16-safetensors",
+   "offload": "te-layer",
+   "gguf_file": "transformer/DiT-IQ2_S.gguf",
+   "te_file": "",
+   "est_vram_gib": 15.0,
+   "est_ram_gib": 21.4,
+   "est_quality": 18.56,
+   "missing": [],
+   "sets": [
+    "accuracy:te-fixed"
+   ],
+   "downloaded": true
+  },
+  {
+   "dit": "IQ2_S",
+   "te": "Q8_0",
+   "offload": "te-layer",
+   "gguf_file": "transformer/DiT-IQ2_S.gguf",
+   "te_file": "text_encoder/TE-Q8_0.gguf",
+   "est_vram_gib": 15.0,
+   "est_ram_gib": 15.0,
+   "est_quality": 18.46,
+   "missing": [],
+   "sets": [
+    "balance:te-fixed"
+   ],
+   "downloaded": true
+  },
+  {
+   "dit": "IQ2_S",
+   "te": "IQ2_S",
+   "offload": "te-layer",
+   "gguf_file": "transformer/DiT-IQ2_S.gguf",
+   "te_file": "text_encoder/TE-IQ2_S.gguf",
+   "est_vram_gib": 15.0,
+   "est_ram_gib": 8.9,
+   "est_quality": 16.97,
+   "missing": [],
+   "sets": [
+    "same"
+   ],
+   "downloaded": true
+  },
+  {
+   "dit": "IQ2_XS",
+   "te": "BF16-safetensors",
+   "offload": "te-layer",
+   "gguf_file": "transformer/DiT-IQ2_XS.gguf",
+   "te_file": "",
+   "est_vram_gib": 14.8,
+   "est_ram_gib": 21.4,
+   "est_quality": 18.48,
+   "missing": [],
+   "sets": [
+    "accuracy:te-fixed"
+   ],
+   "downloaded": true
+  },
+  {
+   "dit": "IQ2_XS",
+   "te": "Q8_0",
+   "offload": "te-layer",
+   "gguf_file": "transformer/DiT-IQ2_XS.gguf",
+   "te_file": "text_encoder/TE-Q8_0.gguf",
+   "est_vram_gib": 14.8,
+   "est_ram_gib": 15.0,
+   "est_quality": 18.38,
+   "missing": [],
+   "sets": [
+    "balance:te-fixed"
+   ],
+   "downloaded": true
+  },
+  {
+   "dit": "IQ2_XS",
+   "te": "IQ2_XS",
+   "offload": "te-layer",
+   "gguf_file": "transformer/DiT-IQ2_XS.gguf",
+   "te_file": "text_encoder/TE-IQ2_XS.gguf",
+   "est_vram_gib": 14.8,
+   "est_ram_gib": 8.8,
+   "est_quality": 16.99,
+   "missing": [],
+   "sets": [
+    "same"
+   ],
+   "downloaded": true
+  }
+ ],
+ "skipped": [
+  {
+   "set": "balance:te-fixed",
+   "dit": "BF16",
+   "te": "Q8_0",
+   "reason": "予算に収まらない"
+  },
+  {
+   "set": "balance:dit-fixed",
+   "dit": "Q8_0",
+   "te": "BF16-safetensors",
+   "reason": "予算に収まらない"
+  }
+ ]
+}

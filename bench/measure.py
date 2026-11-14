@@ -1,8 +1,10 @@
-"""plan.json の組み合わせごとにサーバーを起動し、条件ごとに生成して、時間・VRAM・RAM を記録する。
+"""plan.json の組み合わせ（DiT × TE × オフロード方式）ごとにサーバーを起動し、条件ごとに生成して、時間・VRAM・RAM を記録する。
 
 使い方: measure.py --plan <plan.json> --raw <生データの出力先> [--conditions t2i,ref] [--port 8091]
 
-- 組み合わせごとに ``<生データ>/<量子化>_<オフロード>.json`` を書く。すでにあれば測らずに飛ばす（途中から再開できる）
+- 組み合わせごとに ``<生データ>/<DiT>_<TE>_<オフロード>.json`` を書く。すでにあれば測らずに飛ばす（途中から再開できる）
+- サーバーには ``QWEN_QUANT``・``QWEN_TE_QUANT``・``QWEN_OFFLOAD`` で組を固定し、``QWEN_MODE`` は plan.json の ``serve_mode``
+  （accuracy。どの組もその予算に収まる）を渡す
 - 各条件の最初に、計測しない 1 枚（シード 0）を生成して CUDA グラフの取り込みを済ませる。
   サーバーの起動から、この 1 枚が返るまでを「初回レイテンシ」とする
 - 生成が途中で止まったものは失敗として扱う。サーバーのログが ``--stall-sec`` 秒伸びなければ「停止」とみなし、
@@ -31,7 +33,7 @@ from imagegen import describe_error, load_ref_images, request_image, resolve_siz
 from server_manager import ServerManager  # noqa: E402
 
 # 計測の条件。変えると端末間で比べられなくなるので、変えたら bench/README.md と SCHEMA を更新する
-SCHEMA = 1
+SCHEMA = 2  # 2: DiT × TE を --mode の予算で選ぶ組み合わせ（#106）。1: DiT × オフロード方式の総当たり（TE は BF16）
 NEG = " "
 CONDITIONS = {
     "t2i": {
@@ -138,17 +140,23 @@ class Sampler:
         return r
 
 
-class Runner:
-    """1 組の量子化・オフロード方式を測る。"""
+def raw_name(dit: str, te: str, offload: str) -> str:
+    """組み合わせごとの生データの名前（拡張子なし）。例: Q8_0_BF16-safetensors_full-layer。"""
+    return f"{dit}_{te}_{offload}"
 
-    def __init__(self, args: argparse.Namespace, model: str, quant: str, offload: str, sampler: Sampler,
+
+class Runner:
+    """1 組の DiT・TE・オフロード方式を測る。"""
+
+    def __init__(self, args: argparse.Namespace, model: str, quant: str, te: str, offload: str, sampler: Sampler,
                  extra_env: dict[str, str] | None = None) -> None:
-        self.args, self.model, self.quant, self.offload, self.sampler = args, model, quant, offload, sampler
-        self.extra_env = extra_env or {}
+        self.args, self.model, self.quant, self.te, self.offload, self.sampler = args, model, quant, te, offload, sampler
+        # QWEN_TE_GGUF は空にして、serve.sh が QWEN_TE_QUANT から選んだ GGUF を使うようにする
+        self.extra_env = {"QWEN_TE_QUANT": te, "QWEN_TE_GGUF": "", **(extra_env or {})}
         self.url = f"http://127.0.0.1:{args.port}"
         # Web UI の状態ファイル（logs/serve-managed.json）とは分け、利用者のサーバーを引き継がないようにする
         self.m = ServerManager(self.url, state_file=args.raw / "serve-state.json", log_dir=args.raw / "logs")
-        self.label = f"{quant}_{offload}"
+        self.label = raw_name(quant, te, offload)
 
     def start_server(self) -> tuple[str, float]:
         print(f"[{self.label}] {self.m.start(self.quant, self.offload, extra_env=self.extra_env, model=self.model)}", flush=True)
@@ -206,7 +214,7 @@ class Runner:
         restarts = 0
         t_launch = time.time()
         state, load_sec = self.start_server()
-        out = {"quant": self.quant, "offload": self.offload, "state": state, "load_sec": round(load_sec, 1),
+        out = {"quant": self.quant, "te_quant": self.te, "offload": self.offload, "state": state, "load_sec": round(load_sec, 1),
                "ram_source": self.sampler.ram_source, "conditions": {}}
         if state != "ready":
             out["error"] = self.m.status().message
@@ -274,26 +282,18 @@ def main() -> None:
     sampler = Sampler()
     print(f"RAM の測り方: {sampler.ram_source}", flush=True)
     for item in plan["runs"]:
-        dest = args.raw / f"{item['quant']}_{item['offload']}.json"
+        name = raw_name(item["dit"], item["te"], item["offload"])
+        dest = args.raw / f"{name}.json"
         if dest.exists():
             print(f"skip {dest.name}（測定済み）", flush=True)
             continue
-        if not item.get("downloaded"):
-            print(f"skip {item['quant']} {item['offload']}（GGUF が未取得）", flush=True)
+        if item.get("missing"):
+            print(f"skip {name}（GGUF が無い: {', '.join(item['missing'])}）", flush=True)
             continue
-        extra = {}
-        if item.get("source") == "official":
-            # 完全精度（BF16）は、公式の Qwen/Qwen-Image-2.1-Turbo の DiT を serve.sh に渡す（パスは結果に残さない）
-            from fetch_bf16 import local_dir
-
-            tdir = local_dir()
-            if tdir is None:
-                print(f"skip {item['quant']} {item['offload']}（公式の BF16 の DiT が未取得）", flush=True)
-                continue
-            extra["QWEN_TRANSFORMER_DIR"] = str(tdir)
-        res = Runner(args, plan["model"], item["quant"], item["offload"], sampler, extra).run()
-        res["source"] = item.get("source", "gguf")
-        res["estimate"] = {"vram_gib": item["est_vram_gib"], "ram_gib": item["est_ram_gib"]}
+        res = Runner(args, plan["model"], item["dit"], item["te"], item["offload"], sampler,
+                     {"QWEN_MODE": plan["serve_mode"]}).run()
+        res["sets"] = item["sets"]
+        res["estimate"] = {"vram_gib": item["est_vram_gib"], "ram_gib": item["est_ram_gib"], "quality": item["est_quality"]}
         dest.write_text(json.dumps(res, ensure_ascii=False, indent=1))
     sampler.stop = True
     print("MEASURE_DONE", flush=True)

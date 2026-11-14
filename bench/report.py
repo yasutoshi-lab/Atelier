@@ -12,6 +12,11 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "bench"))
+sys.path.insert(0, str(ROOT / "scripts"))
+
+from plan import set_label, te_label  # noqa: E402
+
 RESULTS = ROOT / "bench/results"
 DOC = ROOT / "doc/benchmarks.md"
 
@@ -59,21 +64,8 @@ def load() -> list[tuple[Path, dict, dict]]:
     return out
 
 
-def render(items: list[tuple[Path, dict, dict]]) -> str:
-    lines = [
-        "# 端末ごとの生成速度",
-        "",
-        "<!-- bench/report.py が bench/results/ から生成する。手で書き換えない -->",
-        "",
-        "`bench/run.sh` で測った結果の一覧。端末ごとに、収まる量子化とオフロード方式の組み合わせをすべて測っている。",
-        "測り方・条件・指標の定義は [bench/README.md](../bench/README.md) を参照。新しい端末で測る手順は",
-        "[新しい端末でベンチマークを測る](benchmark-guide.md) にある。測ったら `bench/report.py` でこの文書を作り直す。",
-        "",
-        "## 端末",
-        "",
-        "| 端末 | 日付 | GPU | CPU | RAM | ドライバ | 詳細 |",
-        "|---|---|---|---|---|---|---|",
-    ]
+def terminal_rows(items: list[tuple[Path, dict, dict]]) -> list[str]:
+    lines = ["| 端末 | 日付 | GPU | CPU | RAM | ドライバ | 詳細 |", "|---|---|---|---|---|---|---|"]
     for d, res, env in items:
         hw, sysinfo = env["hardware"], env["system"]
         gpu = used_gpu(hw)
@@ -82,12 +74,67 @@ def render(items: list[tuple[Path, dict, dict]]) -> str:
             f"| {res['name']} | {res['date']} | {gpu_short(gpu)} {round(gpu.get('vram_mib', 0) / 1024)} GiB{gpu_note(hw)} | "
             f"{hw['cpu']} | {ram_desc(hw)} | {sysinfo['nvidia_driver']['version']} | "
             f"[summary](../{rel}/summary.md)" + (f"・[所見](../{rel}/notes.md)" if (d / "notes.md").exists() else "") + " |")
+    return lines
+
+
+def conditions(items: list[tuple[Path, dict, dict]]) -> dict[str, dict]:
     conds: dict[str, dict] = {}
     for _, res, _ in items:
         for k, c in res["conditions"].items():
             conds.setdefault(k, c)
-    for key, c in conds.items():
+    return conds
+
+
+def cells(a: dict, run: dict, key: str, is_ref: bool) -> str:
+    psnr = "基準" if is_ref else (fmt(a["psnr"], " dB") if a["psnr"] is not None else ("同一" if a["quality_pairs"] else "—"))
+    ssim = "基準" if is_ref else fmt(a["ssim"])
+    return (f"{fmt(a['sec_mean'], ' 秒')} | {fmt(a['step_sec_mean'], ' 秒')} | {fmt(a['images_per_min'])} | "
+            f"{fmt(run['first_latency_sec'], ' 秒') if key == 't2i' else '—'} | "
+            f"{fmt(a['vram_peak_smi_mib'])} MiB | {fmt(a['ram_peak_mib'])} MiB | {psnr} | {ssim} | {a['failed']}/{a['n']} |")
+
+
+def render_v2(items: list[tuple[Path, dict, dict]]) -> list[str]:
+    """schema 2（#106）: --mode の予算で選んだ DiT × TE。行ごとに、入っていた集合を出す。"""
+    lines = ["## 端末", "", *terminal_rows(items), "", "## 基準の組", "",
+             "①②の固定する側（setup.sh がそのモードで選ぶ組）。予算は計測のジョブのメモリ上限を総容量の代わりにして決める。", "",
+             "| 端末 | モード | 予算 | 基準の組 |", "|---|---|---|---|"]
+    for _, res, _ in items:
+        seen = set()
+        for st in res["sets"].values():
+            if st["kind"] == "same" or st["mode"] in seen:
+                continue
+            seen.add(st["mode"])
+            an = st.get("anchor")
+            base = f"DiT {an['dit']} × TE {te_label(an['te'])}・{an['offload']}" if an else f"測らない（{st.get('error')}）"
+            lines.append(f"| {res['name']} | {st['mode']} | {st['budget']['describe']} | {base} |")
+    for key, c in conditions(items).items():
         lines += ["", f"## {c['label']}（{c['steps']} ステップ・CFG {c['cfg']:g}）", "",
+                  "集合: ① は TE を基準の組に固定して DiT を替えたもの、② は DiT を固定して TE を替えたもの（モードごと）、"
+                  "③ は DiT と TE が同じ量子化の組。PSNR・SSIM は、端末ごとに推定の画質が最も高い組（「基準」。BF16 × BF16 が測れればそれ）"
+                  "と比べた値で、端末をまたいでは比べない。", "",
+                  "| 端末 | 集合 | DiT | TE | オフロード | 1 枚（平均） | 1 ステップ | 枚/分 | 初回レイテンシ | VRAM ピーク | RAM ピーク | PSNR | SSIM | 失敗 |",
+                  "|---|---|---|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|"]
+        for _, res, _ in items:
+            ref = res.get("reference") or {}
+            for run in res["runs"]:
+                a = run["scores"].get(key)
+                if a is None:
+                    continue
+                is_ref = (run["quant"], run["te_quant"], run["offload"]) == (ref.get("quant"), ref.get("te_quant"), ref.get("offload"))
+                sets = "・".join(set_label(k) for k in run.get("sets", []))
+                lines.append(f"| {res['name']} | {sets} | {run['quant']} | {te_label(run['te_quant'])} | {run['offload']} | "
+                             + cells(a, run, key, is_ref))
+    return lines
+
+
+def render_v1(items: list[tuple[Path, dict, dict]]) -> list[str]:
+    """schema 1: DiT の量子化 × オフロード方式の総当たり（TE はベースモデルの BF16、GGUF は旧配布元）。"""
+    lines = ["## 旧仕様の結果（schema 1）", "",
+             "#106 より前の仕様で測った結果。TE はベースモデルの BF16 に固定し、端末に収まる DiT の量子化 × オフロード方式を総当たりで測った。"
+             "GGUF は旧配布元（`abenzerps/Qwen-Image-2.1-Turbo-Quantized`）のもので、完全精度は公式の Qwen/Qwen-Image-2.1-Turbo の DiT。"
+             "上の表とは直接比べない。", "", "### 端末", "", *terminal_rows(items)]
+    for key, c in conditions(items).items():
+        lines += ["", f"### {c['label']}（{c['steps']} ステップ・CFG {c['cfg']:g}）", "",
                   "PSNR・SSIM は、端末ごとに最も精度の高い組み合わせ（「基準」）と比べた値。完全精度（公式の Qwen/Qwen-Image-2.1-Turbo の BF16）を"
                   "測れた端末ではそれが基準で、測れなかった端末（Q8_0 で VRAM 不足があった、など）では Q8_0 が基準。端末をまたいでは比べない。", "",
                   "| 端末 | 量子化 | オフロード | 1 枚（平均） | 1 ステップ | 枚/分 | 初回レイテンシ | VRAM ピーク | RAM ピーク | PSNR | SSIM | 失敗 |",
@@ -99,12 +146,27 @@ def render(items: list[tuple[Path, dict, dict]]) -> str:
                 if a is None:
                     continue
                 is_ref = run["quant"] == ref.get("quant") and run["offload"] == ref.get("offload")
-                psnr = "基準" if is_ref else (fmt(a["psnr"], " dB") if a["psnr"] is not None else ("同一" if a["quality_pairs"] else "—"))
-                ssim = "基準" if is_ref else fmt(a["ssim"])
-                lines.append(
-                    f"| {res['name']} | {'BF16（公式）' if run.get('source') == 'official' else run['quant']} | {run['offload']} | {fmt(a['sec_mean'], ' 秒')} | {fmt(a['step_sec_mean'], ' 秒')} | "
-                    f"{fmt(a['images_per_min'])} | {fmt(run['first_latency_sec'], ' 秒') if key == 't2i' else '—'} | "
-                    f"{fmt(a['vram_peak_smi_mib'])} MiB | {fmt(a['ram_peak_mib'])} MiB | {psnr} | {ssim} | {a['failed']}/{a['n']} |")
+                q = "BF16（公式）" if run.get("source") == "official" else run["quant"]
+                lines.append(f"| {res['name']} | {q} | {run['offload']} | " + cells(a, run, key, is_ref))
+    return lines
+
+
+def render(items: list[tuple[Path, dict, dict]]) -> str:
+    v2 = [x for x in items if x[1].get("schema", 1) >= 2]
+    v1 = [x for x in items if x[1].get("schema", 1) < 2]
+    lines = [
+        "# 端末ごとの生成速度",
+        "",
+        "<!-- bench/report.py が bench/results/ から生成する。手で書き換えない -->",
+        "",
+        "`bench/run.sh` で測った結果の一覧。端末ごとに、setup.sh の `--mode`（accuracy・balance）の予算で選ぶ DiT × TE の組み合わせを測っている。",
+        "測り方・条件・指標の定義は [bench/README.md](../bench/README.md) を参照。新しい端末で測る手順は",
+        "[新しい端末でベンチマークを測る](benchmark-guide.md) にある。測ったら `bench/report.py` でこの文書を作り直す。",
+        "",
+    ]
+    lines += render_v2(v2) if v2 else ["今の仕様（#106）で測った結果はまだ無い。", ""]
+    if v1:
+        lines += ["", *render_v1(v1)]
     lines += [
         "",
         "## 過去の記録",

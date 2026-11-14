@@ -1,18 +1,30 @@
-"""この端末で測る量子化・オフロード方式の組み合わせを決める。
+"""この端末で測る DiT × TE（とオフロード方式）の組み合わせを決める（#106）。
 
-``scripts/autoconfig.py`` の見積もりで「収まる」と判定した組み合わせを、すべて対象にする。
-GGUF を取得済みかどうかも付ける（取得は ``bench/run.sh`` が ``scripts/download.sh`` で行う）。
+setup.sh と同じ ``--mode`` の予算（``scripts/autoconfig.py`` の ``RUN_MODES``）で、モードごとに次を決める。
 
-完全精度（BF16）は、公式の Qwen/Qwen-Image-2.1-Turbo の DiT で、GGUF を測り終えてから別に決める（``--bf16``）。
-Q8_0 で VRAM 不足（OOM）が 1 件でもあれば、それより大きい BF16 も収まらないので、取得も計測もしない。
+- 基準の組: setup.sh がそのモードで選ぶ組（``autoconfig.choose``）。予算に収まる組のうち推定の画質が最も高いもの
+  （段 A ＝ DiT が Q6_K 以上・TE が IQ4_XS 以上を優先）
+- ① TE 固定・DiT 可変（``<mode>:te-fixed``）: 基準の組の TE に固定し、予算に収まる DiT をすべて
+- ② DiT 固定・TE 可変（``<mode>:dit-fixed``）: 基準の組の DiT に固定し、予算に収まる TE をすべて
 
-使い方: plan.py [--model turbo] [--quants Q8_0,Q4_0] [--offloads te-layer,full-layer] [--json]
-       plan.py --bf16 --raw <生データ> [--offloads ...] [--json]   # GGUF の結果を見て、BF16 を測る組み合わせを決める
+ほかに、モードによらず 1 回だけ
+- ③ 同じ量子化の組（``same``）: DiT と TE が同じ量子化（BF16 は TE の safetensors）で、accuracy の予算に収まるもの
+
+オフロード方式は組ごとに、予算に収まるうち最も速いもの（setup.sh と同じ）。同じ組が ①〜③ に重なっても 1 回だけ測り、
+入っていた集合を ``sets`` に残す。自動では選ばない量子化（IQ3・IQ2 系）も、収まれば測る。TE の GGUF の BF16 は
+safetensors と同じ画質なので測らない。GGUF は取得しない（公開している GGUF を先に用意しておく。bench/models.sh）。
+
+予算の基準: 計測のジョブのメモリ上限（``--mem-high``・``--mem-max`` の小さいほう）を総容量の代わりにする
+（setup.sh を scripts/run_job.sh から起動したときと同じ）。指定が無ければ、この端末の総容量（cgroup の上限があればそれ）。
+
+使い方: plan.py [--modes accuracy,balance] [--no-same] [--mem-high 43G --mem-max 44G] [--json]
+       plan.py --hw-name
 """
 
 from __future__ import annotations
 
 import argparse
+import dataclasses
 import json
 import re
 import subprocess
@@ -22,9 +34,14 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 
 import autoconfig  # noqa: E402
-import fetch_bf16  # noqa: E402
 
 GIB = 1024**3
+MODEL = "turbo"  # TE の GGUF があるのは Turbo 版だけ
+# 計測でサーバーに渡す QWEN_MODE。どの組も accuracy の予算に収まる（balance より RAM の割合が大きく、VRAM は同じ）
+SERVE_MODE = "accuracy"
+SAME_MODE = "accuracy"  # ③の「実行できる」の基準
+TE_SKIP = {"BF16"}  # TE の GGUF の BF16（safetensors と同じ画質）
+SET_ORDER = ["te-fixed", "dit-fixed"]
 CPU_NOISE = re.compile(r"\(r\)|\(tm\)|@.*$|\b\d+(st|nd|rd|th) gen\b|\bintel\b|\bcore\b|\bamd\b|\bprocessor\b|\bcpu\b|"
                        r"\b\d+-cores?\b|\bwith radeon graphics\b")
 GPU_DROP = {"nvidia", "geforce", "gpu", "workstation", "edition"}
@@ -106,95 +123,171 @@ def hw_name() -> str:
     return "_".join([cpu_part(), ram_part(machine), gpu_part(machine), cuda_part()])
 
 
-def plan(model: str | None, quants: list[str] | None, offloads: list[str] | None) -> dict:
-    """測る組み合わせと、外した組み合わせ（理由付き）を返す。"""
-    machine = autoconfig.detect_or_exit()
-    m = autoconfig.get_model(model)
-    runs, skipped = [], []
-    for c in autoconfig.candidates(machine, m.key):
-        item = {"quant": c.quant, "offload": c.offload, "gguf_file": c.gguf_file,
-                "est_vram_gib": round(c.vram_bytes / GIB, 1), "est_ram_gib": round(c.ram_bytes / GIB, 1)}
-        if quants and c.quant not in quants:
-            continue
-        if offloads and c.offload not in offloads:
-            continue
-        if not c.fits:
-            skipped.append({**item, "reason": "見積もりが VRAM か RAM に収まらない"})
-            continue
-        item["downloaded"] = autoconfig.local_gguf(c.gguf_file, m.key) is not None
-        runs.append(item)
-    return {"model": m.key, "repo": m.repo, "revision": m.revision, "runs": runs, "skipped": skipped}
+def parse_size(text: str | None) -> int | None:
+    """systemd の大きさの書き方（43G・512M・infinity）をバイトにする。1024 進。空・infinity なら None。"""
+    if not text or text.strip().lower() in ("infinity", "max"):
+        return None
+    m = re.fullmatch(r"\s*(\d+(?:\.\d+)?)\s*([KMGT]?)i?B?\s*", text, re.I)
+    if not m:
+        raise ValueError(f"大きさを読めません: {text}")
+    return int(float(m.group(1)) * 1024 ** " KMGT".index(m.group(2).upper() or " "))
 
 
-def q8_blocker(raw: Path) -> str | None:
-    """Q8_0 の結果に、BF16 を測らない理由（VRAM 不足など）があれば返す。測ってよければ None。"""
-    files = sorted(raw.glob("Q8_0_*.json"))
-    if not files:
-        return "Q8_0 を測っていない（Q8_0 が収まらない端末では、BF16 も収まらない）"
-    for f in files:
-        run = json.loads(f.read_text())
-        label = f"Q8_0・{run['offload']}"
-        if run.get("state") != "ready":
-            return f"{label} のサーバーが起動できなかった（{run.get('error') or run.get('state')}）"
-        for key, c in run["conditions"].items():
-            errs = [c.get("warmup_error") or ""] + [r.get("error") or "" for r in c["records"]]
-            if any(r.get("oom") for r in c["records"]) or any("out of memory" in e.lower() for e in errs):
-                return f"{label} の {key} で VRAM 不足（OOM）があった"
-    return None
+def te_tuple(name: str) -> tuple[str, str, int] | None:
+    """TE の名前から（名前, ファイル名, バイト数）。ベースモデルの BF16（safetensors）は None。"""
+    if name == autoconfig.TE_BASE:
+        return None
+    return next(t for t in autoconfig.get_model(MODEL).te_quants if t[0] == name)
 
 
-def bf16_plan(raw: Path, offloads: list[str] | None) -> dict:
-    """公式の Turbo 版の BF16 を測る組み合わせ。Q8_0 に OOM があれば空にし、理由を blocked に入れる。"""
-    machine = autoconfig.detect_or_exit()
-    res = {"model": "turbo", "repo": fetch_bf16.REPO, "revision": fetch_bf16.REVISION, "runs": [], "skipped": [],
-           "blocked": q8_blocker(raw)}
-    have = fetch_bf16.local_dir() is not None
-    for mode in autoconfig.MODES:
-        if offloads and mode not in offloads:
+def bench_tes() -> list[tuple[str, str, int] | None]:
+    """ベンチで替える TE（精度の高い順）。ベースモデルの BF16 と、BF16 以外の GGUF すべて。"""
+    return [None] + [t for t in autoconfig.get_model(MODEL).te_quants if t[0] not in TE_SKIP]
+
+
+def best(machine: autoconfig.Machine, dit: str, te: tuple[str, str, int] | None, mode: str) -> autoconfig.Candidate | None:
+    """DiT と TE を決めたときに、予算に収まるうち最も速いオフロード方式の組。収まらなければ None。"""
+    fits = [c for c in autoconfig.candidates(machine, MODEL, mode=mode, tes=[te]) if c.quant == dit and c.fits]
+    return min(fits, key=autoconfig.rank_key) if fits else None
+
+
+def missing_files(c: autoconfig.Candidate) -> list[str]:
+    """その組で、キャッシュに無い GGUF のファイル名。"""
+    files = [c.gguf_file] + ([c.te_file] if c.te_file else [])
+    return [f for f in files if autoconfig.local_gguf(f, MODEL) is None]
+
+
+def te_rank(name: str) -> int:
+    return -1 if name == autoconfig.TE_BASE else autoconfig.QUANT_NAMES.index(name)
+
+
+def plan(machine: autoconfig.Machine, modes: list[str], same: bool = True) -> dict:
+    """測る組み合わせ（runs）、集合ごとの基準の組と予算（sets）、外した組（skipped）を返す。"""
+    m = autoconfig.get_model(MODEL)
+    sets: dict[str, dict] = {}
+    runs: dict[tuple[str, str, str], dict] = {}
+    skipped: list[dict] = []
+
+    def add(c: autoconfig.Candidate, key: str) -> None:
+        k = (c.quant, c.te_quant, c.offload)
+        if k not in runs:
+            runs[k] = {"dit": c.quant, "te": c.te_quant, "offload": c.offload, "gguf_file": c.gguf_file, "te_file": c.te_file,
+                       "est_vram_gib": round(c.vram_bytes / GIB, 1), "est_ram_gib": round(c.ram_bytes / GIB, 1),
+                       "est_quality": c.quality, "missing": missing_files(c), "sets": []}
+        runs[k]["sets"].append(key)
+        sets[key]["members"].append({"dit": c.quant, "te": c.te_quant, "offload": c.offload})
+
+    def budget_info(mode: str) -> dict:
+        b = autoconfig.budget(machine, mode)
+        return {"ram_gib": round(b.ram_bytes / GIB, 1), "vram_gib": round(b.vram_bytes / GIB, 1), "ram_ratio": b.ram_ratio,
+                "vram_ratio": b.vram_ratio, "limited": b.limited, "describe": b.describe(machine)}
+
+    for mode in modes:
+        try:
+            anchor = autoconfig.choose(machine, model=MODEL, mode=mode, te_quant="auto")
+        except SystemExit as e:
+            for kind in SET_ORDER:
+                sets[f"{mode}:{kind}"] = {"mode": mode, "kind": kind, "budget": budget_info(mode), "anchor": None,
+                                          "error": str(e), "members": []}
             continue
-        vram, ram = autoconfig.estimate(fetch_bf16.SIZE, mode)
-        item = {"quant": "BF16", "offload": mode, "source": "official",
-                "est_vram_gib": round(vram / GIB, 1), "est_ram_gib": round(ram / GIB, 1)}
-        if res["blocked"]:
-            res["skipped"].append({**item, "reason": res["blocked"]})
-        elif vram > machine.vram_bytes or ram > machine.ram_bytes:
-            res["skipped"].append({**item, "reason": "見積もりが VRAM か RAM に収まらない"})
-        else:
-            res["runs"].append({**item, "downloaded": have})
-    return res
+        anchor_info = {"dit": anchor.quant, "te": anchor.te_quant, "offload": anchor.offload, "est_quality": anchor.quality}
+        for kind in SET_ORDER:
+            sets[f"{mode}:{kind}"] = {"mode": mode, "kind": kind, "budget": budget_info(mode), "anchor": anchor_info,
+                                      "members": []}
+        # ① TE を基準の組に固定し、DiT を替える
+        for dit, _, _ in m.quants:
+            c = best(machine, dit, te_tuple(anchor.te_quant), mode)
+            if c:
+                add(c, f"{mode}:te-fixed")
+            else:
+                skipped.append({"set": f"{mode}:te-fixed", "dit": dit, "te": anchor.te_quant, "reason": "予算に収まらない"})
+        # ② DiT を基準の組に固定し、TE を替える
+        for te in bench_tes():
+            name = te[0] if te else autoconfig.TE_BASE
+            c = best(machine, anchor.quant, te, mode)
+            if c:
+                add(c, f"{mode}:dit-fixed")
+            else:
+                skipped.append({"set": f"{mode}:dit-fixed", "dit": anchor.quant, "te": name, "reason": "予算に収まらない"})
+    if same:
+        # ③ 同じ量子化の組。BF16 の TE はベースモデルの safetensors
+        sets["same"] = {"mode": SAME_MODE, "kind": "same", "budget": budget_info(SAME_MODE), "anchor": None, "members": []}
+        te_names = {t[0] for t in m.te_quants}
+        for dit, _, _ in m.quants:
+            if dit != "BF16" and dit not in te_names:
+                continue
+            te_name = autoconfig.TE_BASE if dit == "BF16" else dit
+            c = best(machine, dit, te_tuple(te_name), SAME_MODE)
+            if c:
+                add(c, "same")
+            else:
+                skipped.append({"set": "same", "dit": dit, "te": te_name, "reason": "予算に収まらない"})
+    ordered = sorted(runs.values(), key=lambda r: (autoconfig.QUANT_NAMES.index(r["dit"]), te_rank(r["te"]),
+                                                    autoconfig.OFFLOADS.index(r["offload"])))
+    for r in ordered:
+        r["downloaded"] = not r["missing"]
+    return {"schema": 2, "model": m.key, "repo": m.repo, "revision": m.revision, "serve_mode": SERVE_MODE,
+            "machine": {"ram_gib": round(machine.ram_bytes / GIB, 1), "vram_gib": round(machine.vram_bytes / GIB, 1),
+                        "ram_limit_gib": round(machine.ram_limit_bytes / GIB, 1) if machine.ram_limit_bytes else None},
+            "base_downloaded": autoconfig.base_is_local(), "sets": sets, "runs": ordered, "skipped": skipped}
+
+
+def set_label(key: str) -> str:
+    """集合の表示名（例: accuracy ①、balance ②、③）。"""
+    if key == "same":
+        return "③"
+    mode, kind = key.split(":")
+    return f"{mode} {'①' if kind == 'te-fixed' else '②'}"
+
+
+def te_label(name: str) -> str:
+    return "BF16（safetensors）" if name == autoconfig.TE_BASE else name
 
 
 def main() -> None:
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument("--model", default=None, help="turbo（既定）か uc")
-    p.add_argument("--quants", default=None, help="量子化を絞る（カンマ区切り）")
-    p.add_argument("--offloads", default=None, help="オフロード方式を絞る（カンマ区切り）")
+    p.add_argument("--modes", default="accuracy,balance", help="①②を測るモード（カンマ区切り）")
+    p.add_argument("--no-same", action="store_true", help="③（同じ量子化の組）を測らない")
+    p.add_argument("--mem-high", default=None, help="計測のジョブの MemoryHigh（例: 43G）。予算の基準になる")
+    p.add_argument("--mem-max", default=None, help="計測のジョブの MemoryMax（例: 44G）。予算の基準になる")
     p.add_argument("--json", action="store_true", help="JSON で出力する")
     p.add_argument("--hw-name", action="store_true", help="ハードウェアから作った端末の呼び名だけを出す（CPU_RAM_GPU_CUDA）")
-    p.add_argument("--bf16", action="store_true", help="公式の Turbo 版の BF16 を測る組み合わせを決める（--raw が要る）")
-    p.add_argument("--raw", type=Path, default=None, help="GGUF の生データのディレクトリ（--bf16 のとき）")
     a = p.parse_args()
     if a.hw_name:
         print(hw_name())
         return
-    split = lambda s: [x.strip() for x in s.split(",") if x.strip()] if s else None  # noqa: E731
-    if a.bf16:
-        if a.raw is None:
-            p.error("--bf16 には --raw が要ります")
-        res = bf16_plan(a.raw, split(a.offloads))
-    else:
-        res = plan(a.model, split(a.quants), split(a.offloads))
+    modes = [x.strip() for x in a.modes.split(",") if x.strip()]
+    for mode in modes:
+        if mode not in autoconfig.RUN_MODES:
+            p.error(f"未知のモード: {mode}（{' / '.join(autoconfig.RUN_MODES)}）")
+    machine = autoconfig.detect_or_exit()
+    limits = [x for x in (parse_size(a.mem_high), parse_size(a.mem_max)) if x]
+    if limits:
+        machine = dataclasses.replace(machine, ram_limit_bytes=min(limits))
+    res = plan(machine, modes, same=not a.no_same)
     if a.json:
         print(json.dumps(res, ensure_ascii=False, indent=1))
         return
     print(f"モデル: {res['model']}（{res['repo']}@{res['revision'][:7]}）")
-    if res.get("blocked"):
-        print(f"  BF16 は測らない: {res['blocked']}")
+    for key, s in res["sets"].items():
+        head = f"{set_label(key)}（--mode {s['mode']}、予算 {s['budget']['describe']}）"
+        if s.get("error"):
+            print(f"  {head}: 測らない（{s['error']}）")
+            continue
+        if s["anchor"]:
+            an = s["anchor"]
+            fixed = f"TE {te_label(an['te'])} に固定" if s["kind"] == "te-fixed" else f"DiT {an['dit']} に固定"
+            print(f"  {head}: 基準の組 DiT {an['dit']} × TE {te_label(an['te'])}・{an['offload']} → {fixed}、{len(s['members'])} 組")
+        else:
+            print(f"  {head}: 同じ量子化の組、{len(s['members'])} 組")
+    print(f"測る組み合わせ（重なりを除いて {len(res['runs'])} 組）:")
     for r in res["runs"]:
-        mark = "取得済" if r["downloaded"] else "未取得"
-        print(f"  測る  {r['quant']:<7}{r['offload']:<11} VRAM {r['est_vram_gib']:>5} GiB  RAM {r['est_ram_gib']:>5} GiB  {mark}")
-    for r in res["skipped"]:
-        print(f"  外す  {r['quant']:<7}{r['offload']:<11} VRAM {r['est_vram_gib']:>5} GiB  RAM {r['est_ram_gib']:>5} GiB  {r['reason']}")
+        mark = "取得済" if r["downloaded"] else "未取得: " + ", ".join(r["missing"])
+        sets = "・".join(set_label(k) for k in r["sets"])
+        print(f"  DiT {r['dit']:<7} TE {te_label(r['te']):<19} {r['offload']:<11} VRAM {r['est_vram_gib']:>5} GiB  "
+              f"RAM {r['est_ram_gib']:>5} GiB  画質 {r['est_quality']:>5}  [{sets}]  {mark}")
+    if not res["base_downloaded"]:
+        print(f"  ベースモデル（{autoconfig.BASE_REPO}）が未取得です")
 
 
 if __name__ == "__main__":

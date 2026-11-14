@@ -1,47 +1,47 @@
 #!/usr/bin/env bash
-# ベンチマークの入口。この端末に収まる量子化×オフロード方式をすべて測り、bench/results/<端末名>-<日付>/ に保存する。
+# ベンチマークの入口（#106）。setup.sh の --mode（accuracy・balance）の予算で DiT × TE の組み合わせを決めて測り、
+# bench/results/<端末名>-<日付>/ に保存する。測る組み合わせ（bench/plan.py）:
+#   ① モードごとに、setup.sh が選ぶ組（基準の組）の TE に固定して、予算に収まる DiT をすべて
+#   ② モードごとに、基準の組の DiT に固定して、予算に収まる TE をすべて
+#   ③ DiT と TE が同じ量子化の組で、accuracy の予算に収まるものすべて（モードによらず 1 回）
+# 同じ組が重なれば 1 回だけ測る。オフロード方式は組ごとに、予算に収まるうち最も速いもの。
 #
 # 使い方: bench/run.sh [オプション]
 #   --name NAME          端末の呼び名。既定はハードウェアから作る（CPU_RAM の世代-速度-容量_GPU の型番-容量_CUDA。
 #                        例: i9-14900hx_ddr5-4800-64GiB_rtx4090-laptop-16GiB_CU130）。
 #                        ホスト名・IP アドレスなど、個体を特定できる名前は使わない（ホスト名と同じなら止める）
 #   --conditions LIST    測る条件（既定 t2i,ref）。t2i は text-to-image、ref は参考画像 1 枚
-#   --quants LIST        量子化を絞る（例: Q8_0,Q4_0）。既定は収まるものすべて
-#   --offloads LIST      オフロード方式を絞る（例: full-layer）
+#   --modes LIST         ①②を測るモード（既定 accuracy,balance）
+#   --no-same            ③（同じ量子化の組）を測らない
 #   --date YYYYMMDD      結果のディレクトリの日付（既定は今日）。同じ日付で流し直すと、測定済みの組み合わせは飛ばす
-#   --no-download        足りない GGUF・公式の BF16 を取得しない（未取得の組み合わせは飛ばして記録する）
-#   --no-bf16            完全精度（公式の Qwen/Qwen-Image-2.1-Turbo の BF16）を測らない
+#   --skip-missing       GGUF が無い組を飛ばして測る（既定は、足りないファイルを出して止まる）
 #   --job MODE           計測の動かし方。system は scripts/run_job.sh（sudo systemd-run）、user はユーザーの systemd の
 #                        一時的なサービス（sudo 不要）、none はこのシェルで直接（メモリ上限なし）。既定は sudo が使えれば system、
 #                        使えなければ user
 #   --no-job             --job none と同じ
 #   --port PORT          計測用サーバーのポート（既定 8091）
 #
-# 完全精度（BF16）は、GGUF を測り終えてから、公式の Qwen/Qwen-Image-2.1-Turbo の DiT（約 14.2 GB）で測り、画質の基準にする。
-# Q8_0 で VRAM 不足（OOM）が 1 件でもあれば、BF16 は取得も計測もしない（Q8_0 より大きいので収まらない）。
-#
+# モデルは取得しない。公開している GGUF とベースモデルを先に用意しておく（bench/models.sh。HDD からのコピーなど）。
 # メモリ上限は、計測の直前に空いている RAM に合わせて決める（MemoryMax = min(48G, MemAvailable − 4G)、
 # MemoryHigh = MemoryMax − 1G、スワップ 0）。環境変数 MEM_HIGH・MEM_MAX・MEM_SWAP_MAX で上書きできる。
-# GGUF の取得は回線によって途中で止まるので、失敗したら DOWNLOAD_RETRIES 回（既定 5）までやり直す。
-# 2 回目からは xet を使わず HTTP で取る（HF_HUB_DISABLE_XET=1）。読み取りの待ち時間は HF_HUB_DOWNLOAD_TIMEOUT（既定 120 秒）。
+# 予算の基準はこの上限（MemoryHigh・MemoryMax の小さいほう）で、setup.sh を scripts/run_job.sh から起動したときと同じ。
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-NAME="" CONDITIONS="t2i,ref" QUANTS="" OFFLOADS="" DATE=$(date +%Y%m%d) DOWNLOAD=1 JOB=auto PORT=8091 BF16=1
+NAME="" CONDITIONS="t2i,ref" MODES="accuracy,balance" SAME=1 DATE=$(date +%Y%m%d) SKIP_MISSING=0 JOB=auto PORT=8091
 die() { echo "エラー: $*" >&2; exit 1; }
 while [[ $# -gt 0 ]]; do
   case $1 in
     --name) NAME=$2; shift 2 ;;
     --conditions) CONDITIONS=$2; shift 2 ;;
-    --quants) QUANTS=$2; shift 2 ;;
-    --offloads) OFFLOADS=$2; shift 2 ;;
+    --modes) MODES=$2; shift 2 ;;
+    --no-same) SAME=0; shift ;;
     --date) DATE=$2; shift 2 ;;
-    --no-download) DOWNLOAD=0; shift ;;
-    --no-bf16) BF16=0; shift ;;
+    --skip-missing) SKIP_MISSING=1; shift ;;
     --job) JOB=$2; shift 2 ;;
     --no-job) JOB=none; shift ;;
     --port) PORT=$2; shift 2 ;;
-    -h|--help) sed -n '2,26p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    -h|--help) sed -n '2,30p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
     *) die "未知の引数: $1（--help で使い方）" ;;
   esac
 done
@@ -63,7 +63,18 @@ echo "== 端末の呼び名: $NAME（計測の動かし方: $JOB）"
 OUT=bench/results/$NAME-$DATE
 RAW=outputs/bench/$NAME-$DATE
 mkdir -p "$OUT" "$RAW"
-plan() { "$PY" bench/plan.py ${QUANTS:+--quants "$QUANTS"} ${OFFLOADS:+--offloads "$OFFLOADS"} "$@"; }
+
+AVAIL_GIB=$(awk '/^MemAvailable:/{printf "%d", $2/1024/1024}' /proc/meminfo)
+MAX=$(( AVAIL_GIB - 4 < 48 ? AVAIL_GIB - 4 : 48 ))
+export MEM_MAX=${MEM_MAX:-${MAX}G} MEM_HIGH=${MEM_HIGH:-$(( MAX - 1 ))G} MEM_SWAP_MAX=${MEM_SWAP_MAX:-0}
+UNIT=qwen-bench-$NAME
+# 予算の基準は、計測のジョブに付けるメモリ上限（--no-job なら端末の総容量）
+LIMIT_ARGS=()
+[[ $JOB != none ]] && LIMIT_ARGS=(--mem-high "$MEM_HIGH" --mem-max "$MEM_MAX")
+plan() {
+  local same=(); [[ $SAME == 0 ]] && same=(--no-same)
+  "$PY" bench/plan.py --modes "$MODES" "${same[@]}" "${LIMIT_ARGS[@]}" "$@"
+}
 
 echo "== 環境情報 → $OUT/env.json"
 bench/collect_env.sh > "$OUT/env.json"
@@ -72,36 +83,21 @@ echo "== 測る組み合わせ"
 plan
 plan --json > "$OUT/plan.json"
 
-MISSING=$("$PY" -I -c 'import json,sys; p=json.load(open(sys.argv[1])); seen=[]
-for r in p["runs"]:
-    if not r["downloaded"] and r["quant"] not in [s[0] for s in seen]: seen.append((r["quant"], r["offload"]))
-print(" ".join(f"{q}:{o}" for q, o in seen))' "$OUT/plan.json")
+MISSING=$("$PY" -I -c 'import json,sys; p=json.load(open(sys.argv[1]))
+files = sorted({f for r in p["runs"] for f in r["missing"]})
+if not p["base_downloaded"]: files.append("ベースモデル（Qwen/Qwen-Image-2.1）")
+print("\n".join(files))' "$OUT/plan.json")
 if [[ -n $MISSING ]]; then
-  if [[ $DOWNLOAD == 1 ]]; then
-    for qo in $MISSING; do
-      for try in $(seq 1 "${DOWNLOAD_RETRIES:-5}"); do
-        echo "== 取得: ${qo%%:*}（$try 回目）"
-        xet=(); (( try > 1 )) && xet=(HF_HUB_DISABLE_XET=1)
-        # 遅い回線では 10 秒（huggingface_hub の既定）データが届かないことがあり、読み取りのタイムアウトで失敗して、
-        # 次の回は途中のファイルを使わず最初から取り直してしまう。待ち時間を長くして、1 回の取得で取り切る
-        env "${xet[@]}" HF_HUB_DOWNLOAD_TIMEOUT=${HF_HUB_DOWNLOAD_TIMEOUT:-120} \
-          QWEN_QUANT=${qo%%:*} QWEN_OFFLOAD=${qo##*:} scripts/download.sh && break
-        (( try == ${DOWNLOAD_RETRIES:-5} )) && die "${qo%%:*} を取得できませんでした。同じ --date で流し直すと、続きから取得します"
-        sleep 30
-      done
-    done
-    plan --json > "$OUT/plan.json"
+  echo "足りないモデル:"
+  sed 's/^/  - /' <<< "$MISSING"
+  if [[ $SKIP_MISSING == 1 ]]; then
+    echo "これらを使う組は測らずに飛ばします（--skip-missing）"
   else
-    echo "未取得の GGUF（${MISSING}）は測らずに飛ばします"
+    die "モデルが足りません。bench/models.sh copy <HDD の hub> でコピーするか、bench/models.sh fetch で取得してから流し直してください（足りない組を飛ばすなら --skip-missing）"
   fi
 fi
 
-AVAIL_GIB=$(awk '/^MemAvailable:/{printf "%d", $2/1024/1024}' /proc/meminfo)
-MAX=$(( AVAIL_GIB - 4 < 48 ? AVAIL_GIB - 4 : 48 ))
-export MEM_MAX=${MEM_MAX:-${MAX}G} MEM_HIGH=${MEM_HIGH:-$(( MAX - 1 ))G} MEM_SWAP_MAX=${MEM_SWAP_MAX:-0}
-UNIT=qwen-bench-$NAME
-
-# plan.json（GGUF）や plan_bf16.json（公式の BF16）の組み合わせを測る。ログは $RAW/measure.log に足していく
+# plan.json の組み合わせを測る。ログは $RAW/measure.log に足していく
 measure() {
   local plan=$1 from log
   local cmd=("$PY" bench/measure.py --plan "$PWD/$plan" --raw "$PWD/$RAW" --conditions "$CONDITIONS" --port "$PORT")
@@ -142,32 +138,6 @@ measure() {
 }
 
 measure "$OUT/plan.json"
-
-# 完全精度（BF16）: 公式の Qwen/Qwen-Image-2.1-Turbo の DiT で測り、画質の基準にする。
-# GGUF を測り終えてから決める。Q8_0 で VRAM 不足が 1 件でもあれば、取得も計測もしない（plan.py --bf16）
-if [[ $BF16 == 1 && ( -z $QUANTS || ,$QUANTS, == *,BF16,* ) ]]; then
-  echo "== 完全精度（公式の Turbo 版の BF16）"
-  bplan() { "$PY" bench/plan.py --bf16 --raw "$RAW" ${OFFLOADS:+--offloads "$OFFLOADS"} "$@"; }
-  bplan
-  bplan --json > "$OUT/plan_bf16.json"
-  if "$PY" -I -c 'import json,sys; p=json.load(open(sys.argv[1])); sys.exit(0 if p["runs"] and not all(r["downloaded"] for r in p["runs"]) else 1)' "$OUT/plan_bf16.json"; then
-    if [[ $DOWNLOAD == 1 ]]; then
-      for try in $(seq 1 "${DOWNLOAD_RETRIES:-5}"); do
-        echo "== 取得: 公式の Turbo 版の DiT（BF16、約 14.2 GB）（$try 回目）"
-        xet=(); (( try > 1 )) && xet=(HF_HUB_DISABLE_XET=1)
-        env "${xet[@]}" "$PY" bench/fetch_bf16.py && break
-        (( try == ${DOWNLOAD_RETRIES:-5} )) && die "公式の BF16 の DiT を取得できませんでした。同じ --date で流し直すと、続きから取得します"
-        sleep 30
-      done
-      bplan --json > "$OUT/plan_bf16.json"
-    else
-      echo "公式の BF16 の DiT が未取得なので、測らずに飛ばします（--no-download）"
-    fi
-  fi
-  if "$PY" -I -c 'import json,sys; p=json.load(open(sys.argv[1])); sys.exit(0 if any(r["downloaded"] for r in p["runs"]) else 1)' "$OUT/plan_bf16.json"; then
-    measure "$OUT/plan_bf16.json"
-  fi
-fi
 
 echo "== 集計"
 "$PY" bench/score.py --out "$OUT" --raw "$RAW" --name "$NAME" --date "$DATE"

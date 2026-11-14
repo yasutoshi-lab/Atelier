@@ -1,0 +1,118 @@
+"""bench/plan.py の組み合わせの決め方（#106）。
+
+    .venv/bin/python -m pytest bench/tests
+"""
+
+import sys
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "bench"))
+sys.path.insert(0, str(ROOT / "scripts"))
+import autoconfig as a  # noqa: E402
+import plan as p  # noqa: E402
+
+GIB = a.GIB
+
+
+def machine(ram_gib: float, vram_gib: float, limit_gib: float | None = None) -> a.Machine:
+    return a.Machine("cpu", 8, "x86_64", int(ram_gib * GIB), "gpu", int(vram_gib * GIB), "8.6",
+                     int(limit_gib * GIB) if limit_gib else None)
+
+
+@pytest.fixture(autouse=True)
+def _offline(monkeypatch: pytest.MonkeyPatch) -> None:
+    for key in ("QWEN_MODE", "QWEN_MODEL", "QWEN_QUANT", "QWEN_TE_QUANT", "QWEN_OFFLOAD"):
+        monkeypatch.delenv(key, raising=False)
+    # キャッシュの有無に左右されないように、どれも取得済みとみなす
+    monkeypatch.setattr(a, "local_gguf", lambda f, model=None: Path("/x") / f)
+    monkeypatch.setattr(a, "base_is_local", lambda: True)
+
+
+def members(res: dict, key: str) -> list[tuple[str, str, str]]:
+    return [(m["dit"], m["te"], m["offload"]) for m in res["sets"][key]["members"]]
+
+
+def test_anchor_is_setup_choice() -> None:
+    """基準の組は setup.sh（choose）がそのモードで選ぶ組と同じ。"""
+    m = machine(64, 16, limit_gib=43)
+    res = p.plan(m, ["accuracy", "balance"])
+    for mode in ("accuracy", "balance"):
+        c = a.choose(m, model="turbo", mode=mode, te_quant="auto")
+        for kind in ("te-fixed", "dit-fixed"):
+            an = res["sets"][f"{mode}:{kind}"]["anchor"]
+            assert (an["dit"], an["te"], an["offload"]) == (c.quant, c.te_quant, c.offload)
+
+
+def test_te_fixed_and_dit_fixed() -> None:
+    """① は TE が基準の組のまま DiT が替わり、② は DiT が基準の組のまま TE が替わる。"""
+    res = p.plan(machine(64, 16, limit_gib=43), ["balance"], same=False)
+    an = res["sets"]["balance:te-fixed"]["anchor"]
+    one = members(res, "balance:te-fixed")
+    two = members(res, "balance:dit-fixed")
+    assert {te for _, te, _ in one} == {an["te"]}
+    assert len({dit for dit, _, _ in one}) == len(one) > 1
+    assert {dit for dit, _, _ in two} == {an["dit"]}
+    assert len({te for _, te, _ in two}) == len(two) > 1
+    # 自動では選ばない IQ2 系も、収まれば測る。TE の GGUF の BF16 は測らない
+    assert "IQ2_XS" in {dit for dit, _, _ in one}
+    assert "BF16" not in {te for _, te, _ in two}
+
+
+def test_members_fit_budget_and_fastest_offload() -> None:
+    """どの組もその集合の予算に収まり、オフロード方式は収まるうち最も速いもの。"""
+    m = machine(64, 16, limit_gib=43)
+    res = p.plan(m, ["accuracy", "balance"])
+    for key, s in res["sets"].items():
+        b = a.budget(m, s["mode"])
+        for dit, te, off in members(res, key):
+            cs = [c for c in a.candidates(m, "turbo", mode=s["mode"], tes=[p.te_tuple(te)]) if c.quant == dit and c.fits]
+            assert cs, (key, dit, te)
+            assert off == min(cs, key=a.rank_key).offload
+            c = next(c for c in cs if c.offload == off)
+            assert c.ram_bytes <= b.ram_bytes and c.vram_bytes <= b.vram_bytes
+
+
+def test_same_quant_pairs() -> None:
+    """③ は DiT と TE が同じ量子化（BF16 は TE の safetensors）。"""
+    res = p.plan(machine(64, 16, limit_gib=43), ["balance"])
+    pairs = members(res, "same")
+    assert pairs
+    for dit, te, _ in pairs:
+        assert te == (a.TE_BASE if dit == "BF16" else dit)
+    assert res["sets"]["same"]["mode"] == "accuracy"
+
+
+def test_runs_are_deduplicated() -> None:
+    """同じ組が複数の集合に入っても、runs には 1 回だけ。入っていた集合はすべて残す。"""
+    res = p.plan(machine(64, 16, limit_gib=43), ["accuracy", "balance"])
+    keys = [(r["dit"], r["te"], r["offload"]) for r in res["runs"]]
+    assert len(keys) == len(set(keys))
+    total = sum(len(s["members"]) for s in res["sets"].values())
+    assert sum(len(r["sets"]) for r in res["runs"]) == total
+    assert any(len(r["sets"]) > 1 for r in res["runs"])
+
+
+def test_balance_anchor_not_extreme() -> None:
+    """片方を BF16 に固定して、もう片方が IQ2 系しか収まらない、ということにはならない（段 A を優先する）。"""
+    res = p.plan(machine(48, 12, limit_gib=38), ["balance"], same=False)
+    an = res["sets"]["balance:te-fixed"]["anchor"]
+    assert an["dit"] in a.TIER_A_DIT and an["te"] in a.TIER_A_TE
+
+
+def test_limit_is_budget_base() -> None:
+    """予算の基準はメモリ上限（--mem-high・--mem-max の小さいほう）。"""
+    assert p.parse_size("43G") == 43 * GIB
+    assert p.parse_size("512M") == 512 * 1024**2
+    assert p.parse_size("infinity") is None
+    res = p.plan(machine(64, 16, limit_gib=40), ["balance"], same=False)
+    assert res["sets"]["balance:te-fixed"]["budget"]["ram_gib"] == round(40 * 0.6, 1)
+
+
+def test_no_fit_is_recorded() -> None:
+    """予算に収まる組が無いモードは、理由を残して測らない。"""
+    res = p.plan(machine(8, 4), ["balance"], same=False)
+    assert res["sets"]["balance:te-fixed"]["error"]
+    assert res["runs"] == []

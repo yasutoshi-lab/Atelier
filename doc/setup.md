@@ -433,7 +433,8 @@ scripts/service.sh uninstall           # 止めて、unit を消す
 ├── package.json        # pnpm start:* の入口（依存は apps/web だけが持つ）
 ├── .github/ISSUE_TEMPLATE/ # issue のテンプレート（vLLM の構成に準拠）
 ├── bench/              # ベンチマーク（bench/README.md）
-│   ├── run.sh          # 計測の入口。収まる量子化×オフロード方式をすべて測る
+│   ├── run.sh          # 計測の入口。--mode の予算で選ぶ DiT × TE の組み合わせを測る（#106）
+│   ├── models.sh       # 計測に使うモデルの用意（HDD への取得・HDD からのコピー）
 │   ├── collect_env.sh  # 計測結果と一緒に残す環境情報（JSON）。issue 用は scripts/collect_env.sh
 │   ├── plan.py / measure.py / score.py / report.py # 組み合わせの決定・計測・集計・doc/benchmarks.md の生成
 │   ├── assets/         # 計測に使う参考画像
