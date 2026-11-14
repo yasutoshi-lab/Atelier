@@ -21,7 +21,8 @@ DiT の量子化・text encoder（TE）の量子化・オフロード方式の�
 3. 同じ段の中では、推定の画質（``quality``。生成の PSNR）の高い順。同じなら速いオフロード方式（none > te-layer > full-layer）
 
 見積もりの係数は、RTX 4090 Laptop（VRAM 16 GB・RAM 64 GB）の te-layer・full-layer の実測と、doc/quant-gguf.md の
-RTX 3060 12 GB・full-layer の 28 構成の実測から決めている（``estimate``）。参考画像の作業領域は none・te-layer の VRAM にだけ見込む。
+RTX 3060 12 GB・full-layer の 28 構成の実測から決めている（``estimate``）。te-layer の RAM には、#106 のベンチで
+見積もりより多かった分（最大 2.3 GiB）を見込む。参考画像の作業領域は none・te-layer の VRAM にだけ見込む。
 
 ``full-layer`` は ``plugin/`` の境界揃えパッチ（問題 4）が前提。これが無いと GGUF の Triton カーネルが
 ``misaligned address`` で落ちる。
@@ -227,6 +228,10 @@ REF_WORKSPACE = 6 * GIB
 RAM_BASE = int(6.5 * GIB)
 # full-layer の RAM 実測（Q8_0・1024×1024、プロセス＋共有メモリ 29.8 GiB）が、積み上げより 2.7 GiB 多かった分の補正
 RAM_FULL_LAYER_EXTRA = 3 * GIB
+# te-layer の RAM の補正（#108）。#106 のベンチ（RTX 4090 Laptop・te-layer の 9 組）で、実測が積み上げより
+# −0.1〜+2.3 GiB 多かった（DiT IQ2_S × TE BF16 で 23.7 GiB、積み上げ 21.4 GiB）。組によってばらつき、DiT の大きさとは
+# 比例しない（DiT Q8_0 × TE BF16 は 20.4 GiB で積み上げより少ない）ので、最大の差を切り上げた固定の値にする
+RAM_TE_LAYER_EXTRA = int(2.5 * GIB)
 # doc/quant-gguf.md の full-layer の RAM ピーク（MiB）。部品ごとの RAM をここから逆算し、ファイルの大きさからの値と
 # 比べて大きいほうを使う（RAM は量子化の大きさどおりには減らない。DiT の Q4_K_M・IQ4_XS などは大きさより多く使う）
 RAM_PEAK_BY_TE = {  # ① DiT = Q8_0
@@ -598,7 +603,7 @@ def estimate(
         ram = RAM_BASE
     elif offload == "te-layer":
         vram = dit_bytes + TE_REST + VAE + WORKSPACE + REF_WORKSPACE
-        ram = RAM_BASE + te_ram
+        ram = RAM_BASE + te_ram + RAM_TE_LAYER_EXTRA
     elif offload == "full-layer":
         # 常駐するのは DiT の層以外と、転送中・次の層の 2 層分。Q8_0・1024×1024 の実測 VRAM ピークは 6,561 MiB で、
         # この式（作業領域は te-layer の値を流用）は約 1.4 GiB 大きめに出る。その分で参考画像の作業領域もまかなえる

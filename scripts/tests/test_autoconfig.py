@@ -104,6 +104,21 @@ def test_ram_estimate_matches_measured_pairs() -> None:
         assert ram >= mib * a.MIB - 0.5 * GIB, q
 
 
+def test_te_layer_ram_covers_bench() -> None:
+    """te-layer の RAM の見積もりが、#106 のベンチ（RTX 4090 Laptop）の実測を下回らない（#108）。"""
+    m = a.get_model("turbo")
+    dit = {q: size for q, _, size in m.quants}
+    te = {t[0]: t for t in m.te_quants}
+    measured_mib = {  # (DiT, TE): RAM のピーク（文字からの生成・参考画像ありの大きいほう）
+        ("IQ2_S", None): 24305, ("IQ2_XS", None): 23984, ("IQ3_XXS", None): 24027,
+        ("IQ2_S", "Q8_0"): 17562, ("IQ2_XS", "Q8_0"): 15418, ("IQ3_XXS", "Q8_0"): 15498,
+        ("IQ3_XXS", "IQ3_XXS"): 11224, ("IQ2_S", "IQ2_S"): 9051, ("IQ2_XS", "IQ2_XS"): 9007,
+    }
+    for (d, t), mib in measured_mib.items():
+        _, ram = a.estimate(dit[d], "te-layer", te[t] if t else None, dit_quant=d)
+        assert ram >= mib * a.MIB, (d, t)
+
+
 def test_te_layer_reserves_reference_images() -> None:
     """VRAM 16 GB では、参考画像ありで VRAM 不足になる te-layer を選ばない。"""
     c = pick(machine(64, 16), mode="balance", quant="Q4_K_M")
