@@ -103,7 +103,8 @@ def autoconfig() -> dict | None:
         d = json.loads(out)
     except json.JSONDecodeError:
         return None
-    d.pop("gguf_path", None)  # ホームディレクトリのパスを含むので残さない
+    for key in ("gguf_path", "te_gguf_path"):
+        d.pop(key, None)  # ホームディレクトリのパスを含むので残さない
     return d
 
 
