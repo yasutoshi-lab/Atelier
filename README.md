@@ -25,7 +25,7 @@ NVIDIA GPU を 1 枚積んだ PC で動かし、同じ LAN の PC やスマー�
 - Linux（x86_64 / aarch64）
 - NVIDIA GPU（VRAM 8 GB 以上）と、CUDA 12.0 以上に対応したドライバ
 - RAM 32 GB 以上、ディスクの空き 40 GB ほど（大半はモデル）
-- [uv](https://docs.astral.sh/uv/)、Node 24 と pnpm 11（`corepack enable pnpm` で入る）、Docker と Compose v2
+- [uv](https://docs.astral.sh/uv/) 0.10.9 以上（古ければ `uv self update`）、Node 24 と pnpm 11（`corepack enable pnpm` で入る）、Docker と Compose v2
 
 ## クイックスタート
 

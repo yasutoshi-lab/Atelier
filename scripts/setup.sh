@@ -28,6 +28,9 @@ cd "$(dirname "$0")/.."
 VLLM_VERSION=0.32.0
 PYTHON_VERSION=3.12
 MIN_COMPUTE_CAP=8.0   # BF16 が必要（Ampere 以降）
+# これより古い uv は、--torch-backend cu129 で torchcodec を PyTorch のインデックスから取らず、
+# PyPI の CUDA 13 向けの版を入れてしまう（#117。0.10.8 以前で確認）
+MIN_UV_VERSION=0.10.9
 VENV=.venv
 
 VARIANT=""
@@ -61,6 +64,9 @@ GLIBC=$(getconf GNU_LIBC_VERSION 2>/dev/null | awk '{print $2}')
 ver_ge "$GLIBC" 2.28 || die "glibc $GLIBC は古すぎます（配布物は manylinux_2_28 以上）"
 
 command -v uv >/dev/null || die "uv が見つかりません（https://docs.astral.sh/uv/ の手順で入れてください）"
+UV_VERSION=$(uv --version | awk '{print $2}')
+ver_ge "$UV_VERSION" "$MIN_UV_VERSION" \
+  || die "uv $UV_VERSION は古すぎます（$MIN_UV_VERSION 以上が必要）。uv self update で更新してください（pip などで入れた uv は、入れた方法で更新）"
 TOOLKIT_NOTE="CUDA Toolkit は不要（CUDA ランタイムは .venv に入る）。必要なのは NVIDIA ドライバだけ。"
 nvidia_on_pci() {  # PCI に NVIDIA のディスプレイ／3D コントローラがあるか
   local d
@@ -147,6 +153,16 @@ if [[ $DRY_RUN -eq 1 ]]; then
   exit 0
 fi
 "${INSTALL[@]}"
+
+# 古い uv（#117）で作った .venv には、PyPI の CUDA 13 向けの torchcodec が入っていることがある。
+# 要件（torchcodec>=0.14）は満たすので上のインストールでは入れ替わらない。cu129 版でなければ入れ直す
+if [[ "$VARIANT" == cu129 ]]; then
+  TORCHCODEC=$("$VENV/bin/python" -c 'import importlib.metadata as m; print(m.version("torchcodec"))' 2>/dev/null || true)
+  if [[ -n "$TORCHCODEC" && "$TORCHCODEC" != *+cu129 ]]; then
+    echo "== torchcodec $TORCHCODEC は cu129 版ではないので入れ直す"
+    uv pip install --python "$VENV/bin/python" --torch-backend "$VARIANT" --reinstall-package torchcodec torchcodec
+  fi
+fi
 
 # ---- 確認と記録 -----------------------------------------------------------
 "$VENV/bin/python" - "$VARIANT" "$DRIVER" "$DRIVER_CUDA" "$INSTALL_KEY" <<'EOF'
