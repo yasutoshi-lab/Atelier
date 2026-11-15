@@ -12,6 +12,7 @@
 |---|---|---|---|---|---|---|
 | cortex-x925-cortex-a725_lpddr5-8533-128GiB_gb10-unified_CU130 | 20261115 | GB10（メモリ共有） | Cortex-X925 + Cortex-A725 | LPDDR5-8533・128 GiB（1 枚、OS から 121.7 GiB） | 580.178.04 | [summary](../bench/results/cortex-x925-cortex-a725_lpddr5-8533-128GiB_gb10-unified_CU130-20261115/summary.md)・[所見](../bench/results/cortex-x925-cortex-a725_lpddr5-8533-128GiB_gb10-unified_CU130-20261115/notes.md) |
 | i5-11400f_ddr4-3200-48GiB_rtx3060-12GiB_CU130 | 20261114 | RTX 3060 12 GiB（2 枚のうち 1 枚を使用） | 11th Gen Intel(R) Core(TM) i5-11400F @ 2.60GHz | DDR4-3200・48 GiB（4 枚、OS から 46.9 GiB） | 620.70.06 | [summary](../bench/results/i5-11400f_ddr4-3200-48GiB_rtx3060-12GiB_CU130-20261114/summary.md)・[所見](../bench/results/i5-11400f_ddr4-3200-48GiB_rtx3060-12GiB_CU130-20261114/notes.md) |
+| i7-8700_ddr4-2666-20GiB_rtx3050-8GiB_CU130 | 20261115 | RTX 3050 8 GiB | Intel(R) Core(TM) i7-8700 CPU @ 3.20GHz | DDR4-2666・20 GiB（2 枚、OS から 19.4 GiB） | 620.70.06 | [summary](../bench/results/i7-8700_ddr4-2666-20GiB_rtx3050-8GiB_CU130-20261115/summary.md)・[所見](../bench/results/i7-8700_ddr4-2666-20GiB_rtx3050-8GiB_CU130-20261115/notes.md) |
 | i9-14900hx_ddr5-4800-64GiB_rtx4090-laptop-16GiB_CU130 | 20261113 | RTX 4090 Laptop GPU 16 GiB | Intel(R) Core(TM) i9-14900HX | DDR5-4800・64 GiB（2 枚、OS から 62.5 GiB） | 580.95.05 | [summary](../bench/results/i9-14900hx_ddr5-4800-64GiB_rtx4090-laptop-16GiB_CU130-20261113/summary.md)・[所見](../bench/results/i9-14900hx_ddr5-4800-64GiB_rtx4090-laptop-16GiB_CU130-20261113/notes.md) |
 | ryzen-9-7950x_ddr5-5200-64GiB_rtx-a6000-48GiB_CU129 | 20261114 | RTX A6000 48 GiB | AMD Ryzen 9 7950X 16-Core Processor | DDR5-5200・64 GiB（2 枚、OS から 61.9 GiB） | 575.51.03 | [summary](../bench/results/ryzen-9-7950x_ddr5-5200-64GiB_rtx-a6000-48GiB_CU129-20261114/summary.md)・[所見](../bench/results/ryzen-9-7950x_ddr5-5200-64GiB_rtx-a6000-48GiB_CU129-20261114/notes.md) |
 | ryzen-threadripper-pro-7975wx_ddr5-5200-512GiB_rtx-pro-6000-blackwell-max-q-96GiB_CU129 | 20261114 | RTX PRO 6000 Blackwell Max-Q 96 GiB（2 枚のうち 1 枚を使用） | AMD Ryzen Threadripper PRO 7975WX 32-Cores | DDR5-5200・512 GiB（4 枚、OS から 503.2 GiB） | 575.51.03 | [summary](../bench/results/ryzen-threadripper-pro-7975wx_ddr5-5200-512GiB_rtx-pro-6000-blackwell-max-q-96GiB_CU129-20261114/summary.md)・[所見](../bench/results/ryzen-threadripper-pro-7975wx_ddr5-5200-512GiB_rtx-pro-6000-blackwell-max-q-96GiB_CU129-20261114/notes.md) |
@@ -26,6 +27,8 @@
 | cortex-x925-cortex-a725_lpddr5-8533-128GiB_gb10-unified_CU130 | balance | メモリ（RAM と VRAM で共有）28.2 GiB（メモリ上限 47.0 GiB の 60%） | DiT Q5_K_M × TE IQ3_S・none |
 | i5-11400f_ddr4-3200-48GiB_rtx3060-12GiB_CU130 | accuracy | RAM 36.8 GiB（メモリ上限 40.0 GiB の 92%）・VRAM 11.6 GiB（総容量 12.0 GiB の 97%） | DiT Q8_0 × TE BF16・full-layer |
 | i5-11400f_ddr4-3200-48GiB_rtx3060-12GiB_CU130 | balance | RAM 24.0 GiB（メモリ上限 40.0 GiB の 60%）・VRAM 11.6 GiB（総容量 12.0 GiB の 97%） | DiT Q8_0 × TE Q5_K_M・full-layer |
+| i7-8700_ddr4-2666-20GiB_rtx3050-8GiB_CU130 | accuracy | RAM 14.7 GiB（メモリ上限 16.0 GiB の 92%）・VRAM 7.8 GiB（総容量 8.0 GiB の 97%） | 測らない（エラー: --mode accuracy の予算（RAM 14.7 GiB（メモリ上限 16.0 GiB の 92%）・VRAM 7.8 GiB（総容量 8.0 GiB の 97%））に収まる組み合わせがありません。いちばん小さいもの（DiT Q5_K_M × TE IQ3_S・full-layer）でも RAM 17.4 GiB・VRAM 7.1 GiB 要ります。QWEN_QUANT・QWEN_TE_QUANT で小さい量子化を指定してください。見積もりは python3 scripts/autoconfig.py --mode accuracy で確認できます） |
+| i7-8700_ddr4-2666-20GiB_rtx3050-8GiB_CU130 | balance | RAM 9.6 GiB（メモリ上限 16.0 GiB の 60%）・VRAM 7.8 GiB（総容量 8.0 GiB の 97%） | 測らない（エラー: --mode balance の予算（RAM 9.6 GiB（メモリ上限 16.0 GiB の 60%）・VRAM 7.8 GiB（総容量 8.0 GiB の 97%））に収まる組み合わせがありません。いちばん小さいもの（DiT Q5_K_M × TE IQ3_S・full-layer）でも RAM 17.4 GiB・VRAM 7.1 GiB 要ります。--mode accuracy を試すか、QWEN_QUANT・QWEN_TE_QUANT で小さい量子化を指定してください。見積もりは python3 scripts/autoconfig.py --mode balance で確認できます） |
 | i9-14900hx_ddr5-4800-64GiB_rtx4090-laptop-16GiB_CU130 | accuracy | RAM 43.2 GiB（メモリ上限 47.0 GiB の 92%）・VRAM 15.5 GiB（総容量 16.0 GiB の 97%） | DiT BF16 × TE BF16・full-layer |
 | i9-14900hx_ddr5-4800-64GiB_rtx4090-laptop-16GiB_CU130 | balance | RAM 28.2 GiB（メモリ上限 47.0 GiB の 60%）・VRAM 15.5 GiB（総容量 16.0 GiB の 97%） | DiT Q8_0 × TE Q8_0・full-layer |
 | ryzen-9-7950x_ddr5-5200-64GiB_rtx-a6000-48GiB_CU129 | accuracy | RAM 43.2 GiB（メモリ上限 47.0 GiB の 92%）・VRAM 46.5 GiB（総容量 48.0 GiB の 97%） | DiT BF16 × TE BF16・none |
@@ -35,7 +38,7 @@
 
 ## text-to-image（8 ステップ・CFG 1）
 
-集合: ① は TE を基準の組に固定して DiT を替えたもの、② は DiT を固定して TE を替えたもの（モードごと）、③ は DiT と TE が同じ量子化の組。PSNR・SSIM は、端末ごとに推定の画質が最も高い組（「基準」。BF16 × BF16 が測れればそれ）と比べた値で、端末をまたいでは比べない。
+集合: ① は TE を基準の組に固定して DiT を替えたもの、② は DiT を固定して TE を替えたもの（モードごと）、③ は DiT と TE が同じ量子化の組、試しは予算によらず指定した組（予算外の試し測り）。PSNR・SSIM は、端末ごとに推定の画質が最も高い組（「基準」。BF16 × BF16 が測れればそれ）と比べた値で、端末をまたいでは比べない。
 
 | 端末 | 集合 | DiT | TE | オフロード | 1 枚（平均） | 1 ステップ | 枚/分 | 初回レイテンシ | VRAM ピーク | RAM ピーク | PSNR | SSIM | 失敗 |
 |---|---|---|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
@@ -107,6 +110,17 @@
 | i5-11400f_ddr4-3200-48GiB_rtx3060-12GiB_CU130 | balance ① | IQ2_XS | Q5_K_M | full-layer | 25.46 秒 | 2.416 秒 | 2.36 | 89.3 秒 | 5,057 MiB | 16,924 MiB | 18.31 dB | 0.7651 | 0/8 |
 | i5-11400f_ddr4-3200-48GiB_rtx3060-12GiB_CU130 | ③ | IQ2_XS | IQ2_XS | full-layer | 25.13 秒 | 2.419 秒 | 2.39 | 69.0 秒 | 5,047 MiB | 11,828 MiB | 16.85 dB | 0.7481 | 0/8 |
 | i5-11400f_ddr4-3200-48GiB_rtx3060-12GiB_CU130 | ③ | IQ2_S | IQ2_S | full-layer | 25.19 秒 | 2.428 秒 | 2.38 | 73.1 秒 | 5,073 MiB | 13,022 MiB | 18.19 dB | 0.7598 | 0/8 |
+| i7-8700_ddr4-2666-20GiB_rtx3050-8GiB_CU130 | 試し | IQ3_S | IQ3_S | full-layer | 36.44 秒 | 3.401 秒 | 1.65 | 127.8 秒 | 5,255 MiB | 15,893 MiB | 基準 | 基準 | 0/8 |
+| i7-8700_ddr4-2666-20GiB_rtx3050-8GiB_CU130 | 試し | IQ3_S | IQ2_XS | full-layer | 36.43 秒 | 3.411 秒 | 1.65 | 108.5 秒 | 5,129 MiB | 14,741 MiB | 22.89 dB | 0.8844 | 0/8 |
+| i7-8700_ddr4-2666-20GiB_rtx3050-8GiB_CU130 | 試し | IQ3_XXS | IQ3_XXS | full-layer | 36.0 秒 | 3.44 秒 | 1.67 | 124.9 秒 | 5,091 MiB | 13,042 MiB | 20.28 dB | 0.8366 | 0/8 |
+| i7-8700_ddr4-2666-20GiB_rtx3050-8GiB_CU130 | 試し | IQ3_XXS | IQ2_XS | full-layer | 35.75 秒 | 3.44 秒 | 1.68 | 115.8 秒 | 5,059 MiB | 14,358 MiB | 18.96 dB | 0.8045 | 0/8 |
+| i7-8700_ddr4-2666-20GiB_rtx3050-8GiB_CU130 | 試し | IQ2_XS | IQ4_XS | full-layer | 36.06 秒 | 3.44 秒 | 1.66 | 121.1 秒 | 5,123 MiB | 14,899 MiB | 19.72 dB | 0.8122 | 0/8 |
+| i7-8700_ddr4-2666-20GiB_rtx3050-8GiB_CU130 | 試し | IQ2_XS | IQ3_S | full-layer | 35.98 秒 | 3.44 秒 | 1.67 | 121.2 秒 | 5,083 MiB | 13,340 MiB | 19.96 dB | 0.8165 | 0/8 |
+| i7-8700_ddr4-2666-20GiB_rtx3050-8GiB_CU130 | 試し | IQ2_XS | IQ3_XXS | full-layer | 35.87 秒 | 3.44 秒 | 1.67 | 112.9 秒 | 4,989 MiB | 13,044 MiB | 19.35 dB | 0.8029 | 0/8 |
+| i7-8700_ddr4-2666-20GiB_rtx3050-8GiB_CU130 | 試し | IQ2_S | IQ2_XS | full-layer | 35.85 秒 | 3.45 秒 | 1.67 | 100.9 秒 | 5,035 MiB | 14,503 MiB | 20.26 dB | 0.8226 | 0/8 |
+| i7-8700_ddr4-2666-20GiB_rtx3050-8GiB_CU130 | ③・試し | IQ2_XS | IQ2_XS | full-layer | 35.74 秒 | 3.44 秒 | 1.68 | 98.8 秒 | 5,019 MiB | 12,253 MiB | 18.52 dB | 0.791 | 0/8 |
+| i7-8700_ddr4-2666-20GiB_rtx3050-8GiB_CU130 | 試し | IQ2_S | IQ2_S | full-layer | 35.87 秒 | 3.45 秒 | 1.67 | 115.9 秒 | 5,047 MiB | 13,331 MiB | 20.09 dB | 0.8214 | 0/8 |
+| i7-8700_ddr4-2666-20GiB_rtx3050-8GiB_CU130 | 試し | IQ2_XS | IQ2_S | full-layer | 35.81 秒 | 3.44 秒 | 1.68 | 106.9 秒 | 4,969 MiB | 10,804 MiB | 19.2 dB | 0.7976 | 0/8 |
 | i9-14900hx_ddr5-4800-64GiB_rtx4090-laptop-16GiB_CU130 | accuracy ①・accuracy ②・③ | BF16 | BF16 | full-layer | 9.7 秒 | 0.782 秒 | 6.18 | 78.8 秒 | 7,245 MiB | 38,342 MiB | 基準 | 基準 | 0/8 |
 | i9-14900hx_ddr5-4800-64GiB_rtx4090-laptop-16GiB_CU130 | accuracy ① | Q8_0 | BF16 | full-layer | 10.34 秒 | 0.916 秒 | 5.81 | 61.2 秒 | 6,553 MiB | 33,375 MiB | 39.13 dB | 0.9816 | 0/8 |
 | i9-14900hx_ddr5-4800-64GiB_rtx4090-laptop-16GiB_CU130 | accuracy ① | Q6_K | BF16 | full-layer | 10.38 秒 | 0.919 秒 | 5.78 | 55.4 秒 | 6,503 MiB | 32,369 MiB | 32.08 dB | 0.9593 | 0/8 |
@@ -210,7 +224,7 @@
 
 ## 参考画像 1 枚（8 ステップ・CFG 1）
 
-集合: ① は TE を基準の組に固定して DiT を替えたもの、② は DiT を固定して TE を替えたもの（モードごと）、③ は DiT と TE が同じ量子化の組。PSNR・SSIM は、端末ごとに推定の画質が最も高い組（「基準」。BF16 × BF16 が測れればそれ）と比べた値で、端末をまたいでは比べない。
+集合: ① は TE を基準の組に固定して DiT を替えたもの、② は DiT を固定して TE を替えたもの（モードごと）、③ は DiT と TE が同じ量子化の組、試しは予算によらず指定した組（予算外の試し測り）。PSNR・SSIM は、端末ごとに推定の画質が最も高い組（「基準」。BF16 × BF16 が測れればそれ）と比べた値で、端末をまたいでは比べない。
 
 | 端末 | 集合 | DiT | TE | オフロード | 1 枚（平均） | 1 ステップ | 枚/分 | 初回レイテンシ | VRAM ピーク | RAM ピーク | PSNR | SSIM | 失敗 |
 |---|---|---|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
@@ -282,6 +296,17 @@
 | i5-11400f_ddr4-3200-48GiB_rtx3060-12GiB_CU130 | balance ① | IQ2_XS | Q5_K_M | full-layer | 39.63 秒 | 3.08 秒 | 1.51 | — | 6,673 MiB | 17,103 MiB | 22.28 dB | 0.9006 | 0/4 |
 | i5-11400f_ddr4-3200-48GiB_rtx3060-12GiB_CU130 | ③ | IQ2_XS | IQ2_XS | full-layer | 33.04 秒 | 3.08 秒 | 1.82 | — | 6,331 MiB | 12,011 MiB | 22.53 dB | 0.8894 | 0/4 |
 | i5-11400f_ddr4-3200-48GiB_rtx3060-12GiB_CU130 | ③ | IQ2_S | IQ2_S | full-layer | 33.11 秒 | 3.1 秒 | 1.81 | — | 6,297 MiB | 13,201 MiB | 22.64 dB | 0.9102 | 0/4 |
+| i7-8700_ddr4-2666-20GiB_rtx3050-8GiB_CU130 | 試し | IQ3_S | IQ3_S | full-layer | 47.6 秒 | 4.32 秒 | 1.26 | — | 6,673 MiB | 16,070 MiB | 基準 | 基準 | 0/4 |
+| i7-8700_ddr4-2666-20GiB_rtx3050-8GiB_CU130 | 試し | IQ3_S | IQ2_XS | full-layer | 47.57 秒 | 4.312 秒 | 1.26 | — | 6,637 MiB | 14,925 MiB | 32.94 dB | 0.9745 | 0/4 |
+| i7-8700_ddr4-2666-20GiB_rtx3050-8GiB_CU130 | 試し | IQ3_XXS | IQ3_XXS | full-layer | 47.65 秒 | 4.36 秒 | 1.26 | — | 6,313 MiB | 13,285 MiB | 29.8 dB | 0.9653 | 0/4 |
+| i7-8700_ddr4-2666-20GiB_rtx3050-8GiB_CU130 | 試し | IQ3_XXS | IQ2_XS | full-layer | 46.98 秒 | 4.36 秒 | 1.28 | — | 6,361 MiB | 14,542 MiB | 29.34 dB | 0.9603 | 0/4 |
+| i7-8700_ddr4-2666-20GiB_rtx3050-8GiB_CU130 | 試し | IQ2_XS | IQ4_XS | full-layer | 46.95 秒 | 4.37 秒 | 1.28 | — | 6,575 MiB | 15,080 MiB | 23.82 dB | 0.9151 | 0/4 |
+| i7-8700_ddr4-2666-20GiB_rtx3050-8GiB_CU130 | 試し | IQ2_XS | IQ3_S | full-layer | 46.98 秒 | 4.37 秒 | 1.28 | — | 6,515 MiB | 13,523 MiB | 24.12 dB | 0.9155 | 0/4 |
+| i7-8700_ddr4-2666-20GiB_rtx3050-8GiB_CU130 | 試し | IQ2_XS | IQ3_XXS | full-layer | 46.88 秒 | 4.37 秒 | 1.28 | — | 6,283 MiB | 13,231 MiB | 23.59 dB | 0.9119 | 0/4 |
+| i7-8700_ddr4-2666-20GiB_rtx3050-8GiB_CU130 | 試し | IQ2_S | IQ2_XS | full-layer | 47.08 秒 | 4.38 秒 | 1.27 | — | 6,325 MiB | 14,686 MiB | 25.88 dB | 0.936 | 0/4 |
+| i7-8700_ddr4-2666-20GiB_rtx3050-8GiB_CU130 | ③・試し | IQ2_XS | IQ2_XS | full-layer | 46.95 秒 | 4.36 秒 | 1.28 | — | 6,303 MiB | 12,440 MiB | 23.94 dB | 0.9067 | 0/4 |
+| i7-8700_ddr4-2666-20GiB_rtx3050-8GiB_CU130 | 試し | IQ2_S | IQ2_S | full-layer | 46.95 秒 | 4.375 秒 | 1.28 | — | 6,269 MiB | 13,513 MiB | 24.99 dB | 0.936 | 0/4 |
+| i7-8700_ddr4-2666-20GiB_rtx3050-8GiB_CU130 | 試し | IQ2_XS | IQ2_S | full-layer | 46.89 秒 | 4.37 秒 | 1.28 | — | 6,255 MiB | 10,987 MiB | 20.63 dB | 0.897 | 0/4 |
 | i9-14900hx_ddr5-4800-64GiB_rtx4090-laptop-16GiB_CU130 | accuracy ①・accuracy ②・③ | BF16 | BF16 | full-layer | 12.42 秒 | 1.045 秒 | 4.83 | — | 8,603 MiB | 38,517 MiB | 基準 | 基準 | 0/4 |
 | i9-14900hx_ddr5-4800-64GiB_rtx4090-laptop-16GiB_CU130 | accuracy ① | Q8_0 | BF16 | full-layer | 13.42 秒 | 1.225 秒 | 4.47 | — | 8,405 MiB | 33,552 MiB | 50.14 dB | 0.9976 | 0/4 |
 | i9-14900hx_ddr5-4800-64GiB_rtx4090-laptop-16GiB_CU130 | accuracy ① | Q6_K | BF16 | full-layer | 13.55 秒 | 1.24 秒 | 4.43 | — | 8,355 MiB | 32,542 MiB | 45.52 dB | 0.9953 | 0/4 |
