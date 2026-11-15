@@ -28,7 +28,7 @@ def _offline(monkeypatch: pytest.MonkeyPatch) -> None:
         monkeypatch.delenv(key, raising=False)
     # キャッシュの有無に左右されないように、どれも取得済みとみなす
     monkeypatch.setattr(a, "local_gguf", lambda f, model=None: Path("/x") / f)
-    monkeypatch.setattr(a, "base_is_local", lambda: True)
+    monkeypatch.setattr(a, "base_is_local", lambda model=None: True)
 
 
 def members(res: dict, key: str) -> list[tuple[str, str, str]]:
@@ -81,7 +81,7 @@ def test_same_quant_pairs() -> None:
     pairs = members(res, "same")
     assert pairs
     for dit, te, _ in pairs:
-        assert te == (a.TE_BASE if dit == "BF16" else dit)
+        assert te == dit
     assert res["sets"]["same"]["mode"] == "accuracy"
 
 

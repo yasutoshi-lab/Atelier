@@ -40,7 +40,9 @@ def parse_args() -> argparse.Namespace:
     p.add_argument("--prompt", help="生成プロンプト。--prompt-file と排他")
     p.add_argument("--prompt-file", type=Path, help="1 行 1 プロンプトのテキストファイル（# 始まりと空行は無視）")
     p.add_argument("--negative-prompt", default=None)
-    p.add_argument("--base-model", default=DEFAULT_BASE_MODEL)
+    p.add_argument("--base-model", default=DEFAULT_BASE_MODEL,
+                   help="パイプラインのディレクトリかリポジトリ名。既定はベースモデルの設定類と GGUF のリポジトリの VAE を"
+                   "並べたもの（autoconfig.pipeline_dir）")
     p.add_argument(
         "--model",
         default=os.environ.get("QWEN_MODEL") or autoconfig.DEFAULT_MODEL,
@@ -125,32 +127,30 @@ def load_prompts(args: argparse.Namespace) -> list[str]:
     return prompts
 
 
-def resolve_base_model(repo_or_path: str) -> str:
-    """ベースモデルを HF キャッシュ内のスナップショットのパスに解決する。
+def resolve_base_model(repo_or_path: str, model: str) -> str:
+    """パイプラインのディレクトリ（ローカルのパス）に解決する。
 
     vLLM-Omni はリポジトリ名を渡されるとリポジトリ全体を取得しようとし、使わない BF16 の
     transformer（約 14GB）までダウンロードする（オフライン時は不足としてエラーになる）。
-    ローカルパスを渡すとこの処理が飛ばされるので、``download.sh`` で取得した範囲の
-    スナップショットのパスを返す。
+    ローカルパスを渡すとこの処理が飛ばされるので、``download.sh`` で取得したファイルを並べたディレクトリを返す。
 
     Args:
-        repo_or_path: HF リポジトリ名またはローカルパス。
+        repo_or_path: HF リポジトリ名またはローカルパス。既定のベースモデルなら ``autoconfig.pipeline_dir``。
+        model: ``autoconfig.MODELS`` の名前。
 
     Returns:
-        str: ローカルのスナップショットディレクトリ。
+        str: ローカルのディレクトリ。
 
     Raises:
-        huggingface_hub.errors.LocalEntryNotFoundError: キャッシュに必要なファイルが無い場合。
+        SystemExit: キャッシュに必要なファイルが無い場合。
     """
     if Path(repo_or_path).exists():
         return repo_or_path
+    if repo_or_path == autoconfig.BASE_REPO:
+        return str(autoconfig.pipeline_dir(model))
     from huggingface_hub import snapshot_download
 
-    return snapshot_download(
-        repo_or_path,
-        ignore_patterns=["transformer/*.safetensors", "assets/*"],
-        local_files_only=True,
-    )
+    return snapshot_download(repo_or_path, ignore_patterns=autoconfig.BASE_IGNORE, local_files_only=True)
 
 
 def build_omni(args: argparse.Namespace) -> Any:
@@ -168,7 +168,7 @@ def build_omni(args: argparse.Namespace) -> Any:
     from vllm_omni import Omni
 
     kwargs: dict[str, Any] = {
-        "model": resolve_base_model(args.base_model),
+        "model": resolve_base_model(args.base_model, args.model),
         "quantization_config": {"method": "gguf", "gguf_model": args.gguf},
         "vae_use_tiling": not args.no_vae_tiling,
     }

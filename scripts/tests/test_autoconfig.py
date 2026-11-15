@@ -58,12 +58,12 @@ def test_unknown_mode() -> None:
     [
         # RAM 48 GiB・VRAM 12 GB: balance は TE を GGUF にし、accuracy は BF16 × BF16
         (46.9, 12, "balance", ("Q8_0", "Q8_0", "full-layer")),
-        (46.9, 12, "accuracy", ("BF16", a.TE_BASE, "full-layer")),
+        (46.9, 12, "accuracy", ("BF16", "BF16", "full-layer")),
         # RAM 32 GiB: 段 A に収まらなければ、DiT は Q6_K に残して TE を削る
         (32, 8, "balance", ("Q6_K", "IQ3_S", "full-layer")),
         (32, 8, "accuracy", ("Q8_0", "Q8_0", "full-layer")),
         # VRAM が十分なら転送の無い none
-        (500, 96, "balance", ("BF16", a.TE_BASE, "none")),
+        (500, 96, "balance", ("BF16", "BF16", "none")),
     ],
 )
 def test_choice_by_mode(ram: float, vram: float, mode: str, expected: tuple[str, str, str]) -> None:
@@ -126,8 +126,18 @@ def test_te_layer_reserves_reference_images() -> None:
 
 
 def test_fixed_parts_are_respected() -> None:
+    c = pick(machine(64, 16), mode="balance", quant="Q8_0", te_quant="Q6_K")
+    assert (c.quant, c.te_quant) == ("Q8_0", "Q6_K")
+
+
+def test_turbo_te_bf16_is_gguf() -> None:
+    """Turbo 版の TE の BF16 は GGUF（ベースモデルの safetensors は使わない）。旧名の BF16-safetensors も GGUF の BF16。"""
+    assert a.te_options("turbo")[0] == next(t for t in a.get_model("turbo").te_quants if t[0] == "BF16")
+    assert None not in a.te_options("turbo")
+    for name in (a.TE_BASE, "BF16", ""):
+        assert a.te_quant_choice("turbo", name)[1] == "text_encoder/TE-BF16.gguf"
     c = pick(machine(64, 16), mode="balance", quant="Q8_0", te_quant=a.TE_BASE)
-    assert (c.quant, c.te_quant) == ("Q8_0", a.TE_BASE)
+    assert (c.quant, c.te_quant, c.te_file) == ("Q8_0", "BF16", "text_encoder/TE-BF16.gguf")
 
 
 def test_fixed_combo_over_budget_stops() -> None:
@@ -158,10 +168,87 @@ def test_uc_keeps_base_te() -> None:
 
 
 def test_local_only_picks_from_cache(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
-    have = {"transformer/DiT-Q6_K.gguf", "text_encoder/TE-Q8_0.gguf"}
+    shared = {f for f, _ in a.get_model("turbo").shared_files}
+    have = {"transformer/DiT-Q6_K.gguf", "text_encoder/TE-Q8_0.gguf", *shared}
     monkeypatch.setattr(a, "local_gguf", lambda f, model=None: tmp_path / f if f in have else None)
     c = pick(machine(46.9, 12), mode="balance", local_only=True)
     assert (c.quant, c.te_quant) == ("Q6_K", "Q8_0")
+    # TE のビジョン部・VAE が無ければ、起動の前に止める
+    have -= {a.MMPROJ_FILE}
+    with pytest.raises(SystemExit, match="mmproj-F16.gguf"):
+        pick(machine(46.9, 12), mode="balance", local_only=True)
+
+
+def test_base_ignore_by_model() -> None:
+    """Turbo 版はベースモデルから設定類だけを取る。UC 版は text encoder・VAE も取る。"""
+    turbo, uc = a.base_ignore("turbo"), a.base_ignore("uc")
+    assert {"text_encoder/*.safetensors", "vae/*.safetensors"} <= set(turbo)
+    assert "text_encoder/*.safetensors" not in uc and "vae/*.safetensors" not in uc
+    assert "transformer/*.safetensors" in turbo and "transformer/*.safetensors" in uc
+
+
+def _fake_caches(tmp_path: Path) -> tuple[Path, Path]:
+    base = tmp_path / "base"
+    for f in ("model_index.json", "processor/tokenizer.json", "scheduler/scheduler_config.json",
+              "text_encoder/config.json", "transformer/config.json", "vae/config.json"):
+        (base / f).parent.mkdir(parents=True, exist_ok=True)
+        (base / f).write_text("{}")
+    snap = tmp_path / "gguf"
+    for f, _ in a.get_model("turbo").shared_files:
+        (snap / f).parent.mkdir(parents=True, exist_ok=True)
+        (snap / f).write_text("x")
+    return base, snap
+
+
+def test_pipeline_dir_uses_gguf_vae(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    base, snap = _fake_caches(tmp_path)
+    monkeypatch.setattr(a, "base_snapshot", lambda model=None: str(base))
+    monkeypatch.setattr(a, "gguf_snapshot", lambda model=None: snap)
+    monkeypatch.setattr(a, "local_gguf", lambda f, model=None: snap / f if (snap / f).is_file() else None)
+    root = tmp_path / "pipelines"
+    d = a.pipeline_dir("turbo", root=root)
+    assert d == root / "turbo"
+    assert (d / "vae").resolve() == (snap / "vae").resolve()
+    assert (d / "processor").resolve() == (base / "processor").resolve()
+    assert sorted(e.name for e in d.iterdir()) == sorted(e.name for e in base.iterdir())
+    # 同じ内容ならそのまま使う（作り直さない）
+    inode = d.stat().st_ino
+    assert a.pipeline_dir("turbo", root=root).stat().st_ino == inode
+    # DiT だけ差し替えたものは別のディレクトリ。作業用の一時ディレクトリは残さない
+    t = tmp_path / "official-transformer"
+    t.mkdir()
+    d2 = a.pipeline_dir("turbo", str(t), root=root)
+    assert (d2 / "transformer").resolve() == t.resolve() and (d2 / "vae").resolve() == (snap / "vae").resolve()
+    assert sorted(e.name for e in root.iterdir()) == ["turbo", "turbo-transformer"]
+    # 中身が変わったら置き換える
+    monkeypatch.setattr(a, "base_snapshot", lambda model=None: str(tmp_path / "base2"))
+    import shutil as _sh
+    _sh.copytree(base, tmp_path / "base2")
+    d3 = a.pipeline_dir("turbo", root=root)
+    assert (d3 / "processor").resolve() == (tmp_path / "base2" / "processor").resolve()
+    assert sorted(e.name for e in root.iterdir()) == ["turbo", "turbo-transformer"]
+
+
+def test_pipeline_dir_stops_without_shared_files(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    base, snap = _fake_caches(tmp_path)
+    (snap / "vae" / "config.json").unlink()
+    monkeypatch.setattr(a, "base_snapshot", lambda model=None: str(base))
+    monkeypatch.setattr(a, "gguf_snapshot", lambda model=None: snap)
+    monkeypatch.setattr(a, "local_gguf", lambda f, model=None: snap / f if (snap / f).is_file() else None)
+    with pytest.raises(SystemExit, match="vae/config.json"):
+        a.pipeline_dir("turbo", root=tmp_path / "pipelines")
+
+
+def test_download_plan_counts_shared_files(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    m = a.get_model("turbo")
+    have = {"transformer/DiT-Q8_0.gguf", "text_encoder/TE-Q8_0.gguf"}
+    monkeypatch.setattr(a, "local_gguf", lambda f, model=None: tmp_path / f if f in have else None)
+    monkeypatch.setattr(a, "base_is_local", lambda model=None: True)
+    monkeypatch.setattr(a, "hf_cache_dir", lambda: tmp_path)
+    c = pick(machine(64, 16), mode="balance", quant="Q8_0", te_quant="Q8_0")
+    plan = a.download_plan(c, m)
+    assert plan["gguf_needed"] == 1
+    assert plan["gguf_bytes"] == 7_687_164_960 + sum(size for _, size in m.shared_files)
 
 
 def test_candidates_without_mode_use_total_capacity() -> None:

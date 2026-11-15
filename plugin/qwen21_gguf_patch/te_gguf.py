@@ -9,7 +9,11 @@ BF16 の TE（16.4GB）を読む代わりに、次のように組み立てる。
   そのまま持たせる。計算は vllm-gguf-plugin の ``_fused_mul_mat_gguf``（トークン数に応じて量子化のままの GEMV・GEMM か、
   dequant → GEMM を選ぶ）
 - 埋め込み・norm など線形層以外は、GGUF から BF16 に戻して入れる
-- ビジョン部（``model.visual.*``）は量子化しない設計（vLLM-Omni と同じ）なので、元の safetensors から BF16 で読む
+- ビジョン部（``model.visual.*``）は量子化しない設計（vLLM-Omni と同じ）。llama.cpp の mmproj（``mmproj-F16.gguf``。
+  TE の GGUF と同じディレクトリか、環境変数 ``QWEN_TE_MMPROJ``）から BF16 に戻して入れる。mmproj が無ければ、
+  ベースモデルの ``text_encoder/*.safetensors`` から読む。
+  mmproj の重みは F16 なので、ベースモデルの BF16 と比べて、絶対値が F16 の正規化数より小さい要素だけが最大 3e-8 ずれる
+  （バイアス・norm などの F32 のテンソルは一致する）。設定（``config.json``）はベースモデルの ``text_encoder/`` から読む
 
 GGUF のテンソル名は gguf-py の対応表（``MODEL_ARCH.QWEN3VL``）で HF の名前に戻す。llama.cpp の変換は Qwen3 系の
 q・k を並べ替えない（NEOX 形式の RoPE）ので、値はそのまま使える。
@@ -26,6 +30,15 @@ import numpy as np
 logger = logging.getLogger(__name__)
 
 ENV_TE_GGUF = "QWEN_TE_GGUF"
+ENV_TE_MMPROJ = "QWEN_TE_MMPROJ"
+MMPROJ_NAME = "mmproj-F16.gguf"
+
+# mmproj（llama.cpp の clip。Qwen3-VL）のテンソル名。HF の ``model.visual.`` 以下の名前 → GGUF の名前
+_MMPROJ_BLOCK = {"attn.qkv": "attn_qkv", "attn.proj": "attn_out", "mlp.linear_fc1": "ffn_up",
+                 "mlp.linear_fc2": "ffn_down", "norm1": "ln1", "norm2": "ln2"}
+_MMPROJ_DEEPSTACK = {"linear_fc1": "fc1", "linear_fc2": "fc2", "norm": "norm"}
+_MMPROJ_OTHER = {"patch_embed.proj": "v.patch_embd", "pos_embed": "v.position_embd",
+                 "merger.linear_fc1": "mm.0", "merger.linear_fc2": "mm.2", "merger.norm": "v.post_ln"}
 
 # 受け付けない量子化の型。IQ3_S は vllm-gguf-plugin 0.0.5 の CUDA カーネルの表が誤っているが、
 # dequant と行列積の両方を Triton 版に替えるパッチ（__init__.py の問題 7）で正しく計算できるので、受け付ける
@@ -62,6 +75,86 @@ def _gguf_linear_class():
             return f"in_features={self.in_features}, out_features={self.out_features}, qweight_type={self.qweight_type}"
 
     return GGUFLinear
+
+
+def mmproj_path(gguf_path: str) -> str | None:
+    """ビジョン部の mmproj のパス（``QWEN_TE_MMPROJ``、無ければ TE の GGUF と同じディレクトリの ``mmproj-F16.gguf``）。"""
+    path = os.environ.get(ENV_TE_MMPROJ, "").strip()
+    if path:
+        return path
+    path = os.path.join(os.path.dirname(gguf_path), MMPROJ_NAME)
+    return path if os.path.isfile(path) else None
+
+
+def mmproj_name(hf_name: str, deepstack_indexes) -> str | None:
+    """ビジョン部の HF のパラメータ名（``model.visual.`` から）→ mmproj のテンソル名。対応しなければ None。
+
+    deepstack の merger は、HF ではリストの番号、mmproj では取り出す層の番号（``deepstack_visual_indexes``）で並ぶ。
+    patch_embed の Conv3d の重みは、時間方向の 2 枚を ``v.patch_embd.weight`` と ``.weight.1`` に分けて持つ（呼び出し側で積む）。
+    """
+    import re
+
+    if not hf_name.startswith("model.visual."):
+        return None
+    base, _, suffix = hf_name.removeprefix("model.visual.").rpartition(".")
+    if m := re.fullmatch(r"blocks\.(\d+)\.(.+)", base):
+        g = _MMPROJ_BLOCK.get(m.group(2))
+        return f"v.blk.{m.group(1)}.{g}.{suffix}" if g else None
+    if m := re.fullmatch(r"deepstack_merger_list\.(\d+)\.(.+)", base):
+        g = _MMPROJ_DEEPSTACK.get(m.group(2))
+        i = int(m.group(1))
+        return f"v.deepstack.{deepstack_indexes[i]}.{g}.{suffix}" if g and i < len(deepstack_indexes) else None
+    g = _MMPROJ_OTHER.get(base)
+    return f"{g}.{suffix}" if g else None
+
+
+def _gguf_float(t):
+    """量子化していない GGUF のテンソル（F32・F16・BF16）を float32 の numpy 配列にする。"""
+    import gguf
+
+    arr = np.array(t.data)
+    if gguf.GGMLQuantizationType(t.tensor_type) == gguf.GGMLQuantizationType.BF16:
+        return (arr.view(np.uint16).astype(np.uint32) << 16).view(np.float32)
+    return arr.astype(np.float32)
+
+
+def load_visual_from_mmproj(te, path: str, config) -> int:
+    """mmproj からビジョン部の重みを入れる。入れたテンソルの数を返す。"""
+    import gguf
+    import torch
+
+    reader = gguf.GGUFReader(path)
+    arch = reader.fields["general.architecture"].contents()
+    proj = reader.fields.get("clip.projector_type")
+    if arch != "clip" or (proj is not None and proj.contents() != "qwen3vl_merger"):
+        raise ValueError(f"{ENV_TE_MMPROJ}: Qwen3-VL の mmproj ではない（{arch}・{proj.contents() if proj else None}）: {path}")
+    tensors = {t.name: t for t in reader.tensors}
+    deepstack = list(getattr(config.vision_config, "deepstack_visual_indexes", []) or [])
+    params = dict(te.named_parameters())
+    n = 0
+    for name, p in params.items():
+        if not name.startswith("model.visual."):
+            continue
+        g = mmproj_name(name, deepstack)
+        if g is None:
+            raise ValueError(f"{ENV_TE_MMPROJ}: mmproj の名前に対応しないビジョン部のテンソル: {name}")
+        shape = tuple(p.shape)
+        if name == "model.visual.patch_embed.proj.weight":
+            # (out, in, t, h, w)。mmproj は t ごとに (out, in, h, w) の 2 枚
+            parts = [tensors.get(g), tensors.get(g + ".1")]
+            if None in parts or shape[2] != 2:
+                raise ValueError(f"{ENV_TE_MMPROJ}: patch_embed の重みの形が想定と違う: {name} {shape}")
+            planes = [_gguf_float(t).reshape(shape[0], shape[1], shape[3], shape[4]) for t in parts]
+            value = np.stack(planes, axis=2)
+        else:
+            if g not in tensors:
+                raise ValueError(f"{ENV_TE_MMPROJ}: mmproj に無いテンソル: {g}（{name}）")
+            value = _gguf_float(tensors[g])
+        if value.size != int(np.prod(shape)):
+            raise ValueError(f"{ENV_TE_MMPROJ}: 形が合わない {name}: {value.shape} vs {shape}")
+        _set_tensor(te, name, torch.from_numpy(np.ascontiguousarray(value).reshape(shape)).to(torch.bfloat16))
+        n += 1
+    return n
 
 
 def _hf_to_gguf_names(hf_names, n_layers: int) -> dict[str, str]:
@@ -169,20 +262,27 @@ def build_text_encoder(gguf_path: str, model: str, subfolder: str = "text_encode
             raise ValueError(f"{ENV_TE_GGUF}: 形が合わない {name}: {tuple(value.shape)} vs {expected}")
         _set_tensor(te, name, value.reshape(expected).contiguous())
 
-    # ビジョン部は元の safetensors から（BF16）
+    # ビジョン部は mmproj から。無ければベースモデルの safetensors から（BF16）
     n_visual = 0
-    for f in sorted(glob.glob(os.path.join(te_dir, "*.safetensors"))):
-        with safe_open(f, "pt") as h:
-            for key in h.keys():
-                if key.startswith("model.visual.") and key in params:
-                    _set_tensor(te, key, h.get_tensor(key).to(torch.bfloat16))
-                    n_visual += 1
+    mmproj = mmproj_path(gguf_path)
+    if mmproj:
+        n_visual = load_visual_from_mmproj(te, mmproj, config)
+        visual_src = os.path.basename(mmproj)
+    else:
+        visual_src = "safetensors"
+        for f in sorted(glob.glob(os.path.join(te_dir, "*.safetensors"))):
+            with safe_open(f, "pt") as h:
+                for key in h.keys():
+                    if key.startswith("model.visual.") and key in params:
+                        _set_tensor(te, key, h.get_tensor(key).to(torch.bfloat16))
+                        n_visual += 1
 
     left = [n for n, p in te.named_parameters() if p.is_meta]
     if left:
-        raise ValueError(f"{ENV_TE_GGUF}: 重みが入らなかったパラメータがある（{len(left)} 個、例: {left[:3]}）")
+        hint = "" if mmproj else f"（ビジョン部は {MMPROJ_NAME} を TE の GGUF と同じディレクトリに置くか、{ENV_TE_MMPROJ} で指定する）"
+        raise ValueError(f"{ENV_TE_GGUF}: 重みが入らなかったパラメータがある（{len(left)} 個、例: {left[:3]}）{hint}")
     logger.info(
-        "qwen21_gguf_patch: built text encoder from GGUF %s (quantized linear %d, visual tensors %d)",
-        os.path.basename(gguf_path), n_quant, n_visual,
+        "qwen21_gguf_patch: built text encoder from GGUF %s (quantized linear %d, visual tensors %d from %s)",
+        os.path.basename(gguf_path), n_quant, n_visual, visual_src,
     )
     return te

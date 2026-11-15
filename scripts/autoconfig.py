@@ -39,8 +39,12 @@ RTX 3060 12 GB・full-layer の 28 構成の実測から決めている（``esti
 
 環境変数 ``QWEN_QUANT``（DiT）・``QWEN_TE_QUANT``（TE）・``QWEN_OFFLOAD`` で固定すると、固定していない部分だけを選ぶ。
 固定した組み合わせでも予算に収まらなければ止める（終了コード 1）。別の量子化に落としてやり直すことはしない（#104 で検討）。
-``QWEN_TE_QUANT`` は TE の GGUF の量子化（Turbo 版のみ。``Q8_0`` など）か、ベースモデルの BF16（safetensors）を表す
-``BF16-safetensors``。UC 版の TE はいつも BF16（safetensors）。
+``QWEN_TE_QUANT`` は TE の GGUF の量子化（Turbo 版のみ。``BF16``・``Q8_0`` など）。UC 版の TE はいつもベースモデルの
+BF16（safetensors。``BF16-safetensors``）。Turbo 版で ``BF16-safetensors`` を指定すると、GGUF の ``BF16`` として扱う。
+
+Turbo 版は、重み（DiT・TE・TE のビジョン部 ``mmproj-F16.gguf``・VAE）をすべて GGUF のリポジトリから読む。
+ベースモデル（Qwen/Qwen-Image-2.1）から取るのは設定類（processor・scheduler・各 config、約 16 MB）だけ（``base_ignore``）。
+サーバーに渡すパイプラインのディレクトリは、ベースモデルの設定類と GGUF のリポジトリの VAE を並べて作る（``pipeline_dir``）。
 
 GGUF は配布元のリビジョンに固定する（``Model.revision``）。配布元は 2026-11-04 に Turbo 版へ改名・差し替えされ、
 ``main`` には UC 版のファイルが無い（#5）。Turbo 版も、比較に使ったリビジョンに固定する。サーバーやオフライン生成には ``repo/file.gguf`` ではなく
@@ -80,7 +84,13 @@ class Model:
     steps: int  # 既定のステップ数
     cfg_scale: float  # 既定の true_cfg_scale
     te_quants: tuple[tuple[str, str, int], ...] = ()  # text encoder の GGUF（名前, ファイル名, バイト数）。無ければ BF16 のみ
+    # TE・VAE も GGUF のリポジトリから読むときに要る、量子化によらないファイル（ファイル名, バイト数）。
+    # 空なら TE（safetensors）と VAE はベースモデルから読む
+    shared_files: tuple[tuple[str, int], ...] = ()
 
+
+# TE のビジョン部（llama.cpp の mmproj。F16）。plugin の te_gguf.py が TE の GGUF と同じディレクトリから読む
+MMPROJ_FILE = "text_encoder/mmproj-F16.gguf"
 
 MODELS: dict[str, Model] = {
     # 少ないステップ向けに調整（蒸留）された版。8 ステップ・CFG 1.0 で仕上がる（doc/turbo-compare.md）。
@@ -116,6 +126,11 @@ MODELS: dict[str, Model] = {
             ("IQ3_XXS", "text_encoder/TE-IQ3_XXS.gguf", 3_369_634_496),
             ("IQ2_S", "text_encoder/TE-IQ2_S.gguf", 2_864_745_152),
             ("IQ2_XS", "text_encoder/TE-IQ2_XS.gguf", 2_696_157_888),
+        ),
+        (
+            (MMPROJ_FILE, 1_159_030_080),
+            ("vae/config.json", 2_172),
+            ("vae/diffusion_pytorch_model.safetensors", 675_508_656),
         ),
     ),
     # 旧名のまま指定する（新名 abenzerps/Qwen-Image-2.1-Turbo-Quantized へリダイレクトされる）。
@@ -183,11 +198,11 @@ RUN_MODES: dict[str, tuple[float, float]] = {"accuracy": (0.92, 0.97), "balance"
 DEFAULT_RUN_MODE = "balance"
 
 # --- text encoder の選択肢 -----------------------------------------------------
-# ベースモデル（Qwen/Qwen-Image-2.1）の BF16 の safetensors。GGUF を使わない。UC 版はいつもこれ
+# ベースモデル（Qwen/Qwen-Image-2.1）の BF16 の safetensors。GGUF を使わない。TE の GGUF が無い UC 版だけが使う
 TE_BASE = "BF16-safetensors"
-# 自動で選ぶ TE（画質の高い順。doc/quant-gguf.md ①）。IQ3_XXS 以下は画質が大きく落ち、GGUF の BF16 は
-# safetensors と同じ画質で利点が無いので、QWEN_TE_QUANT で指定したときだけ使う
-AUTO_TE = [TE_BASE, "Q8_0", "Q6_K", "Q5_K_M", "IQ4_XS", "IQ3_S", "Q4_K_M"]
+# 自動で選ぶ TE の GGUF（画質の高い順。doc/quant-gguf.md ①）。IQ3_XXS 以下は画質が大きく落ちるので、
+# QWEN_TE_QUANT で指定したときだけ使う。BF16 は GGUF の TE-BF16.gguf（ベースモデルの safetensors と同じ値）
+AUTO_TE = ["BF16", "Q8_0", "Q6_K", "Q5_K_M", "IQ4_XS", "IQ3_S", "Q4_K_M"]
 # 段 A（先に選ぶ）: DiT は Q6_K 以上、TE は IQ4_XS 以上。メモリが足りなければ TE から削る
 TIER_A_DIT = {"BF16", "Q8_0", "Q6_K"}
 TIER_A_TE = {TE_BASE, "BF16", "Q8_0", "Q6_K", "Q5_K_M", "IQ4_XS"}
@@ -234,8 +249,8 @@ RAM_FULL_LAYER_EXTRA = 3 * GIB
 RAM_TE_LAYER_EXTRA = int(2.5 * GIB)
 # doc/quant-gguf.md の full-layer の RAM ピーク（MiB）。部品ごとの RAM をここから逆算し、ファイルの大きさからの値と
 # 比べて大きいほうを使う（RAM は量子化の大きさどおりには減らない。DiT の Q4_K_M・IQ4_XS などは大きさより多く使う）
-RAM_PEAK_BY_TE = {  # ① DiT = Q8_0
-    TE_BASE: 32139, "Q8_0": 25593, "Q6_K": 25596, "Q5_K_M": 23351, "Q4_K_M": 21436,
+RAM_PEAK_BY_TE = {  # ① DiT = Q8_0。GGUF の BF16 は safetensors と同じ値を持つので同じとみなす
+    TE_BASE: 32139, "BF16": 32139, "Q8_0": 25593, "Q6_K": 25596, "Q5_K_M": 23351, "Q4_K_M": 21436,
     "IQ4_XS": 21280, "IQ3_S": 18203, "IQ3_XXS": 18315, "IQ2_S": 16017, "IQ2_XS": 18206,
 }
 RAM_PEAK_BY_DIT = {  # ② TE = Q8_0
@@ -348,18 +363,20 @@ def te_quant_choice(model: str | None = None, te_quant: str | None = None) -> tu
 
     Args:
         model: ``MODELS`` の名前（None で既定）。
-        te_quant: 量子化の名前。None なら環境変数 ``QWEN_TE_QUANT``。空か ``BF16-safetensors`` なら GGUF を使わない。
+        te_quant: 量子化の名前。None なら環境変数 ``QWEN_TE_QUANT``。空なら、TE の GGUF があるモデル（Turbo 版）は
+            ``BF16``、無いモデル（UC 版）はベースモデルの safetensors。``BF16-safetensors`` も同じ扱い。
 
     Returns:
-        tuple | None: (名前, ファイル名, バイト数)。GGUF を使わないなら None。
+        tuple | None: (名前, ファイル名, バイト数)。ベースモデルの safetensors を使うなら None。
 
     Raises:
         SystemExit: そのモデルに text encoder の GGUF が無い、または未知の量子化の場合。
     """
     m = get_model(model)
     name = (os.environ.get("QWEN_TE_QUANT", "") if te_quant is None else te_quant).strip()
-    if name in ("", "BF16-safetensors"):
-        return None
+    if name in ("", TE_BASE):
+        # Turbo 版は TE も GGUF のリポジトリで完結させる（ベースモデルの safetensors は取得しない）
+        return next((t for t in m.te_quants if t[0] == "BF16"), None)
     if not m.te_quants:
         sys.exit(f"{m.label}には text encoder の GGUF がありません（QWEN_TE_QUANT を外してください）")
     for t in m.te_quants:
@@ -637,10 +654,12 @@ def ram_total(machine: Machine) -> int:
 
 
 def te_options(model: str | None = None) -> list[tuple[str, str, int] | None]:
-    """自動で選ぶ TE（None はベースモデルの BF16）。UC 版はベースモデルの BF16 だけ。"""
+    """自動で選ぶ TE（None はベースモデルの BF16）。TE の GGUF が無い UC 版はベースモデルの BF16 だけ。"""
     m = get_model(model)
+    if not m.te_quants:
+        return [None]
     by_name = {t[0]: t for t in m.te_quants}
-    return [None if name == TE_BASE else by_name[name] for name in AUTO_TE if name == TE_BASE or name in by_name]
+    return [by_name[name] for name in AUTO_TE if name in by_name]
 
 
 def candidates(
@@ -702,7 +721,7 @@ def choose(
         local_only: True なら取得済み（キャッシュにある）GGUF だけから選ぶ。
         model: ``MODELS`` の名前（None なら ``QWEN_MODEL``、それも無ければ ``DEFAULT_MODEL``）。
         mode: 選び方のモード（None なら ``QWEN_MODE``、それも無ければ ``DEFAULT_RUN_MODE``）。
-        te_quant: TE の指定（None なら ``QWEN_TE_QUANT``。空か ``"auto"`` で自動。``TE_BASE`` で BF16 の safetensors）。
+        te_quant: TE の指定（None なら ``QWEN_TE_QUANT``。空か ``"auto"`` で自動。Turbo 版の ``TE_BASE`` は GGUF の BF16）。
 
     Returns:
         Candidate: 選んだ組み合わせ。
@@ -744,10 +763,13 @@ def choose(
                 f"{m.label}の GGUF がキャッシュに 1 つもありません（{snap}）。"
                 f"QWEN_MODEL={m.key} scripts/download.sh で取得してください"
             )
-        if te_name not in (None, TE_BASE) and tes[0] and local_gguf(tes[0][1], m.key) is None:
+        if te_name is not None and tes[0] and local_gguf(tes[0][1], m.key) is None:
             sys.exit(f"text encoder の {te_name} の GGUF がキャッシュにありません（{snap}）。"
                      f"QWEN_TE_QUANT={te_name} scripts/download.sh で取得してください")
         pool = [c for c in pool if c.quant in have and (not c.te_file or local_gguf(c.te_file, m.key))]
+        if (missing := missing_shared(m.key)) and pool:
+            sys.exit(f"{m.label}の TE・VAE のファイルがキャッシュにありません（{snap}: {' '.join(missing)}）。"
+                     "scripts/download.sh で取得してください")
     fitting = sorted((c for c in pool if c.fits), key=rank_key)
     if fitting:
         return fitting[0]
@@ -796,26 +818,44 @@ def detect_or_exit() -> Machine:
 
 
 BASE_REPO = "Qwen/Qwen-Image-2.1"
-# ベースモデルから取得するもの（BF16 の DiT と画像を除く）。HF API で大きさを取れないときの目安（text encoder・VAE・設定類）
+# ベースモデルから取得しないもの（BF16 の DiT と画像）。UC 版は text encoder・VAE・設定類を取得する
 BASE_IGNORE = ["transformer/*.safetensors", "assets/*"]
+# TE・VAE も GGUF のリポジトリから読むモデル（Turbo 版）は、重みを取らず設定類だけを取得する
+BASE_IGNORE_WEIGHTS = [*BASE_IGNORE, "text_encoder/*.safetensors", "vae/*.safetensors"]
 BASE_BYTES_FALLBACK = TE_TOTAL + VAE + 50 * MIB
+BASE_CONFIG_BYTES_FALLBACK = 50 * MIB
 
 
-def base_is_local() -> bool:
-    """ベースモデル（text encoder・VAE など）を取得済みか（``serve.sh`` と同じ条件で HF キャッシュを見る）。"""
+def base_ignore(model: str | None = None) -> list[str]:
+    """ベースモデルから取得しないもの（``snapshot_download`` の ``ignore_patterns``）。"""
+    return BASE_IGNORE_WEIGHTS if get_model(model).shared_files else BASE_IGNORE
+
+
+def base_snapshot(model: str | None = None) -> str:
+    """取得済みのベースモデルのスナップショットのパス。
+
+    Raises:
+        Exception: 未取得・不完全な場合（``huggingface_hub`` の例外）。
+    """
+    from huggingface_hub import snapshot_download
+
+    return snapshot_download(BASE_REPO, ignore_patterns=base_ignore(model), local_files_only=True)
+
+
+def base_is_local(model: str | None = None) -> bool:
+    """ベースモデル（モデルに要る分）を取得済みか（``serve.sh`` と同じ条件で HF キャッシュを見る）。"""
     try:
-        from huggingface_hub import snapshot_download
-
-        snapshot_download(BASE_REPO, ignore_patterns=BASE_IGNORE, local_files_only=True)
+        base_snapshot(model)
     except Exception:  # noqa: BLE001  未取得・不完全なキャッシュはどれも「要取得」
         return False
     return True
 
 
-def base_bytes() -> int:
+def base_bytes(model: str | None = None) -> int:
     """ベースモデルの取得する分の大きさ。HF API で数え、取れなければ目安を返す。"""
     import fnmatch
 
+    ignore = base_ignore(model)
     try:
         from huggingface_hub import HfApi
 
@@ -823,10 +863,75 @@ def base_bytes() -> int:
         return sum(
             f.size or 0
             for f in info.siblings or []
-            if not any(fnmatch.fnmatch(f.rfilename, pat) for pat in BASE_IGNORE)
+            if not any(fnmatch.fnmatch(f.rfilename, pat) for pat in ignore)
         )
     except Exception:  # noqa: BLE001  オフラインなど
-        return BASE_BYTES_FALLBACK
+        return BASE_CONFIG_BYTES_FALLBACK if ignore is BASE_IGNORE_WEIGHTS else BASE_BYTES_FALLBACK
+
+
+def missing_shared(model: str | None = None) -> list[str]:
+    """GGUF のリポジトリの、量子化によらないファイル（mmproj・VAE）のうち、キャッシュに無いもの。"""
+    m = get_model(model)
+    return [f for f, _ in m.shared_files if local_gguf(f, m.key) is None]
+
+
+def pipeline_dir(model: str | None = None, transformer_dir: str | None = None, root: Path | None = None) -> Path:
+    """サーバー・オフライン生成に渡すパイプラインのディレクトリを作って返す。
+
+    ベースモデルのスナップショットの中身を並べ（シンボリックリンク）、TE・VAE も GGUF のリポジトリから読むモデルでは
+    ``vae/`` を GGUF のリポジトリの ``vae/`` に差し替える。``transformer_dir`` を渡すと ``transformer/`` も差し替える
+    （完全精度の DiT。serve.sh の ``QWEN_TRANSFORMER_DIR``）。
+
+    同じ内容のディレクトリがすでにあればそのまま使う。作り直すときは一時ディレクトリに作ってから置き換える
+    （別のサーバーが起動中に読んでいても、リンクが途中で消えないように）。
+
+    Args:
+        model: ``MODELS`` の名前（None で既定）。
+        transformer_dir: 差し替える transformer のディレクトリ。
+        root: 置き場所の親（既定はリポジトリの ``outputs/pipelines``）。
+
+    Raises:
+        SystemExit: ベースモデル・GGUF のリポジトリのファイルが足りない場合。
+    """
+    import tempfile
+
+    m = get_model(model)
+    try:
+        base = Path(base_snapshot(m.key))
+    except Exception:  # noqa: BLE001
+        sys.exit(f"ベースモデル（{BASE_REPO}）がキャッシュにありません。QWEN_MODEL={m.key} scripts/download.sh で取得してください")
+    links = {e.name: e for e in base.iterdir()}
+    if m.shared_files:
+        if missing := missing_shared(m.key):
+            sys.exit(f"{m.label}の TE・VAE のファイルがキャッシュにありません（{' '.join(missing)}）。"
+                     f"QWEN_MODEL={m.key} scripts/download.sh で取得してください")
+        links["vae"] = gguf_snapshot(m.key) / "vae"
+    if transformer_dir:
+        links["transformer"] = Path(transformer_dir).resolve()
+    root = root or Path(__file__).resolve().parent.parent / "outputs" / "pipelines"
+    dest = root / (m.key + ("-transformer" if transformer_dir else ""))
+
+    def same(d: Path) -> bool:
+        try:
+            have = {e.name: Path(os.readlink(e)) for e in d.iterdir()}
+        except OSError:
+            return False
+        return have == {k: Path(v) for k, v in links.items()}
+
+    if same(dest):
+        return dest
+    root.mkdir(parents=True, exist_ok=True)
+    tmp = Path(tempfile.mkdtemp(prefix=f".{dest.name}-", dir=root))
+    for name, target in links.items():
+        (tmp / name).symlink_to(target)
+    if dest.exists():
+        old = Path(tempfile.mkdtemp(prefix=f".{dest.name}-old-", dir=root))
+        dest.rename(old / dest.name)
+        tmp.rename(dest)
+        shutil.rmtree(old)
+    else:
+        tmp.rename(dest)
+    return dest
 
 
 def hf_cache_dir() -> Path:
@@ -857,7 +962,11 @@ def download_plan(pick: Candidate, model: Model) -> dict[str, int | str]:
     if te and local_gguf(te[1], model.key) is None:
         gguf_needed = True
         gguf_size += te[2]
-    base_needed = not base_is_local()
+    shared = dict(model.shared_files)
+    for f in missing_shared(model.key):
+        gguf_needed = True
+        gguf_size += shared[f]
+    base_needed = not base_is_local(model.key)
     cache = hf_cache_dir()
     probe = cache
     while not probe.exists() and probe != probe.parent:
@@ -866,7 +975,7 @@ def download_plan(pick: Candidate, model: Model) -> dict[str, int | str]:
         "gguf_needed": int(gguf_needed),
         "gguf_bytes": gguf_size if gguf_needed else 0,
         "base_needed": int(base_needed),
-        "base_bytes": base_bytes() if base_needed else 0,
+        "base_bytes": base_bytes(model.key) if base_needed else 0,
         "free_bytes": shutil.disk_usage(probe).free,
         "cache_dir": str(cache),
     }
@@ -894,7 +1003,7 @@ def main() -> None:
     )
     p.add_argument("--quant", default=os.environ.get("QWEN_QUANT"), help="DiT の量子化を固定する（既定は自動）")
     p.add_argument("--te-quant", default=os.environ.get("QWEN_TE_QUANT"),
-                   help=f"TE を固定する（GGUF の量子化か {TE_BASE}。既定は自動）")
+                   help="TE を固定する（GGUF の量子化。UC 版は使えない。既定は自動）")
     p.add_argument("--offload", default=os.environ.get("QWEN_OFFLOAD"), help="オフロード方式を固定する（既定は自動）")
     p.add_argument("--local", action="store_true", help="取得済み（HF キャッシュにある）GGUF の中から選ぶ")
     g = p.add_mutually_exclusive_group()
@@ -932,6 +1041,8 @@ def main() -> None:
         print(f"TE_QUANT={te[0] if te else ''}")
         print(f"TE_GGUF_FILE={te[1] if te else ''}")
         print(f"TE_GGUF_PATH={shlex.quote(str(te_path)) if te_path else ''}")
+        print(f"SHARED_FILES={shlex.quote(' '.join(f for f, _ in model.shared_files))}")
+        print(f"BASE_IGNORE={shlex.quote(' '.join(base_ignore(model.key)))}")
         print(f"EST_VRAM_GIB={pick.vram_bytes / GIB:.1f}")
         print(f"EST_RAM_GIB={pick.ram_bytes / GIB:.1f}")
         print(f"BUDGET={shlex.quote(b.describe(machine))}")
