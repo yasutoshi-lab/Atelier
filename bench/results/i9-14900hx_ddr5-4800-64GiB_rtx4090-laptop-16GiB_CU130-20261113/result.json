@@ -418,7 +418,7 @@
    ],
    "estimate": {
     "vram_gib": 7.7,
-    "ram_gib": 37.5,
+    "ram_gib": 39.1,
     "quality": 99.0
    },
    "scores": {
@@ -498,7 +498,7 @@
    ],
    "estimate": {
     "vram_gib": 7.3,
-    "ram_gib": 31.4,
+    "ram_gib": 33.0,
     "quality": 38.27
    },
    "scores": {
@@ -580,7 +580,7 @@
    ],
    "estimate": {
     "vram_gib": 7.2,
-    "ram_gib": 30.5,
+    "ram_gib": 32.1,
     "quality": 35.67
    },
    "scores": {
@@ -1161,7 +1161,7 @@
    ],
    "estimate": {
     "vram_gib": 7.1,
-    "ram_gib": 29.1,
+    "ram_gib": 30.7,
     "quality": 29.27
    },
    "scores": {
@@ -1385,7 +1385,7 @@
    ],
    "estimate": {
     "vram_gib": 7.1,
-    "ram_gib": 30.4,
+    "ram_gib": 32.0,
     "quality": 27.4
    },
    "scores": {
@@ -1609,7 +1609,7 @@
    ],
    "estimate": {
     "vram_gib": 7.1,
-    "ram_gib": 29.6,
+    "ram_gib": 31.2,
     "quality": 25.62
    },
    "scores": {
@@ -2401,7 +2401,7 @@
    ],
    "estimate": {
     "vram_gib": 7.0,
-    "ram_gib": 27.8,
+    "ram_gib": 29.4,
     "quality": 22.63
    },
    "scores": {
@@ -2909,7 +2909,7 @@
    ],
    "estimate": {
     "vram_gib": 15.4,
-    "ram_gib": 23.9,
+    "ram_gib": 25.5,
     "quality": 21.17
    },
    "scores": {
@@ -2980,7 +2980,7 @@
    ],
    "estimate": {
     "vram_gib": 15.4,
-    "ram_gib": 15.0,
+    "ram_gib": 17.5,
     "quality": 20.99
    },
    "scores": {
@@ -3122,7 +3122,7 @@
    ],
    "estimate": {
     "vram_gib": 15.4,
-    "ram_gib": 9.3,
+    "ram_gib": 11.8,
     "quality": 19.13
    },
    "scores": {
@@ -3204,7 +3204,7 @@
    ],
    "estimate": {
     "vram_gib": 15.0,
-    "ram_gib": 23.9,
+    "ram_gib": 25.5,
     "quality": 18.56
    },
    "scores": {
@@ -3286,7 +3286,7 @@
    ],
    "estimate": {
     "vram_gib": 14.8,
-    "ram_gib": 23.9,
+    "ram_gib": 25.5,
     "quality": 18.48
    },
    "scores": {
@@ -3357,7 +3357,7 @@
    ],
    "estimate": {
     "vram_gib": 15.0,
-    "ram_gib": 15.0,
+    "ram_gib": 17.5,
     "quality": 18.46
    },
    "scores": {
@@ -3428,7 +3428,7 @@
    ],
    "estimate": {
     "vram_gib": 14.8,
-    "ram_gib": 15.0,
+    "ram_gib": 17.5,
     "quality": 18.38
    },
    "scores": {
@@ -3499,7 +3499,7 @@
    ],
    "estimate": {
     "vram_gib": 14.8,
-    "ram_gib": 8.8,
+    "ram_gib": 11.3,
     "quality": 16.99
    },
    "scores": {
@@ -3570,7 +3570,7 @@
    ],
    "estimate": {
     "vram_gib": 15.0,
-    "ram_gib": 8.9,
+    "ram_gib": 11.4,
     "quality": 16.97
    },
    "scores": {
