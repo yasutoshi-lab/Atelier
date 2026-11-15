@@ -39,7 +39,7 @@ UC 版は `QWEN_MODEL=uc` を付けてサーバーを起動すれば使える。
 2026-11-12 から、Turbo 版の GGUF の取得元を、本プロジェクトで公式の Qwen/Qwen-Image-2.1-Turbo を量子化した
 `yasutoshi-lab/Qwen-Image-2.1-Turbo-GGUF`（リビジョン `90c6664022357237469142d755036250cfa9a81e`）に替えた（#81）。
 量子化は BF16・Q8_0・Q6_K・Q5_K_M・Q4_K_M・IQ4_XS・IQ3_S・IQ3_XXS・IQ2_S・IQ2_XS の 10 種類（Q4_0 は無い）。
-IQ3_S 以下は画質が大きく落ちるので自動では選ばず、`QWEN_QUANT` で指定したときだけ使う。
+IQ3_S 以下は画質が大きく落ちるので、ほかに予算に収まる組が無いときだけ自動で選ぶ（#131。`QWEN_QUANT` でも指定できる）。
 text encoder の GGUF も同じリポジトリにあり、自動選択の候補になる（`QWEN_TE_QUANT` で固定もできる）。測った結果は [自作 GGUF の量子化と計測](quant-gguf.md)。
 abenzerps 版で取得済みの Turbo 版の GGUF は使われなくなるので、`scripts/download.sh` で取り直す。
 
@@ -51,19 +51,26 @@ abenzerps 版で取得済みの Turbo 版の GGUF は使われなくなるので
 
 | モード | RAM の予算 | VRAM の予算 | ねらい |
 |---|---|---|---|
-| `accuracy` | 総容量の 92% | 総容量の 97% | 生成品質を重視する。端末の資源をほぼすべて使う |
-| `balance`（既定） | 総容量の 60% | 総容量の 97% | RAM の消費を抑え、ほかの作業もできるようにする |
+| `accuracy` | 総容量の 92%（総容量 − 3 GiB のほうが小さければそちら） | 総容量の 97% | 生成品質を重視する。端末の資源をほぼすべて使う |
+| `balance`（既定） | 総容量の 60%（同上） | 総容量の 97% | RAM の消費を抑え、ほかの作業もできるようにする |
 
-- 予算は総容量の割合だけで決め、OS 分の余裕は別に取らない。`scripts/run_job.sh`・`scripts/service.sh` のメモリ上限（cgroup の MemoryHigh・MemoryMax）の中で動かすときは、
-  上限が総容量の代わりになる（MemoryHigh・MemoryMax の小さいほう。例: run_job.sh の既定 MemoryHigh=44G・balance なら RAM の予算は 26.4 GiB）
+- RAM の予算は総容量の割合で決める。ただし総容量が基準のときは、OS とほかのプロセスの分として 3 GiB（`RAM_OS_RESERVE`）を必ず残す（#131）。
+  RAM が 20 GB 前後の端末では、92% だと残りが 1.5 GiB ほどしかなく、見積もりが収まってもロードできなかったため。`scripts/run_job.sh`・`scripts/service.sh` のメモリ上限（cgroup の MemoryHigh・MemoryMax）の中で動かすときは、
+  上限が総容量の代わりになる（MemoryHigh・MemoryMax の小さいほう。例: run_job.sh の既定 MemoryHigh=44G・balance なら RAM の予算は 26.4 GiB）。
+  上限が基準のときは、上限の外に OS の分が残るので 3 GiB は引かない。上限が物理メモリより大きいときは、総容量が基準になる
 - 画質は、[自作 GGUF の量子化と計測](quant-gguf.md) の①（DiT を Q8_0 に固定）と②（TE を Q8_0 に固定）の生成の PSNR から、
   DiT と TE の誤差（MSE）を足し合わせて推定する。③（同じ量子化の組）の実測より 0〜1.4 dB 低めに出る
 - 並べる順は、段 A（DiT が Q6_K 以上・TE が IQ4_XS 以上）→ 段 B（それ以外）→ 推定の画質 → 速いオフロード方式（none > te-layer > full-layer）。
   メモリを減らすときは TE を先に削り、DiT は Q6_K 以上に残す。IQ3 以下では DiT 側の画質の低下が大きく、参考画像の編集ではどの量子化でも DiT 側の低下が大きいため
-- DiT の IQ3_S 以下と、TE の IQ3_XXS 以下は自動では選ばない（`QWEN_QUANT`・`QWEN_TE_QUANT` で指定したときだけ使う）
+- DiT の IQ3_S 以下は、ほかに予算に収まる組が無いときだけ自動で選ぶ（そのときは表示に注意書きを出す。#131）。TE の IQ3_XXS 以下は自動では選ばない
+  （どちらも `QWEN_QUANT`・`QWEN_TE_QUANT` で指定すれば使える）
 - `QWEN_QUANT`（DiT）・`QWEN_TE_QUANT`（TE。`BF16` も GGUF。旧名の `BF16-safetensors` も GGUF の `BF16` として扱う）・`QWEN_OFFLOAD` で固定すると、固定していない部分だけを選ぶ
-- **予算に収まる組み合わせが無いとき（固定した組み合わせが収まらないときも）は、エラーで止まる。** サーバーがロード中に落ちたときも、
-  `setup.sh` は別の量子化に切り替えずに止まる。1 段下に切り替えてやり直すかどうかは #104 で検討している
+- **予算に収まる組み合わせが無いとき（固定した組み合わせが収まらないときも）は、エラーで止まる。**
+- **ロードに失敗したときは、1 段下の組で 1 度だけ起動し直す（`setup.sh`。#104）。** 失敗は、受付できるようになる前にサーバーが終了したときと、
+  `QWEN_LOAD_TIMEOUT` 秒（既定 600）待っても受付できないとき（メモリの上限に張り付いて足踏みしている場合など）。
+  1 段下の組は、選ぶ順（上の並べ方）で次の組のうち、見積もりの RAM・VRAM がどちらも失敗した組以下で、少なくとも片方が少ないもの
+  （例: BF16 × BF16 → Q8_0 × BF16、Q8_0 × Q8_0 → Q6_K × Q8_0）。固定した部分は固定したまま選び、すべて固定していれば切り替えない。
+  未取得なら取得してから起動する（`--no-download` なら止まる）。それも失敗したら止まる。`QWEN_FALLBACK=0` なら切り替えずに止まる
 - `setup.sh` は選んだ構成を 3 秒間表示してから、取得と起動に進む
 - `download.sh`・`serve.sh`・`generate.py` はどれもこの選択に従う。`setup.sh` は `--mode` を `QWEN_MODE` で渡すので、3 つが同じ組み合わせを選ぶ。
   `serve.sh`・`generate.py`（`--local`）は、取得済みの GGUF だけを候補にする
@@ -72,6 +79,7 @@ abenzerps 版で取得済みの Turbo 版の GGUF は使われなくなるので
 
 | 端末 | balance | accuracy |
 |---|---|---|
+| VRAM 8 GB・RAM 20 GiB（OS から 19.4 GiB） | 収まる組なし | IQ3_S × IQ3_S・full-layer（RAM 16.1 GiB。IQ3 系しか収まらない） |
 | VRAM 8 GB・RAM 32 GiB | Q6_K × IQ3_S・full-layer（RAM 18.7 GiB） | Q8_0 × Q8_0・full-layer（RAM 25.0 GiB） |
 | VRAM 12 GB・RAM 48 GiB | Q8_0 × Q8_0・full-layer（RAM 25.0 GiB） | BF16 × BF16・full-layer（RAM 39.1 GiB） |
 | VRAM 16 GB・RAM 64 GiB | Q8_0 × BF16・full-layer（RAM 33.0 GiB） | BF16 × BF16・full-layer（RAM 39.1 GiB） |

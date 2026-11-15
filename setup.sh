@@ -22,8 +22,9 @@
 #   ./setup.sh --recreate       # .venv を作り直す（scripts/setup.sh に渡す。--variant cu129 なども渡せる）
 #
 # モデル・量子化・オフロード方式は、環境変数 QWEN_MODEL・QWEN_QUANT・QWEN_TE_QUANT・QWEN_OFFLOAD で固定できる（scripts/serve.sh と同じ）。
-# 選んだ構成（固定したものも含む）が --mode の予算に収まらないとき、サーバーがロード中に落ちたときは、
-# 別の量子化に切り替えずにエラーで止まる（#103。切り替えるかどうかは #104 で検討）。
+# 選んだ構成（固定したものも含む）が --mode の予算に収まらないときは、エラーで止まる（#103）。
+# サーバーがロード中に落ちたとき・QWEN_LOAD_TIMEOUT 秒（既定 600）待っても受付できないときは、1 段下の組（画質の順位で次の組の
+# うち、見積もりのメモリが少ないもの）で 1 度だけ起動し直す（#104。QWEN_FALLBACK=0 で止める）。
 # このホストのようにデスクトップ環境で長く動かすときは、メモリ上限を付けて起動する（doc/setup.md）:
 #   scripts/run_job.sh qwen-serve ./setup.sh --yes
 set -euo pipefail
@@ -49,7 +50,7 @@ while [[ $# -gt 0 ]]; do
     --mode=*) MODE=${1#--mode=}; shift ;;
     --recreate|--reinstall) VENV_ARGS+=("$1"); shift ;;
     --variant) VENV_ARGS+=("$1" "$2"); shift 2 ;;
-    -h|--help) sed -n '2,28p' "$0"; exit 0 ;;
+    -h|--help) sed -n '2,29p' "$0"; exit 0 ;;
     *) echo "不明な引数: $1（./setup.sh --help）" >&2; exit 2 ;;
   esac
 done
@@ -90,30 +91,36 @@ echo "3 秒後に次へ進みます（やめるときは Ctrl-C）"
 sleep 3
 
 # ---- 3. 取得 ----------------------------------------------------------------
-step "3/4 モデルの取得（scripts/download.sh）"
-if [[ $DOWNLOAD -eq 0 ]]; then
-  echo "--no-download のため取得しない"
-else
+# いまの環境変数（QWEN_QUANT など）で選ぶ組の取得。取得済みなら何もしない。fallback（#104）でも使う
+fetch_models() {
   # 取得の段だけは Hub につなぐ（scripts/run_job.sh はジョブに HF_HUB_OFFLINE=1 を付けるので外す。起動の段はオフラインのまま）
-  PLAN=$(env -u HF_HUB_OFFLINE .venv/bin/python scripts/autoconfig.py --plan)
+  local PLAN NEED ans
+  PLAN=$(env -u HF_HUB_OFFLINE .venv/bin/python scripts/autoconfig.py --plan) || exit 1
   eval "$PLAN"
   NEED=$((PLAN_GGUF_BYTES + PLAN_BASE_BYTES))
   if [[ $PLAN_GGUF_NEEDED -eq 0 && $PLAN_BASE_NEEDED -eq 0 ]]; then
     echo "取得済み（${PLAN_GGUF_FILE}${PLAN_TE_GGUF_FILE:+・${PLAN_TE_GGUF_FILE}}・VAE などと、ベースモデルの設定類）なので、取得しない"
-  else
-    echo "取得するもの（保存先 ${PLAN_CACHE_DIR}）:"
-    [[ $PLAN_GGUF_NEEDED -eq 1 ]] && echo "  - GGUF ${PLAN_GGUF_FILE}${PLAN_TE_GGUF_FILE:+・${PLAN_TE_GGUF_FILE}}（Turbo 版は TE のビジョン部・VAE も。取得済みでないもの）: $(gb "$PLAN_GGUF_BYTES")"
-    [[ $PLAN_BASE_NEEDED -eq 1 ]] && echo "  - ベースモデル Qwen/Qwen-Image-2.1（Turbo 版は設定類だけ。UC 版は text encoder・VAE も）: $(gb "$PLAN_BASE_BYTES")"
-    echo "  合計 $(gb "$NEED")（空き $(gb "$PLAN_FREE_BYTES")）。回線が 100 Mbps なら約 $((NEED * 8 / 100000000 / 60 + 1)) 分"
-    # 取得途中の一時ファイルの分も見込み、1 GB の余裕を残す
-    [[ $NEED -lt $((PLAN_FREE_BYTES - 1000000000)) ]] || die "ディスクの空きが足りません（要 $(gb "$NEED")＋余裕、空き $(gb "$PLAN_FREE_BYTES")）"
-    if [[ $YES -eq 0 ]]; then
-      [[ -t 0 ]] || die "取得には確認が要ります。端末から流すか、--yes を付けてください"
-      read -r -p "取得しますか？ [Y/n] " ans
-      [[ -z $ans || $ans =~ ^[Yy] ]] || { echo "取得をやめました（サーバーも起動しません）"; exit 1; }
-    fi
-    env -u HF_HUB_OFFLINE scripts/download.sh
+    return 0
   fi
+  echo "取得するもの（保存先 ${PLAN_CACHE_DIR}）:"
+  [[ $PLAN_GGUF_NEEDED -eq 1 ]] && echo "  - GGUF ${PLAN_GGUF_FILE}${PLAN_TE_GGUF_FILE:+・${PLAN_TE_GGUF_FILE}}（Turbo 版は TE のビジョン部・VAE も。取得済みでないもの）: $(gb "$PLAN_GGUF_BYTES")"
+  [[ $PLAN_BASE_NEEDED -eq 1 ]] && echo "  - ベースモデル Qwen/Qwen-Image-2.1（Turbo 版は設定類だけ。UC 版は text encoder・VAE も）: $(gb "$PLAN_BASE_BYTES")"
+  echo "  合計 $(gb "$NEED")（空き $(gb "$PLAN_FREE_BYTES")）。回線が 100 Mbps なら約 $((NEED * 8 / 100000000 / 60 + 1)) 分"
+  # 取得途中の一時ファイルの分も見込み、1 GB の余裕を残す
+  [[ $NEED -lt $((PLAN_FREE_BYTES - 1000000000)) ]] || die "ディスクの空きが足りません（要 $(gb "$NEED")＋余裕、空き $(gb "$PLAN_FREE_BYTES")）"
+  if [[ $YES -eq 0 ]]; then
+    [[ -t 0 ]] || die "取得には確認が要ります。端末から流すか、--yes を付けてください"
+    read -r -p "取得しますか？ [Y/n] " ans
+    [[ -z $ans || $ans =~ ^[Yy] ]] || { echo "取得をやめました（サーバーも起動しません）"; exit 1; }
+  fi
+  env -u HF_HUB_OFFLINE scripts/download.sh || exit 1
+}
+
+step "3/4 モデルの取得（scripts/download.sh）"
+if [[ $DOWNLOAD -eq 0 ]]; then
+  echo "--no-download のため取得しない"
+else
+  fetch_models
 fi
 
 # ---- 4. サーバーの起動 --------------------------------------------------------
@@ -129,35 +136,113 @@ fi
 # serve.sh が取得済みの GGUF から選ぶ構成（ふつうは 2 の構成と同じ）。選べなければ理由を出して止まる
 SERVE_CFG=$(.venv/bin/python scripts/autoconfig.py --env --local) || exit 1
 eval "$SERVE_CFG"
-echo "起動する構成: ${PICK_LABEL}（--mode ${RUN_MODE}）"
-# ロードに失敗したら、別の量子化に切り替えずに止める（#103）
-load_failed() {
-  die "サーバーが終了しました（$1）。構成: ${PICK_LABEL}、--mode ${RUN_MODE}、見積もり VRAM ${EST_VRAM_GIB} GiB・RAM ${EST_RAM_GIB} GiB、予算 ${BUDGET}。
-  別の量子化には切り替えません。見積もりより多くメモリを使った可能性があります。
-  --mode accuracy を試すか、QWEN_QUANT（DiT）・QWEN_TE_QUANT（TE）で小さい量子化を指定して流し直してください"
+
+# ロードに失敗したら、1 段下の組で 1 度だけ起動し直す（#104）。
+# 失敗は「受付できるようになる前にサーバーが終了した」か「QWEN_LOAD_TIMEOUT 秒（既定 600）待っても受付できない」
+# （メモリの上限に張り付いて足踏みしている場合など。#131）。1 段下の組は、画質の順位で次の組のうち、見積もりの RAM・VRAM が
+# 少ないもの（scripts/autoconfig.py の fallback）。利用者が QWEN_QUANT などで固定したものは、固定したまま選ぶ。
+# QWEN_FALLBACK=0 なら fallback せずに止まる（#103 の動作）
+USER_QUANT=${QWEN_QUANT:-} USER_TE_QUANT=${QWEN_TE_QUANT:-} USER_OFFLOAD=${QWEN_OFFLOAD:-}
+LOAD_TIMEOUT=${QWEN_LOAD_TIMEOUT:-600}
+FALLBACK=${QWEN_FALLBACK:-1}
+SERVER_PID=""
+FAIL_REASON=""
+
+stop_server() {
+  [[ -n $SERVER_PID ]] || return 0
+  kill -TERM -- "-$SERVER_PID" 2>/dev/null || true
+  for _ in $(seq 1 30); do
+    kill -0 -- "-$SERVER_PID" 2>/dev/null || break
+    sleep 1
+  done
+  kill -KILL -- "-$SERVER_PID" 2>/dev/null || true
+  SERVER_PID=""
 }
-if [[ $BACKGROUND -eq 0 ]]; then
+
+# いまの構成（QUANT・PICK_TE_QUANT・OFFLOAD）で起動し、受付できるまで待つ。
+# 受付できたら 0。終了・時間切れなら、サーバーを止めて FAIL_REASON に理由を入れ、1 を返す
+start_and_wait() {
+  local log=$1 waited=0
+  echo "起動する構成: ${PICK_LABEL}（--mode ${RUN_MODE}、見積もり VRAM ${EST_VRAM_GIB} GiB・RAM ${EST_RAM_GIB} GiB）"
+  [[ ${PICK_LOW:-0} -eq 1 && -z $USER_QUANT ]] && echo "  ほかに予算に収まる組が無いので、自動では選ばない IQ3・IQ2 系の組です（#131）"
+  # serve.sh にも同じ組を選ばせる（fallback の組も、この指定で起動する）
+  export QWEN_QUANT=$QUANT QWEN_TE_QUANT=$PICK_TE_QUANT QWEN_OFFLOAD=$OFFLOAD
+  # 別のセッション（プロセスグループ）で起動し、失敗したときに子プロセスごと止められるようにする
+  if [[ -n $log ]]; then
+    setsid scripts/serve.sh "$PORT" >"$log" 2>&1 < /dev/null &
+  else
+    setsid scripts/serve.sh "$PORT" < /dev/null &
+  fi
+  SERVER_PID=$!
+  while (( waited < LOAD_TIMEOUT )); do
+    health && return 0
+    if ! kill -0 "$SERVER_PID" 2>/dev/null; then
+      local rc=0
+      wait "$SERVER_PID" 2>/dev/null || rc=$?
+      FAIL_REASON="ロード中にサーバーが終了しました（終了コード ${rc}）"
+      [[ -n $log ]] && tail -n 20 "$log" >&2
+      SERVER_PID=""
+      return 1
+    fi
+    sleep 5
+    waited=$((waited + 5))
+  done
+  FAIL_REASON="${LOAD_TIMEOUT} 秒待っても受付できるようになりませんでした（メモリが足りずに足踏みしている可能性があります）"
+  [[ -n $log ]] && tail -n 20 "$log" >&2
+  stop_server
+  return 1
+}
+
+load_failed() {
+  die "${FAIL_REASON}${1:+（$1）}。構成: ${PICK_LABEL}、--mode ${RUN_MODE}、見積もり VRAM ${EST_VRAM_GIB} GiB・RAM ${EST_RAM_GIB} GiB、予算 ${BUDGET}。
+  見積もりより多くメモリを使った可能性があります。QWEN_QUANT（DiT）・QWEN_TE_QUANT（TE）で小さい量子化を指定して流し直してください"
+}
+
+# 1 段下の組を選び、要れば取得する。選べなければ 1 を返す
+pick_fallback() {
+  local cfg
+  cfg=$(QWEN_QUANT=$USER_QUANT QWEN_TE_QUANT=$USER_TE_QUANT QWEN_OFFLOAD=$USER_OFFLOAD \
+        .venv/bin/python scripts/autoconfig.py --env --after "${QUANT}:${PICK_TE_QUANT}:${OFFLOAD}") || return 1
+  local failed_label=$PICK_LABEL
+  eval "$cfg"
+  echo
+  echo "== ${failed_label} を起動できなかったので、1 段下の ${PICK_LABEL} で起動し直します（#104。QWEN_FALLBACK=0 で止められる）"
+  if [[ -z $GGUF_PATH || ( -n $TE_GGUF_FILE && -z $TE_GGUF_PATH ) ]]; then
+    [[ $DOWNLOAD -eq 1 ]] || { echo "  ${PICK_LABEL} の GGUF が未取得で、--no-download なので起動し直しません" >&2; return 1; }
+    QWEN_QUANT=$QUANT QWEN_TE_QUANT=$PICK_TE_QUANT QWEN_OFFLOAD=$OFFLOAD fetch_models
+  fi
+}
+
+LOG=""
+if [[ $BACKGROUND -eq 1 ]]; then
+  mkdir -p logs
+  LOG="logs/serve-$(date +%Y%m%d-%H%M%S).log"
+  echo "裏で起動する（ログ ${LOG}）。受付できるまで最大 ${LOAD_TIMEOUT} 秒待つ…"
+else
   echo "この端末で動かし続ける（Ctrl-C で止まる）。読み込みに 1 分ほどかかる。受付できるようになったら、別の端末で:"
   echo "  pnpm start:local                        # Web アプリ（http://localhost:3000。README のクイックスタート）"
   echo "  .venv/bin/python scripts/cli.py \"A ceramic teapot on a wooden table\""
-  scripts/serve.sh "$PORT" || load_failed "終了コード $?"
-  exit 0
+  # サーバーは別のプロセスグループなので、Ctrl-C・停止のときはこちらで止める
+  trap 'echo; echo "サーバーを止めます…"; stop_server; exit 130' INT TERM
 fi
 
-mkdir -p logs
-LOG="logs/serve-$(date +%Y%m%d-%H%M%S).log"
-# 端末を閉じても止まらないよう、別のセッションで起動する
-setsid scripts/serve.sh "$PORT" >"$LOG" 2>&1 < /dev/null &
-PID=$!
-echo "裏で起動した（PID ${PID}、ログ ${LOG}）。受付できるまで待つ…"
-for _ in $(seq 1 120); do  # 最大 10 分
-  if health; then
-    echo "受付できるようになった: http://127.0.0.1:${PORT}"
-    echo "止めるとき: kill ${PID}"
-    echo "Web アプリ: pnpm start:local（http://localhost:3000。README のクイックスタート）"
-    exit 0
+if ! start_and_wait "$LOG"; then
+  if [[ $FALLBACK -ne 1 ]]; then
+    load_failed "QWEN_FALLBACK=0 なので、1 段下の組には切り替えません"
   fi
-  kill -0 "$PID" 2>/dev/null || { tail -n 20 "$LOG" >&2; load_failed "起動中。ログ ${LOG}"; }
-  sleep 5
-done
-die "10 分待っても受付できるようになりませんでした（ログ ${LOG}。サーバーは動いたままなので、止めるときは kill ${PID}）"
+  echo "${FAIL_REASON}" >&2
+  pick_fallback || load_failed "1 段下の組がありません"
+  if [[ $BACKGROUND -eq 1 ]]; then
+    LOG="logs/serve-$(date +%Y%m%d-%H%M%S).log"
+    echo "裏で起動する（ログ ${LOG}）"
+  fi
+  start_and_wait "$LOG" || load_failed "1 段下の組でも起動できませんでした"
+fi
+
+echo "受付できるようになった: http://127.0.0.1:${PORT}（${PICK_LABEL}）"
+if [[ $BACKGROUND -eq 1 ]]; then
+  echo "止めるとき: kill -- -${SERVER_PID}"
+  echo "Web アプリ: pnpm start:local（http://localhost:3000。README のクイックスタート）"
+  exit 0
+fi
+wait "$SERVER_PID"
