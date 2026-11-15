@@ -4,7 +4,7 @@
 #
 # 使い方:
 #   bench/models.sh fetch [--dest HUB]   公開している GGUF（scripts/autoconfig.py で固定したリビジョンの全ファイル）と、
-#                                        ベースモデル（Qwen/Qwen-Image-2.1。BF16 の DiT と画像は除く）を取得する。
+#                                        ベースモデル（Qwen/Qwen-Image-2.1。設定類だけ。重みは GGUF のリポジトリから読む）を取得する。
 #                                        既定の取得先はこの端末の HF キャッシュ。HDD に置くなら --dest <HDD>/hub
 #   bench/models.sh copy SRC_HUB         SRC_HUB（HDD の hub など、HF キャッシュの形のディレクトリ）から、
 #                                        この端末の HF キャッシュへコピーする
@@ -72,20 +72,20 @@ import autoconfig as a
 m = a.get_model("turbo")
 snap = a.gguf_snapshot("turbo")
 bad = []
-# ベンチで使う GGUF（TE の GGUF の BF16 は safetensors と同じ画質なので使わない）
-want = [*m.quants, *[t for t in m.te_quants if t[0] != "BF16"]]
+# ベンチで使う GGUF のリポジトリのファイル（DiT・TE の全量子化と、TE のビジョン部・VAE）
+want = [*m.quants, *m.te_quants, *[("", f, size) for f, size in m.shared_files]]
 for name, fname, size in want:
     p = snap / fname
     if not p.is_file():
         bad.append(f"無い: {fname}")
     elif p.stat().st_size != size:
         bad.append(f"大きさが違う: {fname}（{p.stat().st_size:,} バイト、正しくは {size:,}）")
-base = a.base_is_local()
+base = a.base_is_local("turbo")
 print(f"GGUF: {m.repo}@{m.revision[:7]}（{snap}）")
 print(f"  ベンチで使う {len(want)} ファイルのうち {len(want) - len(bad)} ファイルが揃っている")
 for b in bad:
     print(f"  {b}")
-print(f"ベースモデル: {a.BASE_REPO} … {'揃っている' if base else '無い'}")
+print(f"ベースモデル: {a.BASE_REPO}（設定類）… {'揃っている' if base else '無い'}")
 sys.exit(0 if not bad and base else 1)
 PY
 }
@@ -110,7 +110,7 @@ for ln in (src / "SHA256SUMS").read_text().splitlines():
     if ln.strip():
         h, f = ln.split(None, 1)
         sums[f.strip().lstrip("*")] = h
-need = {f for _, f, _ in m.quants} | {f for n, f, _ in m.te_quants if n != "BF16"}
+need = {f for _, f, _ in m.quants} | {f for _, f, _ in m.te_quants} | {f for f, _ in m.shared_files}
 files = sorted(sums) if os.environ.get("ALL") == "1" else sorted(f for f in sums if f in need)
 lost = sorted(need - set(sums))
 if lost:
@@ -166,7 +166,7 @@ sys.path.insert(0, "scripts")
 import autoconfig as a
 from huggingface_hub import snapshot_download
 repo, rev = sys.argv[1], sys.argv[2]
-ignore = a.BASE_IGNORE if repo == a.BASE_REPO else None
+ignore = a.base_ignore("turbo") if repo == a.BASE_REPO else None
 print(snapshot_download(repo, revision=rev, ignore_patterns=ignore))
 PY
         then break; fi

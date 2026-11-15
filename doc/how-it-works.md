@@ -4,14 +4,17 @@
 
 Qwen-Image-2.1 は 3 つの部品でできている。プロンプトを数値表現に変える text encoder（Qwen3-VL 8B）、
 その表現を手がかりにノイズから画像を作り出す本体（DiT。Diffusion Transformer の略）、できた結果を画像に戻す VAE だ。
-GGUF に入っているのは DiT だけで、残りはベースモデル `Qwen/Qwen-Image-2.1` から読む。ベースモデルの BF16 版 DiT（約 14 GB）は
-使わないので、`download.sh` は取得しない。
+Turbo 版は、重み（DiT・text encoder・VAE）をすべて GGUF のリポジトリ `yasutoshi-lab/Qwen-Image-2.1-Turbo-GGUF` から読む。
+ベースモデル `Qwen/Qwen-Image-2.1` から読むのは設定類（tokenizer などの processor・scheduler・各 config。約 16 MB）だけで、
+`download.sh` はベースモデルの重みを取得しない。`serve.sh`・`generate.py` は、ベースモデルの設定類と GGUF のリポジトリの `vae/` を
+並べたディレクトリ（`outputs/pipelines/turbo/`。中身はシンボリックリンク）を vLLM-Omni に渡す（`autoconfig.pipeline_dir`）。
+UC 版は配布元に text encoder と VAE が無いので、どちらもベースモデルから読む。
 
 | 部品 | 取得元 | サイズ |
 |---|---|---:|
 | DiT | 既定は `yasutoshi-lab/Qwen-Image-2.1-Turbo-GGUF` のリビジョン `90c6664` の `transformer/DiT-*.gguf`（Turbo 版、本プロジェクトで量子化）。`QWEN_MODEL=uc` で `abenzerps/Qwen-Image-2.1-Uncensored-Quantized` のリビジョン `7959e65`（UC 版）。量子化は自動選択 | 2.3〜14.2 GB |
-| text encoder | `Qwen/Qwen-Image-2.1` の `text_encoder/`（BF16）。`QWEN_TE_QUANT` を指定すると、言語側は `yasutoshi-lab/Qwen-Image-2.1-Turbo-GGUF` の `text_encoder/TE-*.gguf` を使う（ビジョン部と設定は BF16 のものを読む） | 17.5 GB（GGUF は +2.7〜16.4 GB） |
-| VAE | `Qwen/Qwen-Image-2.1` の `vae/` | 1.35 GB |
+| text encoder | Turbo 版は `yasutoshi-lab/Qwen-Image-2.1-Turbo-GGUF` の `text_encoder/TE-*.gguf`（言語側。BF16 も GGUF）と `text_encoder/mmproj-F16.gguf`（ビジョン部）。設定は `Qwen/Qwen-Image-2.1` の `text_encoder/config.json`。UC 版は `Qwen/Qwen-Image-2.1` の `text_encoder/`（BF16） | GGUF 2.7〜16.4 GB＋mmproj 1.16 GB（UC 版 17.5 GB） |
+| VAE | Turbo 版は `yasutoshi-lab/Qwen-Image-2.1-Turbo-GGUF` の `vae/`（BF16）。UC 版は `Qwen/Qwen-Image-2.1` の `vae/`（F32。読み込むと BF16 になり、Turbo 版の GGUF のリポジトリのものと同じ値） | 0.68 GB（UC 版 1.35 GB） |
 
 ## GGUF の取得元（リビジョン固定）
 
@@ -58,7 +61,7 @@ abenzerps 版で取得済みの Turbo 版の GGUF は使われなくなるので
 - 並べる順は、段 A（DiT が Q6_K 以上・TE が IQ4_XS 以上）→ 段 B（それ以外）→ 推定の画質 → 速いオフロード方式（none > te-layer > full-layer）。
   メモリを減らすときは TE を先に削り、DiT は Q6_K 以上に残す。IQ3 以下では DiT 側の画質の低下が大きく、参考画像の編集ではどの量子化でも DiT 側の低下が大きいため
 - DiT の IQ3_S 以下と、TE の IQ3_XXS 以下は自動では選ばない（`QWEN_QUANT`・`QWEN_TE_QUANT` で指定したときだけ使う）
-- `QWEN_QUANT`（DiT）・`QWEN_TE_QUANT`（TE。ベースモデルの BF16 は `BF16-safetensors`）・`QWEN_OFFLOAD` で固定すると、固定していない部分だけを選ぶ
+- `QWEN_QUANT`（DiT）・`QWEN_TE_QUANT`（TE。`BF16` も GGUF。旧名の `BF16-safetensors` も GGUF の `BF16` として扱う）・`QWEN_OFFLOAD` で固定すると、固定していない部分だけを選ぶ
 - **予算に収まる組み合わせが無いとき（固定した組み合わせが収まらないときも）は、エラーで止まる。** サーバーがロード中に落ちたときも、
   `setup.sh` は別の量子化に切り替えずに止まる。1 段下に切り替えてやり直すかどうかは #104 で検討している
 - `setup.sh` は選んだ構成を 3 秒間表示してから、取得と起動に進む
@@ -74,7 +77,7 @@ abenzerps 版で取得済みの Turbo 版の GGUF は使われなくなるので
 | VRAM 16 GB・RAM 64 GiB | BF16 × BF16・full-layer（RAM 37.5 GiB） | BF16 × BF16・full-layer（RAM 37.5 GiB） |
 | VRAM 48 GB・RAM 128 GiB | BF16 × BF16・none（RAM 6.5 GiB） | BF16 × BF16・none（RAM 6.5 GiB） |
 
-（DiT × TE。TE の BF16 はベースモデルの safetensors。）BF16 × BF16 はロードに 7 分ほどかかる（RTX 3060 12 GB で 433 秒。Q8_0 × Q8_0 は 75 秒）。
+（DiT × TE。）BF16 × BF16 はロードに 7 分ほどかかる（RTX 3060 12 GB で 433 秒。Q8_0 × Q8_0 は 75 秒）。
 full-layer では生成の時間は量子化でほぼ変わらない（[計測](quant-gguf.md)）。
 
 この環境で起動できない量子化は `autoconfig.UNSUPPORTED` に書けば候補から外れる（いまは空）。
@@ -89,12 +92,12 @@ GPU : NVIDIA GeForce RTX 4090 Laptop GPU（VRAM 16.0 GiB, compute capability 8.9
 
 画質の高い順（予算に収まるもの。上位 8 件）
 DiT     TE                オフロード       段       画質    VRAM 見積     RAM 見積  取得済  判定
-BF16    BF16-safetensors  full-layer  A       基準    7.7 GiB   37.5 GiB    ○     選択
-Q8_0    BF16-safetensors  full-layer  A     38.3    7.3 GiB   31.4 GiB    -     収まる
-Q6_K    BF16-safetensors  full-layer  A     35.7    7.2 GiB   30.5 GiB    -     収まる
+BF16    BF16              full-layer  A       基準    7.7 GiB   37.5 GiB    ○     選択
+Q8_0    BF16              full-layer  A     38.3    7.3 GiB   31.4 GiB    -     収まる
+Q6_K    BF16              full-layer  A     35.7    7.2 GiB   30.5 GiB    -     収まる
 BF16    Q8_0              full-layer  A     34.9    7.7 GiB   31.1 GiB    ○     収まる
 ...
-→ DiT BF16 × TE BF16（safetensors）・full-layer（VRAM 7.7 GiB・RAM 37.5 GiB）
+→ DiT BF16 × TE BF16・full-layer（VRAM 7.7 GiB・RAM 37.5 GiB）
 ```
 
 オフロード方式は 3 種類ある。`none` はすべての部品を GPU に置く。`te-layer` は text encoder の層を CPU メモリに置き、
@@ -152,12 +155,17 @@ site-packages は書き換えず、`vllm.general_plugins` のエントリポイ�
   量子化のまま計算する行列積（`ggml_mul_mat_vec_a8` の GEMV など）も同じ誤った表を使うので、IQ3_S だけ Triton 版の dequant で
   BF16 に戻してから行列積をする。text encoder を GGUF にしたときの、1 トークンずつの生成（説明文・翻訳）がこちらを通る。
   Triton 版の GEMM（`ggml_mul_mat_a8_triton`）も正しいが、1 トークンでは 10〜25 倍遅かった（説明文 64 トークンで 78 秒）
-- **text encoder を GGUF から組み立てる（指定したときだけ）。** 環境変数 `QWEN_TE_GGUF` に、llama.cpp で量子化した Qwen3-VL 8B の
-  言語側の GGUF（例: `TE-Q8_0.gguf`）を指定すると、BF16 の text encoder（16.4 GB）を読む代わりにこれを使う
+- **text encoder を GGUF から組み立てる。** 環境変数 `QWEN_TE_GGUF` に、llama.cpp で量子化した Qwen3-VL 8B の
+  言語側の GGUF（例: `TE-Q8_0.gguf`）を指定すると、BF16 の text encoder（16.4 GB）の safetensors を読む代わりにこれを使う。
+  Turbo 版の `serve.sh`・`generate.py` は、BF16 も含めていつも GGUF を指定する
   （[#82](https://github.com/yasutoshi-lab/Atelier-with-Qwen/issues/82)。`plugin/qwen21_gguf_patch/te_gguf.py`）。
   vLLM-Omni の GGUF 対応は DiT だけなので、パイプラインが呼ぶ `Qwen3VLForConditionalGeneration.from_pretrained` をその間だけ差し替える。
   重みの無いモデルを作り、言語側の線形層を、量子化済みの重みをそのまま持つ層（計算は vllm-gguf-plugin の `_fused_mul_mat_gguf`）に替え、
-  埋め込みと norm は BF16 に戻して入れる。ビジョン部は量子化しないので、元の safetensors から読む。テンソル名は gguf-py の対応表
+  埋め込みと norm は BF16 に戻して入れる。ビジョン部は量子化しない設計なので、llama.cpp の mmproj（`mmproj-F16.gguf`。TE の GGUF と
+  同じディレクトリか `QWEN_TE_MMPROJ`）から BF16 に戻して入れる。mmproj が無ければ、ベースモデルの safetensors から読む。
+  mmproj の重みは F16 なので、F16 の正規化数より小さい要素だけが BF16 の元の値から最大 3e-8 ずれる（F32 のバイアス・norm は一致）。
+  RTX PRO 6000 で DiT BF16 × TE BF16 を比べると、文字からの生成は safetensors のときと画素まで同じ、参考画像ありは PSNR 48〜55 dB だった。
+  言語側のテンソル名は gguf-py の対応表
   （`MODEL_ARCH.QWEN3VL`）で HF の名前に戻す（llama.cpp の変換は Qwen3 の q・k を並べ替えないので、値はそのまま使える）。
   IQ3_S の TE も、上の IQ3_S のパッチ（dequant と行列積）で正しく計算できる。
   RTX 4090 Laptop（16 GB）・DiT Q5_K_M で TE-Q8_0 にすると、RAM のピークが te-layer で 21.4 → 15.1 GiB、full-layer で 29.3 → 22.6 GiB、

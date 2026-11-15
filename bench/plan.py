@@ -8,11 +8,12 @@ setup.sh と同じ ``--mode`` の予算（``scripts/autoconfig.py`` の ``RUN_MO
 - ② DiT 固定・TE 可変（``<mode>:dit-fixed``）: 基準の組の DiT に固定し、予算に収まる TE をすべて
 
 ほかに、モードによらず 1 回だけ
-- ③ 同じ量子化の組（``same``）: DiT と TE が同じ量子化（BF16 は TE の safetensors）で、accuracy の予算に収まるもの
+- ③ 同じ量子化の組（``same``）: DiT と TE が同じ量子化で、accuracy の予算に収まるもの
 
 オフロード方式は組ごとに、予算に収まるうち最も速いもの（setup.sh と同じ）。同じ組が ①〜③ に重なっても 1 回だけ測り、
-入っていた集合を ``sets`` に残す。自動では選ばない量子化（IQ3・IQ2 系）も、収まれば測る。TE の GGUF の BF16 は
-safetensors と同じ画質なので測らない。GGUF は取得しない（公開している GGUF を先に用意しておく。bench/models.sh）。
+入っていた集合を ``sets`` に残す。自動では選ばない量子化（IQ3・IQ2 系）も、収まれば測る。TE の BF16 は GGUF の
+TE-BF16.gguf（setup.sh と同じ。ベースモデルの safetensors は使わない）。GGUF は取得しない（公開している GGUF を先に用意しておく。
+bench/models.sh）。
 
 予算の基準: 計測のジョブのメモリ上限（``--mem-high``・``--mem-max`` の小さいほう）を総容量の代わりにする
 （setup.sh を scripts/run_job.sh から起動したときと同じ）。指定が無ければ、この端末の総容量（cgroup の上限があればそれ）。
@@ -40,7 +41,6 @@ MODEL = "turbo"  # TE の GGUF があるのは Turbo 版だけ
 # 計測でサーバーに渡す QWEN_MODE。どの組も accuracy の予算に収まる（balance より RAM の割合が大きく、VRAM は同じ）
 SERVE_MODE = "accuracy"
 SAME_MODE = "accuracy"  # ③の「実行できる」の基準
-TE_SKIP = {"BF16"}  # TE の GGUF の BF16（safetensors と同じ画質）
 SET_ORDER = ["te-fixed", "dit-fixed"]
 CPU_NOISE = re.compile(r"\(r\)|\(tm\)|@.*$|\b\d+(st|nd|rd|th) gen\b|\bintel\b|\bcore\b|\bamd\b|\bprocessor\b|\bcpu\b|"
                        r"\b\d+-cores?\b|\bwith radeon graphics\b")
@@ -141,8 +141,8 @@ def te_tuple(name: str) -> tuple[str, str, int] | None:
 
 
 def bench_tes() -> list[tuple[str, str, int] | None]:
-    """ベンチで替える TE（精度の高い順）。ベースモデルの BF16 と、BF16 以外の GGUF すべて。"""
-    return [None] + [t for t in autoconfig.get_model(MODEL).te_quants if t[0] not in TE_SKIP]
+    """ベンチで替える TE（精度の高い順）。TE の GGUF すべて。"""
+    return list(autoconfig.get_model(MODEL).te_quants)
 
 
 def best(machine: autoconfig.Machine, dit: str, te: tuple[str, str, int] | None, mode: str) -> autoconfig.Candidate | None:
@@ -152,9 +152,9 @@ def best(machine: autoconfig.Machine, dit: str, te: tuple[str, str, int] | None,
 
 
 def missing_files(c: autoconfig.Candidate) -> list[str]:
-    """その組で、キャッシュに無い GGUF のファイル名。"""
+    """その組で、キャッシュに無い GGUF のリポジトリのファイル名（TE のビジョン部・VAE を含む）。"""
     files = [c.gguf_file] + ([c.te_file] if c.te_file else [])
-    return [f for f in files if autoconfig.local_gguf(f, MODEL) is None]
+    return [f for f in files if autoconfig.local_gguf(f, MODEL) is None] + autoconfig.missing_shared(MODEL)
 
 
 def te_rank(name: str) -> int:
@@ -210,13 +210,13 @@ def plan(machine: autoconfig.Machine, modes: list[str], same: bool = True) -> di
             else:
                 skipped.append({"set": f"{mode}:dit-fixed", "dit": anchor.quant, "te": name, "reason": "予算に収まらない"})
     if same:
-        # ③ 同じ量子化の組。BF16 の TE はベースモデルの safetensors
+        # ③ 同じ量子化の組
         sets["same"] = {"mode": SAME_MODE, "kind": "same", "budget": budget_info(SAME_MODE), "anchor": None, "members": []}
         te_names = {t[0] for t in m.te_quants}
         for dit, _, _ in m.quants:
-            if dit != "BF16" and dit not in te_names:
+            if dit not in te_names:
                 continue
-            te_name = autoconfig.TE_BASE if dit == "BF16" else dit
+            te_name = dit
             c = best(machine, dit, te_tuple(te_name), SAME_MODE)
             if c:
                 add(c, "same")
@@ -229,7 +229,7 @@ def plan(machine: autoconfig.Machine, modes: list[str], same: bool = True) -> di
     return {"schema": 2, "model": m.key, "repo": m.repo, "revision": m.revision, "serve_mode": SERVE_MODE,
             "machine": {"ram_gib": round(machine.ram_bytes / GIB, 1), "vram_gib": round(machine.vram_bytes / GIB, 1),
                         "ram_limit_gib": round(machine.ram_limit_bytes / GIB, 1) if machine.ram_limit_bytes else None},
-            "base_downloaded": autoconfig.base_is_local(), "sets": sets, "runs": ordered, "skipped": skipped}
+            "base_downloaded": autoconfig.base_is_local(MODEL), "sets": sets, "runs": ordered, "skipped": skipped}
 
 
 def set_label(key: str) -> str:
@@ -287,7 +287,7 @@ def main() -> None:
         print(f"  DiT {r['dit']:<7} TE {te_label(r['te']):<19} {r['offload']:<11} VRAM {r['est_vram_gib']:>5} GiB  "
               f"RAM {r['est_ram_gib']:>5} GiB  画質 {r['est_quality']:>5}  [{sets}]  {mark}")
     if not res["base_downloaded"]:
-        print(f"  ベースモデル（{autoconfig.BASE_REPO}）が未取得です")
+        print(f"  ベースモデル（{autoconfig.BASE_REPO}。設定類）が未取得です")
 
 
 if __name__ == "__main__":

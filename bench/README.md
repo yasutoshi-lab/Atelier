@@ -61,7 +61,7 @@ Web アプリ用などでサーバーを動かしていれば先に止める（�
 |---|---|---|
 | ① TE 固定・DiT 可変（`<mode>:te-fixed`） | モードごと（accuracy・balance） | 基準の組の TE に固定し、予算に収まる DiT をすべて |
 | ② DiT 固定・TE 可変（`<mode>:dit-fixed`） | モードごと | 基準の組の DiT に固定し、予算に収まる TE をすべて |
-| ③ 同じ量子化の組（`same`） | 1 回だけ | DiT と TE が同じ量子化の組（BF16 は TE の safetensors）で、accuracy の予算に収まるものすべて |
+| ③ 同じ量子化の組（`same`） | 1 回だけ | DiT と TE が同じ量子化の組で、accuracy の予算に収まるものすべて |
 
 - **基準の組**: setup.sh がそのモードで選ぶ組（`autoconfig.choose`）。予算に収まる組のうち、推定の画質が最も高いもの。
   段 A（DiT が Q6_K 以上、TE が IQ4_XS 以上）を優先する。単に「最高精度」を固定すると、片方が BF16 になり、もう片方は IQ2 系しか収まらない、ということが起こりうる。それを避けるため、この組を基準にする
@@ -69,24 +69,26 @@ Web アプリ用などでサーバーを動かしていれば先に止める（�
 - **予算の基準**: 計測のジョブのメモリ上限（MemoryHigh・MemoryMax の小さいほう）を総容量の代わりにする。setup.sh を `scripts/run_job.sh` から起動したときと同じ扱いで、上限を超える組を選ばないため。`--no-job` なら端末の総容量
 - **オフロード方式**: 組ごとに、予算に収まるうち最も速いもの（setup.sh と同じ）
 - **重なり**: 同じ組（DiT・TE・オフロード方式）が複数の集合に入っても、測るのは 1 回。結果の `sets` に、入っていた集合をすべて残す
-- **測る量子化の範囲**: 自動では選ばない量子化（IQ3・IQ2 系）も、予算に収まれば測る。TE の GGUF の BF16 は safetensors と同じ画質なので測らない
+- **測る量子化の範囲**: 自動では選ばない量子化（IQ3・IQ2 系）も、予算に収まれば測る。TE の BF16 は GGUF の `TE-BF16.gguf`（setup.sh と同じ）。
+  2026-11-15 より前の結果の TE の BF16 は、ベースモデルの safetensors（`BF16-safetensors`）で測っている
 - **サーバーに渡す値**: 組を `QWEN_QUANT`・`QWEN_TE_QUANT`・`QWEN_OFFLOAD` で固定し、`QWEN_MODE=accuracy` で起動する（どの組も accuracy の予算に収まる）
 - **画質の基準**: 測った組のうち推定の画質が最も高い組（BF16 × BF16 が収まればそれ）。DiT と TE の両方の量子化による劣化を、この組との PSNR・SSIM で表す
 
 ## モデルの用意
 
 `run.sh` はモデルを取得しない。公開している GGUF（[`yasutoshi-lab/Qwen-Image-2.1-Turbo-GGUF`](https://huggingface.co/yasutoshi-lab/Qwen-Image-2.1-Turbo-GGUF)。
-リビジョンは `scripts/autoconfig.py` で固定）と、ベースモデル（`Qwen/Qwen-Image-2.1`。text encoder の safetensors・VAE など）を先に用意する。
+リビジョンは `scripts/autoconfig.py` で固定）と、ベースモデル（`Qwen/Qwen-Image-2.1`。設定類だけ、約 16 MB）を先に用意する。
+重み（DiT・TE・TE のビジョン部・VAE）はすべて GGUF のリポジトリのものを使う。
 大容量の HDD に一度取得しておき、計測する端末へはコピーする運用にする。
 
 ```bash
-bench/models.sh fetch --dest /media/<HDD>/hub   # 回線のある端末で、HDD に取得する（GGUF 20 ファイル約 113 GB と、ベースモデル約 19 GB）
+bench/models.sh fetch --dest /media/<HDD>/hub   # 回線のある端末で、HDD に取得する（GGUF のリポジトリ約 114 GB と、ベースモデルの設定類約 16 MB）
 bench/models.sh copy /media/<HDD>/hub           # 計測する端末で、HDD からこの端末の HF キャッシュへコピーする
 bench/models.sh import /media/<HDD>/<控え>        # リポジトリをそのまま並べた控え（BACKUP-INFO.txt・SHA256SUMS 付き）から取り込む
 bench/models.sh check                           # 揃っているか確かめる（ファイルの大きさも見る）
 ```
 
-- `import` は、ベンチで使う GGUF（DiT 10 種・TE 9 種、約 96 GB）だけを取り込み、コピーした中身の SHA256 を照合する（`--all` で控えの全ファイル）。
+- `import` は、ベンチで使うファイル（DiT 10 種・TE 10 種・`mmproj-F16.gguf`・`vae/`、約 114 GB）だけを取り込み、コピーした中身の SHA256 を照合する（`--all` で控えの全ファイル）。
   取り込み先の空きが足りなければ、コピーする前に止まる。`--dest <hub>` で取り込み先を変えられ、その場合は計測のときも `HF_HUB_CACHE=<hub>` を付ける
 
 - `copy` は `blobs/` の実体を写す（HF キャッシュの `blobs/` がほかのキャッシュへのリンクになっている端末でも、リンクではなく中身が移る）
@@ -112,7 +114,7 @@ bench/models.sh check                           # 揃っているか確かめる
 
 ## 記録する項目
 
-`result.json` の `runs[].scores.<条件>` に、組み合わせ×条件ごとに入る。組み合わせは `runs[].quant`（DiT）・`te_quant`（TE。`BF16-safetensors` はベースモデルの safetensors）・`offload` で、入っていた集合は `runs[].sets`、見積もり（VRAM・RAM・推定の画質）は `runs[].estimate`。
+`result.json` の `runs[].scores.<条件>` に、組み合わせ×条件ごとに入る。組み合わせは `runs[].quant`（DiT）・`te_quant`（TE。`BF16-safetensors` は 2026-11-15 より前の、ベースモデルの safetensors）・`offload` で、入っていた集合は `runs[].sets`、見積もり（VRAM・RAM・推定の画質）は `runs[].estimate`。
 
 | 項目 | キー | 内容 |
 |---|---|---|

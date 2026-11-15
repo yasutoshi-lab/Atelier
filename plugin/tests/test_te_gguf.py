@@ -68,3 +68,89 @@ def test_gguf_linear_matches_dequant(name, tokens):
     ref = (x.float() @ w_deq.T)
     cos = torch.nn.functional.cosine_similarity(y.float().flatten(), ref.flatten(), dim=0).item()
     assert cos > 0.999, cos
+
+
+def test_mmproj_path(monkeypatch, tmp_path):
+    """ビジョン部の mmproj は QWEN_TE_MMPROJ、無ければ TE の GGUF と同じディレクトリの mmproj-F16.gguf。"""
+    monkeypatch.delenv(te_gguf.ENV_TE_MMPROJ, raising=False)
+    te = tmp_path / "TE-BF16.gguf"
+    assert te_gguf.mmproj_path(str(te)) is None
+    (tmp_path / te_gguf.MMPROJ_NAME).write_bytes(b"")
+    assert te_gguf.mmproj_path(str(te)) == str(tmp_path / te_gguf.MMPROJ_NAME)
+    monkeypatch.setenv(te_gguf.ENV_TE_MMPROJ, "/models/other.gguf")
+    assert te_gguf.mmproj_path(str(te)) == "/models/other.gguf"
+
+
+def test_mmproj_names():
+    """HF のビジョン部の名前 → llama.cpp の mmproj の名前。deepstack は取り出す層の番号で引く。"""
+    ds = [8, 16, 24]
+    expect = {
+        "model.visual.blocks.0.attn.qkv.weight": "v.blk.0.attn_qkv.weight",
+        "model.visual.blocks.26.attn.proj.bias": "v.blk.26.attn_out.bias",
+        "model.visual.blocks.3.mlp.linear_fc1.weight": "v.blk.3.ffn_up.weight",
+        "model.visual.blocks.3.mlp.linear_fc2.bias": "v.blk.3.ffn_down.bias",
+        "model.visual.blocks.5.norm1.weight": "v.blk.5.ln1.weight",
+        "model.visual.blocks.5.norm2.bias": "v.blk.5.ln2.bias",
+        "model.visual.deepstack_merger_list.0.linear_fc1.weight": "v.deepstack.8.fc1.weight",
+        "model.visual.deepstack_merger_list.2.norm.bias": "v.deepstack.24.norm.bias",
+        "model.visual.merger.linear_fc1.weight": "mm.0.weight",
+        "model.visual.merger.linear_fc2.bias": "mm.2.bias",
+        "model.visual.merger.norm.weight": "v.post_ln.weight",
+        "model.visual.patch_embed.proj.weight": "v.patch_embd.weight",
+        "model.visual.pos_embed.weight": "v.position_embd.weight",
+    }
+    for hf, g in expect.items():
+        assert te_gguf.mmproj_name(hf, ds) == g
+    assert te_gguf.mmproj_name("model.visual.blocks.0.attn.unknown.weight", ds) is None
+    assert te_gguf.mmproj_name("model.visual.deepstack_merger_list.3.norm.weight", ds) is None
+    assert te_gguf.mmproj_name("model.language_model.norm.weight", ds) is None
+
+
+def _cached(repo: str, rel: str):
+    import glob
+    import os
+
+    hub = os.environ.get("HF_HUB_CACHE") or os.path.join(os.path.expanduser("~/.cache/huggingface"), "hub")
+    hits = sorted(glob.glob(os.path.join(hub, f"models--{repo.replace('/', '--')}", "snapshots", "*", rel)))
+    return hits[0] if hits else None
+
+
+def test_visual_from_mmproj_matches_base():
+    """公開している mmproj-F16.gguf から入れたビジョン部が、ベースモデルの safetensors（BF16）と一致すること。
+
+    F32 のテンソル（バイアス・norm）は一致し、F16 の重みは F16 の正規化数より小さい要素だけが 3e-8 以内でずれる。
+    HF キャッシュに両方のファイルが無ければ飛ばす（読み込みに数十秒かかる）。
+    """
+    import glob
+    import os
+
+    from accelerate import init_empty_weights
+    from safetensors import safe_open
+    from transformers import AutoConfig, Qwen3VLForConditionalGeneration
+
+    mmproj = _cached("yasutoshi-lab/Qwen-Image-2.1-Turbo-GGUF", "text_encoder/mmproj-F16.gguf")
+    cfg_path = _cached("Qwen/Qwen-Image-2.1", "text_encoder/config.json")
+    shards = sorted(glob.glob(os.path.join(os.path.dirname(cfg_path), "*.safetensors"))) if cfg_path else []
+    if not (mmproj and shards):
+        pytest.skip("mmproj-F16.gguf かベースモデルの text encoder の safetensors がキャッシュに無い")
+    config = AutoConfig.from_pretrained(os.path.dirname(cfg_path))
+    with init_empty_weights(include_buffers=False):
+        te = Qwen3VLForConditionalGeneration._from_config(config, dtype=torch.bfloat16)
+    n = te_gguf.load_visual_from_mmproj(te, mmproj, config)
+    params = dict(te.named_parameters())
+    exact = 0
+    seen = 0
+    for f in shards:
+        with safe_open(f, "pt") as h:
+            for key in h.keys():
+                if not key.startswith("model.visual."):
+                    continue
+                seen += 1
+                a, b = params[key].data, h.get_tensor(key)
+                assert a.dtype == torch.bfloat16 and a.shape == b.shape, key
+                if torch.equal(a, b):
+                    exact += 1
+                else:
+                    assert (a.float() - b.float()).abs().max().item() <= 3e-8, key
+    assert n == seen == sum(1 for k in params if k.startswith("model.visual."))
+    assert exact >= 200  # F32 のテンソル（234 個）は一致する

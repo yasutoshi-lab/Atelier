@@ -27,7 +27,7 @@
   環境変数 `QWEN_MODE` でも指定でき、`download.sh`・`serve.sh`・`scripts/service.sh` もこの値で選ぶ。選び方と机上の選択結果は [仕組み](how-it-works.md#量子化とオフロード方式の自動選択)
 - Turbo 版では、予算に収まらなければ text encoder も GGUF（`text_encoder/TE-*.gguf`）にする。`download.sh` が取得し、`serve.sh` が使う。
   RAM が 6〜12 GiB ほど減る代わりに画質は少し下がり、K-quant（Q8_0〜Q4_K_M）では参考画像ありの編集が遅くなる（[計測](quant-gguf.md)）
-- モデル・量子化・オフロード方式は、環境変数 `QWEN_MODEL`・`QWEN_QUANT`（DiT）・`QWEN_TE_QUANT`（TE。ベースモデルの BF16 は `BF16-safetensors`）・`QWEN_OFFLOAD` で固定できる（`serve.sh` と同じ）。
+- モデル・量子化・オフロード方式は、環境変数 `QWEN_MODEL`・`QWEN_QUANT`（DiT）・`QWEN_TE_QUANT`（TE。`BF16` も GGUF）・`QWEN_OFFLOAD` で固定できる（`serve.sh` と同じ）。
   固定していない部分だけを選ぶ。手元の GGUF を直接使うときは `QWEN_TE_GGUF` にパスを指定する（[仕組み](how-it-works.md#vllm-omni-へのパッチ)。見積もりには入らない）
 - **予算に収まる組み合わせが無いとき（固定した組み合わせが収まらないときも）・サーバーがロード中に落ちたときは、別の量子化に切り替えずにエラーで止まる。**
   メッセージに、モード・予算・構成・見積もりと、次に試すこと（`--mode accuracy`、小さい量子化の指定）を出す
@@ -67,10 +67,12 @@ scripts/setup.sh --recreate        # .venv を作り直す
 
 ## download.sh が取得するもの
 
-`download.sh` は、`autoconfig.py` が選んだ量子化の GGUF を 1 つ（既定は Q5_K_M）と、ベースモデルの DiT 以外（約 18 GB）を HuggingFace のキャッシュへ取得し、
-GGUF を配布元の `SHA256SUMS` と照合する。量子化を固定したいときは `QWEN_QUANT=Q4_K_M scripts/download.sh` のように指定する。
+`download.sh` は、`autoconfig.py` が選んだ DiT と text encoder の GGUF を 1 つずつと、TE のビジョン部（`text_encoder/mmproj-F16.gguf`、1.16 GB）・
+VAE（`vae/`、0.68 GB）を GGUF のリポジトリから、ベースモデル `Qwen/Qwen-Image-2.1` の設定類（約 16 MB）を HuggingFace のキャッシュへ取得し、
+GGUF のリポジトリのファイルを配布元の `SHA256SUMS` と照合する。ベースモデルの重み（DiT・text encoder・VAE）は取得しない（UC 版は
+text encoder と VAE をベースモデルから取得する）。量子化を固定したいときは `QWEN_QUANT=Q4_K_M scripts/download.sh` のように指定する。
 GGUF は既定で Turbo 版（`yasutoshi-lab/Qwen-Image-2.1-Turbo-GGUF` のリビジョン `90c6664` の `transformer/DiT-*.gguf`）を取得する。
-`QWEN_TE_QUANT=Q8_0` のように text encoder の量子化も指定すると、`text_encoder/TE-*.gguf` も取得して照合する（サーバーもそれを使う）。
+`QWEN_TE_QUANT=Q8_0` のように text encoder の量子化も固定できる（サーバーもそれを使う）。
 UC 版は `QWEN_MODEL=uc scripts/download.sh` で、リビジョン `7959e65` に固定して取得する（配布元の `main` は Turbo 版に差し替わっている。#5）。
 回線によっては、HuggingFace の xet 方式の取得が途中で止まる。そのときは `HF_HUB_DISABLE_XET=1` を付けて HTTP で取り直す。
 

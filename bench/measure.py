@@ -160,7 +160,7 @@ class Sampler:
 
 
 def raw_name(dit: str, te: str, offload: str) -> str:
-    """組み合わせごとの生データの名前（拡張子なし）。例: Q8_0_BF16-safetensors_full-layer。"""
+    """組み合わせごとの生データの名前（拡張子なし）。例: Q8_0_BF16_full-layer。"""
     return f"{dit}_{te}_{offload}"
 
 

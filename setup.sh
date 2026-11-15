@@ -99,11 +99,11 @@ else
   eval "$PLAN"
   NEED=$((PLAN_GGUF_BYTES + PLAN_BASE_BYTES))
   if [[ $PLAN_GGUF_NEEDED -eq 0 && $PLAN_BASE_NEEDED -eq 0 ]]; then
-    echo "取得済み（${PLAN_GGUF_FILE}${PLAN_TE_GGUF_FILE:+・${PLAN_TE_GGUF_FILE}} とベースモデル）なので、取得しない"
+    echo "取得済み（${PLAN_GGUF_FILE}${PLAN_TE_GGUF_FILE:+・${PLAN_TE_GGUF_FILE}}・VAE などと、ベースモデルの設定類）なので、取得しない"
   else
     echo "取得するもの（保存先 ${PLAN_CACHE_DIR}）:"
-    [[ $PLAN_GGUF_NEEDED -eq 1 ]] && echo "  - GGUF ${PLAN_GGUF_FILE}${PLAN_TE_GGUF_FILE:+・${PLAN_TE_GGUF_FILE}}（取得済みでないもの）: $(gb "$PLAN_GGUF_BYTES")"
-    [[ $PLAN_BASE_NEEDED -eq 1 ]] && echo "  - ベースモデル Qwen/Qwen-Image-2.1（text encoder・VAE など。BF16 の DiT は除く）: $(gb "$PLAN_BASE_BYTES")"
+    [[ $PLAN_GGUF_NEEDED -eq 1 ]] && echo "  - GGUF ${PLAN_GGUF_FILE}${PLAN_TE_GGUF_FILE:+・${PLAN_TE_GGUF_FILE}}（Turbo 版は TE のビジョン部・VAE も。取得済みでないもの）: $(gb "$PLAN_GGUF_BYTES")"
+    [[ $PLAN_BASE_NEEDED -eq 1 ]] && echo "  - ベースモデル Qwen/Qwen-Image-2.1（Turbo 版は設定類だけ。UC 版は text encoder・VAE も）: $(gb "$PLAN_BASE_BYTES")"
     echo "  合計 $(gb "$NEED")（空き $(gb "$PLAN_FREE_BYTES")）。回線が 100 Mbps なら約 $((NEED * 8 / 100000000 / 60 + 1)) 分"
     # 取得途中の一時ファイルの分も見込み、1 GB の余裕を残す
     [[ $NEED -lt $((PLAN_FREE_BYTES - 1000000000)) ]] || die "ディスクの空きが足りません（要 $(gb "$NEED")＋余裕、空き $(gb "$PLAN_FREE_BYTES")）"
