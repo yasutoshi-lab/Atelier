@@ -73,8 +73,8 @@ abenzerps 版で取得済みの Turbo 版の GGUF は使われなくなるので
 | 端末 | balance | accuracy |
 |---|---|---|
 | VRAM 8 GB・RAM 32 GiB | Q6_K × IQ3_S・full-layer（RAM 18.7 GiB） | Q8_0 × Q8_0・full-layer（RAM 25.0 GiB） |
-| VRAM 12 GB・RAM 48 GiB | Q8_0 × Q8_0・full-layer（RAM 25.0 GiB） | BF16 × BF16・full-layer（RAM 37.5 GiB） |
-| VRAM 16 GB・RAM 64 GiB | BF16 × BF16・full-layer（RAM 37.5 GiB） | BF16 × BF16・full-layer（RAM 37.5 GiB） |
+| VRAM 12 GB・RAM 48 GiB | Q8_0 × Q8_0・full-layer（RAM 25.0 GiB） | BF16 × BF16・full-layer（RAM 39.1 GiB） |
+| VRAM 16 GB・RAM 64 GiB | Q8_0 × BF16・full-layer（RAM 33.0 GiB） | BF16 × BF16・full-layer（RAM 39.1 GiB） |
 | VRAM 48 GB・RAM 128 GiB | BF16 × BF16・none（RAM 6.5 GiB） | BF16 × BF16・none（RAM 6.5 GiB） |
 
 （DiT × TE。）BF16 × BF16 はロードに 7 分ほどかかる（RTX 3060 12 GB で 433 秒。Q8_0 × Q8_0 は 75 秒）。
@@ -92,12 +92,12 @@ GPU : NVIDIA GeForce RTX 4090 Laptop GPU（VRAM 16.0 GiB, compute capability 8.9
 
 画質の高い順（予算に収まるもの。上位 8 件）
 DiT     TE                オフロード       段       画質    VRAM 見積     RAM 見積  取得済  判定
-BF16    BF16              full-layer  A       基準    7.7 GiB   37.5 GiB    ○     選択
-Q8_0    BF16              full-layer  A     38.3    7.3 GiB   31.4 GiB    -     収まる
-Q6_K    BF16              full-layer  A     35.7    7.2 GiB   30.5 GiB    -     収まる
+Q8_0    BF16              full-layer  A     38.3    7.3 GiB   33.0 GiB    ○     選択
+Q6_K    BF16              full-layer  A     35.7    7.2 GiB   32.1 GiB    -     収まる
 BF16    Q8_0              full-layer  A     34.9    7.7 GiB   31.1 GiB    ○     収まる
+Q8_0    Q8_0              full-layer  A     33.3    7.3 GiB   25.0 GiB    ○     収まる
 ...
-→ DiT BF16 × TE BF16・full-layer（VRAM 7.7 GiB・RAM 37.5 GiB）
+→ DiT Q8_0 × TE BF16・full-layer（VRAM 7.3 GiB・RAM 33.0 GiB）
 ```
 
 オフロード方式は 3 種類ある。`none` はすべての部品を GPU に置く。`te-layer` は text encoder の層を CPU メモリに置き、

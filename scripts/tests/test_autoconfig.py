@@ -304,3 +304,21 @@ def test_unified_memory_limit_and_message() -> None:
     assert (c.quant, c.te_quant) != ("BF16", "BF16")
     with pytest.raises(SystemExit, match="メモリ .*（VRAM .*＋RAM .*）要ります"):
         pick(unified_machine(16), mode="balance")
+
+
+@pytest.mark.parametrize(
+    ("dit", "offload", "measured_gib"),
+    [
+        # #124 の測り直し（TE BF16 の GGUF）の RAM のピーク。見積もりがこれを下回らないこと（#125）
+        ("Q8_0", "full-layer", 32.77),   # RTX 4090 Laptop
+        ("IQ4_XS", "full-layer", 31.13),  # RTX 4090 Laptop（safetensors の値からの見積もりを 1.53 GiB 上回った組）
+        ("Q4_K_M", "full-layer", 31.71),  # RTX 3060
+        ("IQ3_XXS", "te-layer", 24.76),   # RTX 4090 Laptop
+    ],
+)
+def test_te_bf16_gguf_ram_covers_measured(dit: str, offload: str, measured_gib: float) -> None:
+    m = a.get_model("turbo")
+    te = next(t for t in m.te_quants if t[0] == "BF16")
+    size = next(s for q, _, s in m.quants if q == dit)
+    _, ram = a.estimate(size, offload, te, dit_quant=dit)
+    assert ram / GIB >= measured_gib
