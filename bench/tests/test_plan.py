@@ -116,3 +116,10 @@ def test_no_fit_is_recorded() -> None:
     res = p.plan(machine(8, 4), ["balance"], same=False)
     assert res["sets"]["balance:te-fixed"]["error"]
     assert res["runs"] == []
+
+
+def test_gpu_part_unified() -> None:
+    """メモリを共有する GPU は、VRAM の容量の代わりに unified を付ける（#122）。"""
+    m = a.Machine("cpu", 20, "aarch64", int(121.7 * GIB), "NVIDIA GB10", int(121.7 * GIB), "12.1", unified=True)
+    assert p.gpu_part(m) == "gb10-unified"
+    assert p.gpu_part(machine(64, 16)).endswith("16GiB")

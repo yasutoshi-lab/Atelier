@@ -256,3 +256,51 @@ def test_candidates_without_mode_use_total_capacity() -> None:
     cands = a.candidates(machine(46.9, 12), "turbo")
     assert {c.te_quant for c in cands} == {a.TE_BASE}
     assert len(cands) == len(a.get_model("turbo").quants) * len(a.OFFLOADS)
+
+
+def unified_machine(ram_gib: float, limit_gib: float | None = None) -> a.Machine:
+    return a.Machine("cpu", 20, "aarch64", int(ram_gib * GIB), "NVIDIA GB10", int(ram_gib * GIB), "12.1",
+                     int(limit_gib * GIB) if limit_gib else None, unified=True)
+
+
+def test_unified_memory_detected_from_na(monkeypatch: pytest.MonkeyPatch) -> None:
+    """memory.total が [N/A] の GPU（GB10）は、メモリを共有する GPU として RAM の総量を VRAM にする（#122）。"""
+    import subprocess
+
+    class R:
+        returncode = 0
+        stdout = "0, GPU-x, NVIDIA GB10, [N/A], 12.1\n"
+        stderr = ""
+
+    monkeypatch.setattr(a.shutil, "which", lambda _: "/usr/bin/nvidia-smi")
+    monkeypatch.setattr(subprocess, "run", lambda *args, **kw: R())
+    monkeypatch.setattr(a, "_ram_bytes", lambda: 121 * GIB)
+    monkeypatch.delenv("CUDA_VISIBLE_DEVICES", raising=False)
+    assert a._gpu() == ("NVIDIA GB10", 121 * GIB, "12.1", True)
+    R.stdout = "0, GPU-x, NVIDIA GeForce RTX 4090, 16376, 8.9\n"
+    assert a._gpu() == ("NVIDIA GeForce RTX 4090", 16376 * a.MIB, "8.9", False)
+
+
+def test_unified_memory_budget_is_shared() -> None:
+    """VRAM と RAM の見積もりの合計を、RAM の予算 1 つに収める。オフロードしても減らないので none だけ。"""
+    m = unified_machine(121.7)
+    b = a.budget(m, "balance")
+    assert b.vram_bytes == b.ram_bytes == int(121.7 * GIB * 0.60)
+    assert "共有" in b.describe(m)
+    cands = a.candidates(m, "turbo", mode="balance", tes=a.te_options("turbo"))
+    fits = [c for c in cands if c.fits]
+    assert fits and {c.offload for c in fits} == {"none"}
+    assert all(c.vram_bytes + c.ram_bytes <= b.ram_bytes for c in fits)
+    # VRAM・RAM それぞれは予算に収まっても、合計が超えるなら収まらない
+    assert all(not c.fits for c in cands if c.vram_bytes + c.ram_bytes > b.ram_bytes)
+    c = pick(m, mode="balance")
+    assert (c.quant, c.te_quant, c.offload) == ("BF16", "BF16", "none")
+
+
+def test_unified_memory_limit_and_message() -> None:
+    """メモリ上限が小さければ合計がそれに収まる組を選び、どれも収まらなければ合計の大きさを示して止まる。"""
+    c = pick(unified_machine(121.7, limit_gib=47), mode="accuracy")
+    assert c.offload == "none" and c.vram_bytes + c.ram_bytes <= int(47 * GIB * 0.92)
+    assert (c.quant, c.te_quant) != ("BF16", "BF16")
+    with pytest.raises(SystemExit, match="メモリ .*（VRAM .*＋RAM .*）要ります"):
+        pick(unified_machine(16), mode="balance")

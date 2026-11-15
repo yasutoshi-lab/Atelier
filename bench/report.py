@@ -71,7 +71,8 @@ def terminal_rows(items: list[tuple[Path, dict, dict]]) -> list[str]:
         gpu = used_gpu(hw)
         rel = d.relative_to(ROOT)
         lines.append(
-            f"| {res['name']} | {res['date']} | {gpu_short(gpu)} {round(gpu.get('vram_mib', 0) / 1024)} GiB{gpu_note(hw)} | "
+            f"| {res['name']} | {res['date']} | {gpu_short(gpu)} "
+            f"{'（メモリ共有）' if gpu.get('vram_mib') is None else f'{round(gpu['vram_mib'] / 1024)} GiB'}{gpu_note(hw)} | "
             f"{hw['cpu']} | {ram_desc(hw)} | {sysinfo['nvidia_driver']['version']} | "
             f"[summary](../{rel}/summary.md)" + (f"・[所見](../{rel}/notes.md)" if (d / "notes.md").exists() else "") + " |")
     return lines
