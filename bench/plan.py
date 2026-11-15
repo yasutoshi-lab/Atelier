@@ -52,12 +52,8 @@ def _slug(words: list[str]) -> str:
 
 
 def cpu_part() -> str:
-    """例: i9-14900hx、i5-11400f、ryzen-9-7950x。"""
-    name = ""
-    for ln in Path("/proc/cpuinfo").read_text().splitlines():
-        if ln.lower().startswith("model name"):
-            name = ln.split(":", 1)[1]
-            break
+    """例: i9-14900hx、i5-11400f、ryzen-9-7950x、cortex-x925-cortex-a725（ARM はコアの種類ごとの型番）。"""
+    name = autoconfig._cpu_name()
     return _slug(re.split(r"[^0-9a-z]+", CPU_NOISE.sub(" ", name.lower()))) or "cpu"
 
 

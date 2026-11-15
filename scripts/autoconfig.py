@@ -391,7 +391,11 @@ def te_quant_choice(model: str | None = None, te_quant: str | None = None) -> tu
 
 
 def _cpu_name() -> str:
-    """CPU の型番を返す（取れなければ ``platform.processor()``）。"""
+    """CPU の型番を返す。
+
+    ``/proc/cpuinfo`` の ``model name`` が無い ARM（GB10 など）は、``lscpu`` の型番（コアの種類ごと。例:
+    ``Cortex-X925 + Cortex-A725``）。どちらも取れなければ ``platform.processor()``。
+    """
     try:
         with open("/proc/cpuinfo", encoding="utf-8") as f:
             for line in f:
@@ -399,6 +403,13 @@ def _cpu_name() -> str:
                     return line.split(":", 1)[1].strip()
     except OSError:
         pass
+    try:
+        out = subprocess.run(["lscpu"], capture_output=True, text=True, timeout=10, env={**os.environ, "LC_ALL": "C"}).stdout
+    except (OSError, subprocess.TimeoutExpired):
+        out = ""
+    names = list(dict.fromkeys(ln.split(":", 1)[1].strip() for ln in out.splitlines() if ln.startswith("Model name:")))
+    if names:
+        return " + ".join(names)
     return platform.processor() or "unknown"
 
 
