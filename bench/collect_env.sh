@@ -42,7 +42,11 @@ def lscpu() -> dict:
     vals = {}
     for ln in run("lscpu").splitlines():
         k, _, v = ln.partition(":")
-        vals[k.strip()] = v.strip()
+        k, v = k.strip(), v.strip()
+        # ARM（GB10 など）はコアの種類ごとに Model name が並ぶので、つないで残す（例: Cortex-X925 + Cortex-A725）
+        if k == "Model name" and vals.get(k) and v not in vals[k].split(" + "):
+            v = f"{vals[k]} + {v}"
+        vals[k] = v
     return vals
 
 

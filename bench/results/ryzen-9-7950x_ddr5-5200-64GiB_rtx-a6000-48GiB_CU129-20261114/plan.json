@@ -24,59 +24,59 @@
    },
    "anchor": {
     "dit": "BF16",
-    "te": "BF16-safetensors",
+    "te": "BF16",
     "offload": "none",
     "est_quality": 99.0
    },
    "members": [
     {
      "dit": "BF16",
-     "te": "BF16-safetensors",
+     "te": "BF16",
      "offload": "none"
     },
     {
      "dit": "Q8_0",
-     "te": "BF16-safetensors",
+     "te": "BF16",
      "offload": "none"
     },
     {
      "dit": "Q6_K",
-     "te": "BF16-safetensors",
+     "te": "BF16",
      "offload": "none"
     },
     {
      "dit": "Q5_K_M",
-     "te": "BF16-safetensors",
+     "te": "BF16",
      "offload": "none"
     },
     {
      "dit": "Q4_K_M",
-     "te": "BF16-safetensors",
+     "te": "BF16",
      "offload": "none"
     },
     {
      "dit": "IQ4_XS",
-     "te": "BF16-safetensors",
+     "te": "BF16",
      "offload": "none"
     },
     {
      "dit": "IQ3_S",
-     "te": "BF16-safetensors",
+     "te": "BF16",
      "offload": "none"
     },
     {
      "dit": "IQ3_XXS",
-     "te": "BF16-safetensors",
+     "te": "BF16",
      "offload": "none"
     },
     {
      "dit": "IQ2_S",
-     "te": "BF16-safetensors",
+     "te": "BF16",
      "offload": "none"
     },
     {
      "dit": "IQ2_XS",
-     "te": "BF16-safetensors",
+     "te": "BF16",
      "offload": "none"
     }
    ]
@@ -94,14 +94,14 @@
    },
    "anchor": {
     "dit": "BF16",
-    "te": "BF16-safetensors",
+    "te": "BF16",
     "offload": "none",
     "est_quality": 99.0
    },
    "members": [
     {
      "dit": "BF16",
-     "te": "BF16-safetensors",
+     "te": "BF16",
      "offload": "none"
     },
     {
@@ -164,59 +164,59 @@
    },
    "anchor": {
     "dit": "BF16",
-    "te": "BF16-safetensors",
+    "te": "BF16",
     "offload": "none",
     "est_quality": 99.0
    },
    "members": [
     {
      "dit": "BF16",
-     "te": "BF16-safetensors",
+     "te": "BF16",
      "offload": "none"
     },
     {
      "dit": "Q8_0",
-     "te": "BF16-safetensors",
+     "te": "BF16",
      "offload": "none"
     },
     {
      "dit": "Q6_K",
-     "te": "BF16-safetensors",
+     "te": "BF16",
      "offload": "none"
     },
     {
      "dit": "Q5_K_M",
-     "te": "BF16-safetensors",
+     "te": "BF16",
      "offload": "none"
     },
     {
      "dit": "Q4_K_M",
-     "te": "BF16-safetensors",
+     "te": "BF16",
      "offload": "none"
     },
     {
      "dit": "IQ4_XS",
-     "te": "BF16-safetensors",
+     "te": "BF16",
      "offload": "none"
     },
     {
      "dit": "IQ3_S",
-     "te": "BF16-safetensors",
+     "te": "BF16",
      "offload": "none"
     },
     {
      "dit": "IQ3_XXS",
-     "te": "BF16-safetensors",
+     "te": "BF16",
      "offload": "none"
     },
     {
      "dit": "IQ2_S",
-     "te": "BF16-safetensors",
+     "te": "BF16",
      "offload": "none"
     },
     {
      "dit": "IQ2_XS",
-     "te": "BF16-safetensors",
+     "te": "BF16",
      "offload": "none"
     }
    ]
@@ -234,14 +234,14 @@
    },
    "anchor": {
     "dit": "BF16",
-    "te": "BF16-safetensors",
+    "te": "BF16",
     "offload": "none",
     "est_quality": 99.0
    },
    "members": [
     {
      "dit": "BF16",
-     "te": "BF16-safetensors",
+     "te": "BF16",
      "offload": "none"
     },
     {
@@ -306,7 +306,7 @@
    "members": [
     {
      "dit": "BF16",
-     "te": "BF16-safetensors",
+     "te": "BF16",
      "offload": "none"
     },
     {
@@ -360,11 +360,11 @@
  "runs": [
   {
    "dit": "BF16",
-   "te": "BF16-safetensors",
+   "te": "BF16",
    "offload": "none",
    "gguf_file": "transformer/DiT-BF16.gguf",
-   "te_file": "",
-   "est_vram_gib": 39.6,
+   "te_file": "text_encoder/TE-BF16.gguf",
+   "est_vram_gib": 41.2,
    "est_ram_gib": 6.5,
    "est_quality": 99.0,
    "missing": [],
@@ -523,11 +523,11 @@
   },
   {
    "dit": "Q8_0",
-   "te": "BF16-safetensors",
+   "te": "BF16",
    "offload": "none",
    "gguf_file": "transformer/DiT-Q8_0.gguf",
-   "te_file": "",
-   "est_vram_gib": 33.5,
+   "te_file": "text_encoder/TE-BF16.gguf",
+   "est_vram_gib": 35.1,
    "est_ram_gib": 6.5,
    "est_quality": 38.27,
    "missing": [],
@@ -554,11 +554,11 @@
   },
   {
    "dit": "Q6_K",
-   "te": "BF16-safetensors",
+   "te": "BF16",
    "offload": "none",
    "gguf_file": "transformer/DiT-Q6_K.gguf",
-   "te_file": "",
-   "est_vram_gib": 32.0,
+   "te_file": "text_encoder/TE-BF16.gguf",
+   "est_vram_gib": 33.5,
    "est_ram_gib": 6.5,
    "est_quality": 35.67,
    "missing": [],
@@ -585,11 +585,11 @@
   },
   {
    "dit": "Q5_K_M",
-   "te": "BF16-safetensors",
+   "te": "BF16",
    "offload": "none",
    "gguf_file": "transformer/DiT-Q5_K_M.gguf",
-   "te_file": "",
-   "est_vram_gib": 31.2,
+   "te_file": "text_encoder/TE-BF16.gguf",
+   "est_vram_gib": 32.8,
    "est_ram_gib": 6.5,
    "est_quality": 29.27,
    "missing": [],
@@ -616,11 +616,11 @@
   },
   {
    "dit": "Q4_K_M",
-   "te": "BF16-safetensors",
+   "te": "BF16",
    "offload": "none",
    "gguf_file": "transformer/DiT-Q4_K_M.gguf",
-   "te_file": "",
-   "est_vram_gib": 30.6,
+   "te_file": "text_encoder/TE-BF16.gguf",
+   "est_vram_gib": 32.1,
    "est_ram_gib": 6.5,
    "est_quality": 27.4,
    "missing": [],
@@ -647,11 +647,11 @@
   },
   {
    "dit": "IQ4_XS",
-   "te": "BF16-safetensors",
+   "te": "BF16",
    "offload": "none",
    "gguf_file": "transformer/DiT-IQ4_XS.gguf",
-   "te_file": "",
-   "est_vram_gib": 30.1,
+   "te_file": "text_encoder/TE-BF16.gguf",
+   "est_vram_gib": 31.7,
    "est_ram_gib": 6.5,
    "est_quality": 25.62,
    "missing": [],
@@ -678,11 +678,11 @@
   },
   {
    "dit": "IQ3_S",
-   "te": "BF16-safetensors",
+   "te": "BF16",
    "offload": "none",
    "gguf_file": "transformer/DiT-IQ3_S.gguf",
-   "te_file": "",
-   "est_vram_gib": 29.4,
+   "te_file": "text_encoder/TE-BF16.gguf",
+   "est_vram_gib": 31.0,
    "est_ram_gib": 6.5,
    "est_quality": 22.63,
    "missing": [],
@@ -709,11 +709,11 @@
   },
   {
    "dit": "IQ3_XXS",
-   "te": "BF16-safetensors",
+   "te": "BF16",
    "offload": "none",
    "gguf_file": "transformer/DiT-IQ3_XXS.gguf",
-   "te_file": "",
-   "est_vram_gib": 29.1,
+   "te_file": "text_encoder/TE-BF16.gguf",
+   "est_vram_gib": 30.7,
    "est_ram_gib": 6.5,
    "est_quality": 21.17,
    "missing": [],
@@ -740,11 +740,11 @@
   },
   {
    "dit": "IQ2_S",
-   "te": "BF16-safetensors",
+   "te": "BF16",
    "offload": "none",
    "gguf_file": "transformer/DiT-IQ2_S.gguf",
-   "te_file": "",
-   "est_vram_gib": 28.7,
+   "te_file": "text_encoder/TE-BF16.gguf",
+   "est_vram_gib": 30.3,
    "est_ram_gib": 6.5,
    "est_quality": 18.56,
    "missing": [],
@@ -771,11 +771,11 @@
   },
   {
    "dit": "IQ2_XS",
-   "te": "BF16-safetensors",
+   "te": "BF16",
    "offload": "none",
    "gguf_file": "transformer/DiT-IQ2_XS.gguf",
-   "te_file": "",
-   "est_vram_gib": 28.5,
+   "te_file": "text_encoder/TE-BF16.gguf",
+   "est_vram_gib": 30.1,
    "est_ram_gib": 6.5,
    "est_quality": 18.48,
    "missing": [],
