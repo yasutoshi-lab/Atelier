@@ -249,8 +249,10 @@ RAM_FULL_LAYER_EXTRA = 3 * GIB
 RAM_TE_LAYER_EXTRA = int(2.5 * GIB)
 # doc/quant-gguf.md の full-layer の RAM ピーク（MiB）。部品ごとの RAM をここから逆算し、ファイルの大きさからの値と
 # 比べて大きいほうを使う（RAM は量子化の大きさどおりには減らない。DiT の Q4_K_M・IQ4_XS などは大きさより多く使う）
-RAM_PEAK_BY_TE = {  # ① DiT = Q8_0。GGUF の BF16 は safetensors と同じ値を持つので同じとみなす
-    TE_BASE: 32139, "BF16": 32139, "Q8_0": 25593, "Q6_K": 25596, "Q5_K_M": 23351, "Q4_K_M": 21436,
+# GGUF の BF16 は、#124 の測り直し（DiT Q8_0 × TE BF16・full-layer）で 33,552 MiB（RTX 4090 Laptop）・33,533 MiB（RTX 3060）。
+# ほかの DiT でも safetensors の値からの見積もりを最大 1.53 GiB 上回ったので、余裕を足して 33,792 MiB（33.0 GiB）にする（#125）
+RAM_PEAK_BY_TE = {  # ① DiT = Q8_0
+    TE_BASE: 32139, "BF16": 33792, "Q8_0": 25593, "Q6_K": 25596, "Q5_K_M": 23351, "Q4_K_M": 21436,
     "IQ4_XS": 21280, "IQ3_S": 18203, "IQ3_XXS": 18315, "IQ2_S": 16017, "IQ2_XS": 18206,
 }
 RAM_PEAK_BY_DIT = {  # ② TE = Q8_0
