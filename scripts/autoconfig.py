@@ -11,14 +11,18 @@ DiT の量子化・text encoder（TE）の量子化・オフロード方式の�
 | ``accuracy`` | 総容量の 92% | 総容量の 97% | 生成品質を重視する。端末の資源をほぼすべて使う |
 | ``balance``（既定） | 総容量の 60% | 総容量の 97% | RAM の消費を抑え、ほかの作業もできるようにする |
 
-予算は総容量の割合だけで決め、OS 分の余裕は別に取らない。選び方は次のとおり。
+予算は総容量の割合で決める。総容量が基準（cgroup の上限が無いか、物理メモリより大きい）のときは、OS の分として
+``RAM_OS_RESERVE``（3 GiB）を必ず残す（#131）。選び方は次のとおり。
 
-1. 予算に収まる組み合わせだけを残す。DiT の IQ3_S 以下（``AUTO_EXCLUDE``）と、TE の IQ3_XXS 以下・GGUF の BF16
-   （``AUTO_TE`` に無いもの）は自動では選ばない
+1. 予算に収まる組み合わせだけを残す。TE の IQ3_XXS 以下・GGUF の BF16（``AUTO_TE`` に無いもの）は自動では選ばない。
+   DiT の IQ3_S 以下（``AUTO_EXCLUDE``）は、ほかに収まる組が無いときだけ選ぶ（#131）
 2. 段 A（DiT が Q6_K 以上、TE が IQ4_XS 以上）を先に、段 B（それ以外）を後にする。メモリを減らすときは TE を先に削り、
    DiT は Q6_K 以上に残すほうが画質を保ちやすいため（doc/quant-gguf.md。IQ3 以下では DiT 側の低下が大きく、
    参考画像の編集ではどの量子化でも DiT 側の低下が大きい）
 3. 同じ段の中では、推定の画質（``quality``。生成の PSNR）の高い順。同じなら速いオフロード方式（none > te-layer > full-layer）
+
+ロードに失敗したときの 1 段下の組（``fallback``。setup.sh が使う。#104）は、この順で次の組のうち、見積もりの RAM・VRAM が
+どちらも失敗した組以下で、少なくとも片方が少ないもの。
 
 見積もりの係数は、RTX 4090 Laptop（VRAM 16 GB・RAM 64 GB）の te-layer・full-layer の実測と、doc/quant-gguf.md の
 RTX 3060 12 GB・full-layer の 28 構成の実測から決めている（``estimate``）。te-layer の RAM には、#106 のベンチで
@@ -196,6 +200,10 @@ MODE_OFFLOAD_CONFIG = {
 # (RAM の割合, VRAM の割合)。総容量に対する予算で、OS 分の余裕は別に取らない
 RUN_MODES: dict[str, tuple[float, float]] = {"accuracy": (0.92, 0.97), "balance": (0.60, 0.97)}
 DEFAULT_RUN_MODE = "balance"
+# 予算の基準が端末の総容量のとき（cgroup の上限が無いか、物理メモリより大きいとき）に、OS とほかのプロセスに残す RAM。
+# RAM が 20 GB 前後の端末では、accuracy の 92% だと残りが 1.5 GiB ほどしかなく、見積もりが収まってもロードできなかった（#131）。
+# cgroup の上限が基準のときは、上限の外に OS の分があるので引かない
+RAM_OS_RESERVE = 3 * GIB
 # 組（DiT・TE・オフロード方式）をすべて固定したときに、予算に収まらなくても選ぶ（bench の試し測り用。#128）
 ENV_IGNORE_BUDGET = "QWEN_IGNORE_BUDGET"
 
@@ -309,12 +317,14 @@ class Budget:
     ram_ratio: float
     vram_ratio: float
     limited: bool = False  # cgroup のメモリ上限を総容量の代わりにした
+    reserved: bool = False  # 割合より、総容量から OS の分（RAM_OS_RESERVE）を引いた値のほうが小さかった（#131）
 
     def describe(self, machine: Machine) -> str:
         total = f"メモリ上限 {fmt(ram_total(machine))}" if self.limited else f"総容量 {fmt(machine.ram_bytes)}"
+        share = f"{total} − OS の分 {fmt(RAM_OS_RESERVE)}" if self.reserved else f"{total} の {self.ram_ratio:.0%}"
         if machine.unified:
-            return f"メモリ（RAM と VRAM で共有）{fmt(self.ram_bytes)}（{total} の {self.ram_ratio:.0%}）"
-        return (f"RAM {fmt(self.ram_bytes)}（{total} の {self.ram_ratio:.0%}）・"
+            return f"メモリ（RAM と VRAM で共有）{fmt(self.ram_bytes)}（{share}）"
+        return (f"RAM {fmt(self.ram_bytes)}（{share}）・"
                 f"VRAM {fmt(self.vram_bytes)}（総容量 {fmt(machine.vram_bytes)} の {self.vram_ratio:.0%}）")
 
 
@@ -669,12 +679,18 @@ def budget(machine: Machine, mode: str | None = None) -> Budget:
     """--mode の予算。"""
     mode = run_mode(mode)
     ram_ratio, vram_ratio = RUN_MODES[mode]
-    ram = int(ram_total(machine) * ram_ratio)
+    total = ram_total(machine)
+    limited = total < machine.ram_bytes
+    ram = int(total * ram_ratio)
+    # 総容量が基準なら、OS とほかのプロセスの分を残す（#131）。cgroup の上限が基準なら、上限の外に残っている
+    reserved = not limited and total - RAM_OS_RESERVE < ram
+    if reserved:
+        ram = max(total - RAM_OS_RESERVE, 0)
     if machine.unified:
         # VRAM も同じメモリから取るので、予算は RAM の予算 1 つ（candidates が VRAM と RAM の合計で判定する）
-        return Budget(mode, ram, ram, ram_ratio, ram_ratio, limited=ram_total(machine) < machine.ram_bytes)
+        return Budget(mode, ram, ram, ram_ratio, ram_ratio, limited=limited, reserved=reserved)
     return Budget(mode, ram, int(machine.vram_bytes * vram_ratio), ram_ratio, vram_ratio,
-                  limited=ram_total(machine) < machine.ram_bytes)
+                  limited=limited, reserved=reserved)
 
 
 def ram_total(machine: Machine) -> int:
@@ -764,6 +780,25 @@ def choose(
         SystemExit: 指定が不正、予算に収まる組み合わせが無い（指定した組み合わせが収まらない場合も）、
             または ``local_only`` で使える GGUF が無い場合。
     """
+    m, b, quant, offload, te_name, pool = _pool(machine, quant, offload, local_only=local_only, model=model, mode=mode,
+                                                te_quant=te_quant)
+    ordered = _ordered(pool, quant)
+    if ordered:
+        return ordered[0]
+    return _no_fit(machine, m, b, quant, offload, te_name, pool, local_only)
+
+
+def _pool(
+    machine: Machine,
+    quant: str | None,
+    offload: str | None,
+    *,
+    local_only: bool,
+    model: str | None,
+    mode: str | None,
+    te_quant: str | None,
+) -> tuple[Model, Budget, str | None, str | None, str | None, list[Candidate]]:
+    """``choose``・``fallback`` の候補（予算に収まるかによらない）。指定が不正なら止まる。"""
     m = get_model(model)
     b = budget(machine, mode)
     quant = None if quant in (None, "", "auto") else quant
@@ -784,7 +819,6 @@ def choose(
         for c in candidates(machine, m.key, mode=b.mode, tes=tes)
         if c.quant not in UNSUPPORTED
         and (quant is None or c.quant == quant)
-        and (quant is not None or c.quant not in AUTO_EXCLUDE)
         and (offload is None or c.offload == offload)
     ]
     if local_only:
@@ -804,9 +838,68 @@ def choose(
         if (missing := missing_shared(m.key)) and pool:
             sys.exit(f"{m.label}の TE・VAE のファイルがキャッシュにありません（{snap}: {' '.join(missing)}）。"
                      "scripts/download.sh で取得してください")
-    fitting = sorted((c for c in pool if c.fits), key=rank_key)
-    if fitting:
-        return fitting[0]
+    return m, b, quant, offload, te_name, pool
+
+
+def _ordered(pool: list[Candidate], quant: str | None) -> list[Candidate]:
+    """予算に収まる候補を、選ぶ順に並べる。
+
+    自動で選ぶ量子化（``AUTO_EXCLUDE`` 以外）を先に、画質の順に並べる。IQ3・IQ2 系（``AUTO_EXCLUDE``）は、
+    DiT を指定しないときはその後ろに並べ、ほかに収まる組が無い端末（RAM 20 GB 前後など）でだけ選ばれるようにする（#131）。
+    """
+    fits = [c for c in pool if c.fits]
+    main = [c for c in fits if quant is not None or c.quant not in AUTO_EXCLUDE]
+    low = [c for c in fits if quant is None and c.quant in AUTO_EXCLUDE]
+    return sorted(main, key=rank_key) + sorted(low, key=rank_key)
+
+
+def fallback(
+    machine: Machine,
+    failed: tuple[str, str, str],
+    quant: str | None = None,
+    offload: str | None = None,
+    *,
+    model: str | None = None,
+    mode: str | None = None,
+    te_quant: str | None = None,
+) -> Candidate | None:
+    """ロードに失敗した組（DiT, TE, オフロード方式）の 1 段下の組（#104）。
+
+    ``choose`` と同じ順（予算に収まる組を画質の順に並べたもの）で、失敗した組より後ろにあり、見積もりの RAM・VRAM が
+    どちらも失敗した組以下で、少なくとも片方が少ないもののうち最初のもの。取得済みかは問わない（取得は呼び出し側）。
+    ``quant``・``offload``・``te_quant`` は利用者の指定（その中から選ぶ）。無ければ None。
+    """
+    _, _, quant, _, _, pool = _pool(machine, quant, offload, local_only=False, model=model, mode=mode, te_quant=te_quant)
+    def key(c: Candidate) -> tuple[str, str, str]:
+        return (c.quant, c.te_quant, c.offload)
+
+    # 失敗した組の見積もり（指定の外でも、全候補から探す）
+    m = get_model(model)
+    tes = [t for t in m.te_quants] or [None]
+    f = next((c for c in candidates(machine, m.key, mode=mode, tes=tes) if key(c) == tuple(failed)), None)
+    if f is None:
+        return None
+    ordered = _ordered(pool, quant)
+    idx = next((i for i, c in enumerate(ordered) if key(c) == tuple(failed)), None)
+    rest = ordered[idx + 1:] if idx is not None else ordered
+    for c in rest:
+        if (c.ram_bytes <= f.ram_bytes and c.vram_bytes <= f.vram_bytes
+                and (c.ram_bytes, c.vram_bytes) != (f.ram_bytes, f.vram_bytes)):
+            return c
+    return None
+
+
+def _no_fit(
+    machine: Machine,
+    m: Model,
+    b: Budget,
+    quant: str | None,
+    offload: str | None,
+    te_name: str | None,
+    pool: list[Candidate],
+    local_only: bool,
+) -> Candidate:
+    """予算に収まる組が無いとき。試し測りなら予算外の組を返し、それ以外は理由を出して止まる。"""
     # ベンチの試し測り（bench/plan.py の --try）: 組をすべて固定したときだけ、予算に収まらなくても選ぶ（#128）
     if os.environ.get(ENV_IGNORE_BUDGET) == "1" and quant and te_name and offload and pool:
         c = pool[0]
@@ -1052,6 +1145,8 @@ def main() -> None:
                    help="TE を固定する（GGUF の量子化。UC 版は使えない。既定は自動）")
     p.add_argument("--offload", default=os.environ.get("QWEN_OFFLOAD"), help="オフロード方式を固定する（既定は自動）")
     p.add_argument("--local", action="store_true", help="取得済み（HF キャッシュにある）GGUF の中から選ぶ")
+    p.add_argument("--after", metavar="DIT:TE:OFFLOAD", default=None,
+                   help="ロードに失敗した組。その 1 段下の組を選ぶ（setup.sh の fallback。#104）。--local は効かない")
     g = p.add_mutually_exclusive_group()
     g.add_argument("--json", action="store_true", help="JSON で出力する")
     g.add_argument("--env", action="store_true", help="シェルで eval できる形で出力する")
@@ -1060,8 +1155,18 @@ def main() -> None:
 
     machine = detect_or_exit()
     b = budget(machine, args.mode)
-    pick = choose(machine, args.quant, args.offload, local_only=args.local, model=args.model, mode=b.mode,
-                  te_quant=args.te_quant or "")
+    if args.after:
+        failed = tuple(args.after.split(":"))
+        if len(failed) != 3:
+            p.error("--after は DIT:TE:OFFLOAD の形で指定してください")
+        fb = fallback(machine, failed, args.quant, args.offload, model=args.model, mode=b.mode, te_quant=args.te_quant or "")
+        if fb is None:
+            sys.exit(f"DiT {failed[0]} × TE {failed[1]}・{failed[2]} より 1 段下で、--mode {b.mode} の予算"
+                     f"（{b.describe(machine)}）に収まる組がありません")
+        pick = fb
+    else:
+        pick = choose(machine, args.quant, args.offload, local_only=args.local, model=args.model, mode=b.mode,
+                      te_quant=args.te_quant or "")
     model = MODELS[pick.model]
     path = local_gguf(pick.gguf_file, pick.model)
     te = pick_te(pick, model)
@@ -1093,6 +1198,8 @@ def main() -> None:
         print(f"EST_RAM_GIB={pick.ram_bytes / GIB:.1f}")
         print(f"BUDGET={shlex.quote(b.describe(machine))}")
         print(f"PICK_LABEL={shlex.quote(label(pick))}")
+        print(f"PICK_TE_QUANT={shlex.quote(pick.te_quant)}")
+        print(f"PICK_LOW={int(pick.quant in AUTO_EXCLUDE)}")
         cfg = MODE_OFFLOAD_CONFIG[pick.offload]
         print(f"OFFLOAD_CONFIG='{json.dumps(cfg) if cfg else ''}'")
         return
@@ -1118,7 +1225,8 @@ def main() -> None:
     tes = [te_quant_choice(model.key, args.te_quant)] if args.te_quant not in (None, "", "auto") else te_options(model.key)
     ranked = sorted(
         (c for c in candidates(machine, model.key, mode=b.mode, tes=tes)
-         if c.quant not in UNSUPPORTED and (args.quant not in (None, "", "auto") or c.quant not in AUTO_EXCLUDE)),
+         if c.quant not in UNSUPPORTED
+         and (args.quant not in (None, "", "auto") or c.quant not in AUTO_EXCLUDE or pick.quant in AUTO_EXCLUDE)),
         key=lambda c: (not c.fits, *rank_key(c)),
     )
     print(f"画質の高い順（予算に収まるもの。上位 {TOP_N} 件）")
@@ -1139,6 +1247,8 @@ def main() -> None:
         print(f"× {q}: {why}")
     for q in sorted(AUTO_EXCLUDE & {c[0] for c in model.quants}, key=QUANT_NAMES.index):
         print(f"△ DiT {q}: 画質が大きく落ちるので自動では選びません（QWEN_QUANT={q} で指定できます）")
+    if pick.quant in AUTO_EXCLUDE and args.quant in (None, "", "auto"):
+        print("※ ほかに予算に収まる組が無いので、自動では選ばない IQ3・IQ2 系から選びました（#131）")
     print(f"→ {label(pick)}（VRAM {fmt(pick.vram_bytes)}・RAM {fmt(pick.ram_bytes)}）")
     print(f"  DiT: {path}" if path else f"  DiT: 未取得（{pick.gguf_file}）")
     if te:

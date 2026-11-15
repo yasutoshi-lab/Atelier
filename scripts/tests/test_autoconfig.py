@@ -154,7 +154,7 @@ def test_nothing_fits_stops_with_hint() -> None:
 
 
 def test_auto_excludes_low_quants() -> None:
-    c = pick(machine(16, 8), mode="accuracy", quant="IQ2_XS", te_quant="IQ2_XS")
+    c = pick(machine(19.4, 8), mode="accuracy", quant="IQ2_XS", te_quant="IQ2_XS")
     assert (c.quant, c.te_quant) == ("IQ2_XS", "IQ2_XS")
     for cand in a.candidates(machine(500, 96), "turbo", mode="balance", tes=a.te_options("turbo")):
         assert cand.te_quant in a.AUTO_TE
@@ -334,3 +334,47 @@ def test_ignore_budget_only_when_fully_fixed(monkeypatch) -> None:
     assert (c.quant, c.te_quant, c.offload, c.fits) == ("IQ2_XS", "IQ2_XS", "full-layer", False)
     with pytest.raises(SystemExit):  # オフロード方式を固定しなければ、今までどおり止まる
         a.choose(m, "IQ2_XS", None, model="turbo", mode="accuracy", te_quant="IQ2_XS")
+
+
+def test_os_reserve_when_total_is_base() -> None:
+    """総容量が予算の基準なら、OS の分（RAM_OS_RESERVE）を残す。cgroup の上限が基準なら引かない（#131）。"""
+    b = a.budget(machine(19.4, 8), "accuracy")
+    assert b.reserved and b.ram_bytes == int(19.4 * GIB) - a.RAM_OS_RESERVE
+    big = a.budget(machine(64, 16), "accuracy")
+    assert not big.reserved and big.ram_bytes == int(64 * GIB * 0.92)
+    m = a.Machine("cpu", 8, "x86_64", int(64 * GIB), "gpu", 16 * GIB, "8.6", 20 * GIB)
+    lim = a.budget(m, "accuracy")
+    assert lim.limited and not lim.reserved and lim.ram_bytes == int(20 * GIB * 0.92)
+
+
+def test_low_quants_only_when_nothing_else_fits() -> None:
+    """IQ3・IQ2 系は、ほかに予算に収まる組が無いときだけ自動で選ぶ（#131）。"""
+    c = pick(machine(19.4, 8), mode="accuracy")
+    assert c.quant in a.AUTO_EXCLUDE and c.fits
+    assert (c.quant, c.te_quant) == ("IQ3_S", "IQ3_S")
+    assert pick(machine(46.9, 12), mode="balance").quant not in a.AUTO_EXCLUDE
+
+
+def test_fallback_is_next_smaller() -> None:
+    """1 段下の組は、選ぶ順で次の組のうち、見積もりの RAM・VRAM が失敗した組以下で、片方は少ないもの（#104）。"""
+    m = machine(62.5, 16)
+    c = pick(m, mode="accuracy")
+    fb = a.fallback(m, (c.quant, c.te_quant, c.offload), model="turbo", mode="accuracy", te_quant="")
+    assert fb is not None and fb.fits
+    assert a.rank_key(fb) > a.rank_key(c) or fb.quant != c.quant
+    assert fb.ram_bytes <= c.ram_bytes and fb.vram_bytes <= c.vram_bytes
+    assert (fb.ram_bytes, fb.vram_bytes) != (c.ram_bytes, c.vram_bytes)
+    # 利用者が DiT を固定していれば、その中から選ぶ
+    fb2 = a.fallback(m, (c.quant, c.te_quant, c.offload), c.quant, model="turbo", mode="accuracy", te_quant="")
+    assert fb2 is not None and fb2.quant == c.quant
+    # すべて固定していれば、1 段下は無い
+    assert a.fallback(m, (c.quant, c.te_quant, c.offload), c.quant, c.offload, model="turbo", mode="accuracy",
+                      te_quant=c.te_quant) is None
+
+
+def test_fallback_on_small_machine() -> None:
+    """RAM 20 GB の端末でも 1 段下が選べる（IQ3・IQ2 系の中で）。"""
+    m = machine(19.4, 8)
+    c = pick(m, mode="accuracy")
+    fb = a.fallback(m, (c.quant, c.te_quant, c.offload), model="turbo", mode="accuracy", te_quant="")
+    assert fb is not None and fb.quant in a.AUTO_EXCLUDE and fb.ram_bytes < c.ram_bytes
