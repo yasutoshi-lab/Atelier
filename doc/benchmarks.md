@@ -12,7 +12,9 @@
 |---|---|---|---|---|---|---|
 | cortex-x925-cortex-a725_lpddr5-8533-128GiB_gb10-unified_CU130 | 20261115 | GB10（メモリ共有） | Cortex-X925 + Cortex-A725 | LPDDR5-8533・128 GiB（1 枚、OS から 121.7 GiB） | 580.178.04 | [summary](../bench/results/cortex-x925-cortex-a725_lpddr5-8533-128GiB_gb10-unified_CU130-20261115/summary.md)・[所見](../bench/results/cortex-x925-cortex-a725_lpddr5-8533-128GiB_gb10-unified_CU130-20261115/notes.md) |
 | i5-11400f_ddr4-3200-48GiB_rtx3060-12GiB_CU130 | 20261114 | RTX 3060 12 GiB（2 枚のうち 1 枚を使用） | 11th Gen Intel(R) Core(TM) i5-11400F @ 2.60GHz | DDR4-3200・48 GiB（4 枚、OS から 46.9 GiB） | 620.70.06 | [summary](../bench/results/i5-11400f_ddr4-3200-48GiB_rtx3060-12GiB_CU130-20261114/summary.md)・[所見](../bench/results/i5-11400f_ddr4-3200-48GiB_rtx3060-12GiB_CU130-20261114/notes.md) |
+| i5-11400f_ddr4-3200-48GiB_rtx3060-12GiB_CU130-unlock | 20261116 | RTX 3060 12 GiB（2 枚のうち 1 枚を使用） | 11th Gen Intel(R) Core(TM) i5-11400F @ 2.60GHz | DDR4-3200・48 GiB（4 枚、OS から 46.9 GiB） | 620.70.06 | [summary](../bench/results/i5-11400f_ddr4-3200-48GiB_rtx3060-12GiB_CU130-unlock-20261116/summary.md)・[所見](../bench/results/i5-11400f_ddr4-3200-48GiB_rtx3060-12GiB_CU130-unlock-20261116/notes.md) |
 | i7-8700_ddr4-2666-20GiB_rtx3050-8GiB_CU130 | 20261115 | RTX 3050 8 GiB | Intel(R) Core(TM) i7-8700 CPU @ 3.20GHz | DDR4-2666・20 GiB（2 枚、OS から 19.4 GiB） | 620.70.06 | [summary](../bench/results/i7-8700_ddr4-2666-20GiB_rtx3050-8GiB_CU130-20261115/summary.md)・[所見](../bench/results/i7-8700_ddr4-2666-20GiB_rtx3050-8GiB_CU130-20261115/notes.md) |
+| i7-8700_ddr4-2666-20GiB_rtx3050-8GiB_CU130-unlock | 20261116 | RTX 3050 8 GiB | Intel(R) Core(TM) i7-8700 CPU @ 3.20GHz | DDR4-2666・20 GiB（2 枚、OS から 19.4 GiB） | 620.70.06 | [summary](../bench/results/i7-8700_ddr4-2666-20GiB_rtx3050-8GiB_CU130-unlock-20261116/summary.md)・[所見](../bench/results/i7-8700_ddr4-2666-20GiB_rtx3050-8GiB_CU130-unlock-20261116/notes.md) |
 | i9-14900hx_ddr5-4800-64GiB_rtx4090-laptop-16GiB_CU130 | 20261113 | RTX 4090 Laptop GPU 16 GiB | Intel(R) Core(TM) i9-14900HX | DDR5-4800・64 GiB（2 枚、OS から 62.5 GiB） | 580.95.05 | [summary](../bench/results/i9-14900hx_ddr5-4800-64GiB_rtx4090-laptop-16GiB_CU130-20261113/summary.md)・[所見](../bench/results/i9-14900hx_ddr5-4800-64GiB_rtx4090-laptop-16GiB_CU130-20261113/notes.md) |
 | ryzen-9-7950x_ddr5-5200-64GiB_rtx-a6000-48GiB_CU129 | 20261114 | RTX A6000 48 GiB | AMD Ryzen 9 7950X 16-Core Processor | DDR5-5200・64 GiB（2 枚、OS から 61.9 GiB） | 575.51.03 | [summary](../bench/results/ryzen-9-7950x_ddr5-5200-64GiB_rtx-a6000-48GiB_CU129-20261114/summary.md)・[所見](../bench/results/ryzen-9-7950x_ddr5-5200-64GiB_rtx-a6000-48GiB_CU129-20261114/notes.md) |
 | ryzen-threadripper-pro-7975wx_ddr5-5200-512GiB_rtx-pro-6000-blackwell-max-q-96GiB_CU129 | 20261114 | RTX PRO 6000 Blackwell Max-Q 96 GiB（2 枚のうち 1 枚を使用） | AMD Ryzen Threadripper PRO 7975WX 32-Cores | DDR5-5200・512 GiB（4 枚、OS から 503.2 GiB） | 575.51.03 | [summary](../bench/results/ryzen-threadripper-pro-7975wx_ddr5-5200-512GiB_rtx-pro-6000-blackwell-max-q-96GiB_CU129-20261114/summary.md)・[所見](../bench/results/ryzen-threadripper-pro-7975wx_ddr5-5200-512GiB_rtx-pro-6000-blackwell-max-q-96GiB_CU129-20261114/notes.md) |
@@ -27,8 +29,12 @@
 | cortex-x925-cortex-a725_lpddr5-8533-128GiB_gb10-unified_CU130 | balance | メモリ（RAM と VRAM で共有）28.2 GiB（メモリ上限 47.0 GiB の 60%） | DiT Q5_K_M × TE IQ3_S・none |
 | i5-11400f_ddr4-3200-48GiB_rtx3060-12GiB_CU130 | accuracy | RAM 36.8 GiB（メモリ上限 40.0 GiB の 92%）・VRAM 11.6 GiB（総容量 12.0 GiB の 97%） | DiT Q8_0 × TE BF16・full-layer |
 | i5-11400f_ddr4-3200-48GiB_rtx3060-12GiB_CU130 | balance | RAM 24.0 GiB（メモリ上限 40.0 GiB の 60%）・VRAM 11.6 GiB（総容量 12.0 GiB の 97%） | DiT Q8_0 × TE Q5_K_M・full-layer |
+| i5-11400f_ddr4-3200-48GiB_rtx3060-12GiB_CU130-unlock | accuracy | RAM 36.8 GiB（メモリ上限 40.0 GiB の 92%）・VRAM 11.6 GiB（総容量 12.0 GiB の 97%） | DiT Q8_0 × TE BF16・full-layer |
+| i5-11400f_ddr4-3200-48GiB_rtx3060-12GiB_CU130-unlock | balance | RAM 24.0 GiB（メモリ上限 40.0 GiB の 60%）・VRAM 11.6 GiB（総容量 12.0 GiB の 97%） | DiT Q8_0 × TE Q5_K_M・full-layer |
 | i7-8700_ddr4-2666-20GiB_rtx3050-8GiB_CU130 | accuracy | RAM 14.7 GiB（メモリ上限 16.0 GiB の 92%）・VRAM 7.8 GiB（総容量 8.0 GiB の 97%） | 測らない（エラー: --mode accuracy の予算（RAM 14.7 GiB（メモリ上限 16.0 GiB の 92%）・VRAM 7.8 GiB（総容量 8.0 GiB の 97%））に収まる組み合わせがありません。いちばん小さいもの（DiT Q5_K_M × TE IQ3_S・full-layer）でも RAM 17.4 GiB・VRAM 7.1 GiB 要ります。QWEN_QUANT・QWEN_TE_QUANT で小さい量子化を指定してください。見積もりは python3 scripts/autoconfig.py --mode accuracy で確認できます） |
 | i7-8700_ddr4-2666-20GiB_rtx3050-8GiB_CU130 | balance | RAM 9.6 GiB（メモリ上限 16.0 GiB の 60%）・VRAM 7.8 GiB（総容量 8.0 GiB の 97%） | 測らない（エラー: --mode balance の予算（RAM 9.6 GiB（メモリ上限 16.0 GiB の 60%）・VRAM 7.8 GiB（総容量 8.0 GiB の 97%））に収まる組み合わせがありません。いちばん小さいもの（DiT Q5_K_M × TE IQ3_S・full-layer）でも RAM 17.4 GiB・VRAM 7.1 GiB 要ります。--mode accuracy を試すか、QWEN_QUANT・QWEN_TE_QUANT で小さい量子化を指定してください。見積もりは python3 scripts/autoconfig.py --mode balance で確認できます） |
+| i7-8700_ddr4-2666-20GiB_rtx3050-8GiB_CU130-unlock | accuracy | RAM 14.7 GiB（メモリ上限 16.0 GiB の 92%）・VRAM 7.8 GiB（総容量 8.0 GiB の 97%） | DiT IQ2_XS × TE IQ3_S・full-layer |
+| i7-8700_ddr4-2666-20GiB_rtx3050-8GiB_CU130-unlock | balance | RAM 9.6 GiB（メモリ上限 16.0 GiB の 60%）・VRAM 7.8 GiB（総容量 8.0 GiB の 97%） | 測らない（エラー: --mode balance の予算（RAM 9.6 GiB（メモリ上限 16.0 GiB の 60%）・VRAM 7.8 GiB（総容量 8.0 GiB の 97%））に収まる組み合わせがありません。いちばん小さいもの（DiT IQ2_XS × TE IQ3_S・full-layer）でも RAM 14.6 GiB・VRAM 7.0 GiB 要ります。--mode accuracy を試すか、QWEN_QUANT・QWEN_TE_QUANT で小さい量子化を指定してください。見積もりは python3 scripts/autoconfig.py --mode balance で確認できます） |
 | i9-14900hx_ddr5-4800-64GiB_rtx4090-laptop-16GiB_CU130 | accuracy | RAM 43.2 GiB（メモリ上限 47.0 GiB の 92%）・VRAM 15.5 GiB（総容量 16.0 GiB の 97%） | DiT BF16 × TE BF16・full-layer |
 | i9-14900hx_ddr5-4800-64GiB_rtx4090-laptop-16GiB_CU130 | balance | RAM 28.2 GiB（メモリ上限 47.0 GiB の 60%）・VRAM 15.5 GiB（総容量 16.0 GiB の 97%） | DiT Q8_0 × TE Q8_0・full-layer |
 | ryzen-9-7950x_ddr5-5200-64GiB_rtx-a6000-48GiB_CU129 | accuracy | RAM 43.2 GiB（メモリ上限 47.0 GiB の 92%）・VRAM 46.5 GiB（総容量 48.0 GiB の 97%） | DiT BF16 × TE BF16・none |
@@ -110,6 +116,39 @@
 | i5-11400f_ddr4-3200-48GiB_rtx3060-12GiB_CU130 | balance ① | IQ2_XS | Q5_K_M | full-layer | 25.46 秒 | 2.416 秒 | 2.36 | 89.3 秒 | 5,057 MiB | 16,924 MiB | 18.31 dB | 0.7651 | 0/8 |
 | i5-11400f_ddr4-3200-48GiB_rtx3060-12GiB_CU130 | ③ | IQ2_XS | IQ2_XS | full-layer | 25.13 秒 | 2.419 秒 | 2.39 | 69.0 秒 | 5,047 MiB | 11,828 MiB | 16.85 dB | 0.7481 | 0/8 |
 | i5-11400f_ddr4-3200-48GiB_rtx3060-12GiB_CU130 | ③ | IQ2_S | IQ2_S | full-layer | 25.19 秒 | 2.428 秒 | 2.38 | 73.1 秒 | 5,073 MiB | 13,022 MiB | 18.19 dB | 0.7598 | 0/8 |
+| i5-11400f_ddr4-3200-48GiB_rtx3060-12GiB_CU130-unlock | accuracy ①・accuracy ② | Q8_0 | BF16 | full-layer | 16.83 秒 | 1.44 秒 | 3.56 | 105.7 秒 | 6,425 MiB | 31,785 MiB | 基準 | 基準 | 0/8 |
+| i5-11400f_ddr4-3200-48GiB_rtx3060-12GiB_CU130-unlock | accuracy ① | Q6_K | BF16 | full-layer | 17.0 秒 | 1.456 秒 | 3.53 | 130.9 秒 | 6,375 MiB | 31,572 MiB | 34.09 dB | 0.9802 | 0/8 |
+| i5-11400f_ddr4-3200-48GiB_rtx3060-12GiB_CU130-unlock | accuracy ②・③ | Q8_0 | Q8_0 | full-layer | 16.19 秒 | 1.454 秒 | 3.71 | 90.1 秒 | 5,725 MiB | 22,384 MiB | 35.54 dB | 0.9712 | 0/8 |
+| i5-11400f_ddr4-3200-48GiB_rtx3060-12GiB_CU130-unlock | accuracy ② | Q8_0 | Q6_K | full-layer | 16.04 秒 | 1.46 秒 | 3.74 | 90.9 秒 | 5,493 MiB | 25,751 MiB | 31.53 dB | 0.9621 | 0/8 |
+| i5-11400f_ddr4-3200-48GiB_rtx3060-12GiB_CU130-unlock | ③ | Q6_K | Q6_K | full-layer | 16.06 秒 | 1.462 秒 | 3.74 | 80.9 秒 | 5,393 MiB | 24,743 MiB | 30.83 dB | 0.9645 | 0/8 |
+| i5-11400f_ddr4-3200-48GiB_rtx3060-12GiB_CU130-unlock | accuracy ① | Q5_K_M | BF16 | full-layer | 17.03 秒 | 1.475 秒 | 3.52 | 151.9 秒 | 6,477 MiB | 31,104 MiB | 28.71 dB | 0.9353 | 0/8 |
+| i5-11400f_ddr4-3200-48GiB_rtx3060-12GiB_CU130-unlock | accuracy ②・balance ①・balance ② | Q8_0 | Q5_K_M | full-layer | 15.98 秒 | 1.464 秒 | 3.75 | 78.8 秒 | 5,451 MiB | 23,362 MiB | 29.09 dB | 0.9439 | 0/8 |
+| i5-11400f_ddr4-3200-48GiB_rtx3060-12GiB_CU130-unlock | balance ① | Q6_K | Q5_K_M | full-layer | 15.99 秒 | 1.465 秒 | 3.75 | 71.8 秒 | 5,351 MiB | 22,459 MiB | 28.87 dB | 0.946 | 0/8 |
+| i5-11400f_ddr4-3200-48GiB_rtx3060-12GiB_CU130-unlock | accuracy ① | Q4_K_M | BF16 | full-layer | 16.97 秒 | 1.469 秒 | 3.54 | 160.9 秒 | 6,467 MiB | 32,294 MiB | 26.2 dB | 0.9291 | 0/8 |
+| i5-11400f_ddr4-3200-48GiB_rtx3060-12GiB_CU130-unlock | balance ①・③ | Q5_K_M | Q5_K_M | full-layer | 16.0 秒 | 1.482 秒 | 3.75 | 76.8 秒 | 5,437 MiB | 21,208 MiB | 28.18 dB | 0.9345 | 0/8 |
+| i5-11400f_ddr4-3200-48GiB_rtx3060-12GiB_CU130-unlock | accuracy ① | IQ4_XS | BF16 | full-layer | 16.95 秒 | 1.451 秒 | 3.54 | 125.9 秒 | 6,307 MiB | 30,326 MiB | 24.94 dB | 0.9167 | 0/8 |
+| i5-11400f_ddr4-3200-48GiB_rtx3060-12GiB_CU130-unlock | balance ① | Q4_K_M | Q5_K_M | full-layer | 15.95 秒 | 1.476 秒 | 3.76 | 75.8 秒 | 5,413 MiB | 22,911 MiB | 25.68 dB | 0.927 | 0/8 |
+| i5-11400f_ddr4-3200-48GiB_rtx3060-12GiB_CU130-unlock | accuracy ②・balance ② | Q8_0 | IQ4_XS | full-layer | 15.83 秒 | 1.464 秒 | 3.79 | 74.7 秒 | 5,543 MiB | 21,500 MiB | 25.01 dB | 0.9143 | 0/8 |
+| i5-11400f_ddr4-3200-48GiB_rtx3060-12GiB_CU130-unlock | accuracy ②・balance ② | Q8_0 | IQ3_S | full-layer | 15.76 秒 | 1.465 秒 | 3.81 | 75.6 秒 | 5,503 MiB | 19,602 MiB | 24.92 dB | 0.9221 | 0/8 |
+| i5-11400f_ddr4-3200-48GiB_rtx3060-12GiB_CU130-unlock | accuracy ②・balance ② | Q8_0 | Q4_K_M | full-layer | 15.9 秒 | 1.465 秒 | 3.77 | 69.8 秒 | 5,415 MiB | 21,588 MiB | 24.82 dB | 0.9089 | 0/8 |
+| i5-11400f_ddr4-3200-48GiB_rtx3060-12GiB_CU130-unlock | balance ① | IQ4_XS | Q5_K_M | full-layer | 15.91 秒 | 1.456 秒 | 3.77 | 74.8 秒 | 5,111 MiB | 21,713 MiB | 24.44 dB | 0.913 | 0/8 |
+| i5-11400f_ddr4-3200-48GiB_rtx3060-12GiB_CU130-unlock | accuracy ②・balance ② | Q8_0 | IQ3_XXS | full-layer | 15.73 秒 | 1.466 秒 | 3.81 | 72.6 秒 | 5,409 MiB | 19,594 MiB | 23.38 dB | 0.9005 | 0/8 |
+| i5-11400f_ddr4-3200-48GiB_rtx3060-12GiB_CU130-unlock | ③ | Q4_K_M | Q4_K_M | full-layer | 15.88 秒 | 1.48 秒 | 3.78 | 68.7 秒 | 5,377 MiB | 21,070 MiB | 23.33 dB | 0.8988 | 0/8 |
+| i5-11400f_ddr4-3200-48GiB_rtx3060-12GiB_CU130-unlock | accuracy ① | IQ3_S | BF16 | full-layer | 17.53 秒 | 1.471 秒 | 3.42 | 127.4 秒 | 6,285 MiB | 28,109 MiB | 22.13 dB | 0.8603 | 0/8 |
+| i5-11400f_ddr4-3200-48GiB_rtx3060-12GiB_CU130-unlock | ③ | IQ4_XS | IQ4_XS | full-layer | 15.77 秒 | 1.456 秒 | 3.8 | 61.6 秒 | 5,315 MiB | 19,883 MiB | 22.47 dB | 0.8857 | 0/8 |
+| i5-11400f_ddr4-3200-48GiB_rtx3060-12GiB_CU130-unlock | accuracy ②・balance ② | Q8_0 | IQ2_XS | full-layer | 15.7 秒 | 1.472 秒 | 3.82 | 64.6 秒 | 5,377 MiB | 18,564 MiB | 22.14 dB | 0.867 | 0/8 |
+| i5-11400f_ddr4-3200-48GiB_rtx3060-12GiB_CU130-unlock | accuracy ②・balance ② | Q8_0 | IQ2_S | full-layer | 15.7 秒 | 1.469 秒 | 3.82 | 71.5 秒 | 5,389 MiB | 17,163 MiB | 21.9 dB | 0.8737 | 0/8 |
+| i5-11400f_ddr4-3200-48GiB_rtx3060-12GiB_CU130-unlock | balance ① | IQ3_S | Q5_K_M | full-layer | 16.48 秒 | 1.475 秒 | 3.64 | 78.3 秒 | 5,089 MiB | 19,641 MiB | 21.93 dB | 0.8594 | 0/8 |
+| i5-11400f_ddr4-3200-48GiB_rtx3060-12GiB_CU130-unlock | accuracy ① | IQ3_XXS | BF16 | full-layer | 16.88 秒 | 1.445 秒 | 3.55 | 136.8 秒 | 6,275 MiB | 28,654 MiB | 20.91 dB | 0.8399 | 0/8 |
+| i5-11400f_ddr4-3200-48GiB_rtx3060-12GiB_CU130-unlock | ③ | IQ3_S | IQ3_S | full-layer | 16.25 秒 | 1.478 秒 | 3.69 | 67.1 秒 | 5,281 MiB | 15,889 MiB | 21.57 dB | 0.8622 | 0/8 |
+| i5-11400f_ddr4-3200-48GiB_rtx3060-12GiB_CU130-unlock | balance ① | IQ3_XXS | Q5_K_M | full-layer | 15.85 秒 | 1.45 秒 | 3.79 | 77.7 秒 | 5,079 MiB | 19,306 MiB | 20.92 dB | 0.841 | 0/8 |
+| i5-11400f_ddr4-3200-48GiB_rtx3060-12GiB_CU130-unlock | ③ | IQ3_XXS | IQ3_XXS | full-layer | 15.6 秒 | 1.454 秒 | 3.85 | 66.5 秒 | 5,117 MiB | 12,991 MiB | 19.88 dB | 0.8291 | 0/8 |
+| i5-11400f_ddr4-3200-48GiB_rtx3060-12GiB_CU130-unlock | accuracy ① | IQ2_S | BF16 | full-layer | 16.97 秒 | 1.454 秒 | 3.54 | 129.9 秒 | 6,263 MiB | 29,182 MiB | 18.49 dB | 0.7651 | 0/8 |
+| i5-11400f_ddr4-3200-48GiB_rtx3060-12GiB_CU130-unlock | accuracy ① | IQ2_XS | BF16 | full-layer | 16.94 秒 | 1.45 秒 | 3.54 | 104.8 秒 | 6,253 MiB | 26,480 MiB | 18.38 dB | 0.7666 | 0/8 |
+| i5-11400f_ddr4-3200-48GiB_rtx3060-12GiB_CU130-unlock | balance ① | IQ2_S | Q5_K_M | full-layer | 15.93 秒 | 1.456 秒 | 3.77 | 74.8 秒 | 5,201 MiB | 19,482 MiB | 18.41 dB | 0.7653 | 0/8 |
+| i5-11400f_ddr4-3200-48GiB_rtx3060-12GiB_CU130-unlock | balance ① | IQ2_XS | Q5_K_M | full-layer | 15.89 秒 | 1.455 秒 | 3.78 | 76.7 秒 | 5,057 MiB | 17,042 MiB | 18.31 dB | 0.7651 | 0/8 |
+| i5-11400f_ddr4-3200-48GiB_rtx3060-12GiB_CU130-unlock | ③ | IQ2_XS | IQ2_XS | full-layer | 15.57 秒 | 1.458 秒 | 3.85 | 56.4 秒 | 5,045 MiB | 12,294 MiB | 16.85 dB | 0.7481 | 0/8 |
+| i5-11400f_ddr4-3200-48GiB_rtx3060-12GiB_CU130-unlock | ③ | IQ2_S | IQ2_S | full-layer | 15.62 秒 | 1.461 秒 | 3.84 | 60.5 秒 | 5,073 MiB | 11,818 MiB | 18.19 dB | 0.7598 | 0/8 |
 | i7-8700_ddr4-2666-20GiB_rtx3050-8GiB_CU130 | 試し | IQ3_S | IQ3_S | full-layer | 36.44 秒 | 3.401 秒 | 1.65 | 127.8 秒 | 5,255 MiB | 15,893 MiB | 基準 | 基準 | 0/8 |
 | i7-8700_ddr4-2666-20GiB_rtx3050-8GiB_CU130 | 試し | IQ3_S | IQ2_XS | full-layer | 36.43 秒 | 3.411 秒 | 1.65 | 108.5 秒 | 5,129 MiB | 14,741 MiB | 22.89 dB | 0.8844 | 0/8 |
 | i7-8700_ddr4-2666-20GiB_rtx3050-8GiB_CU130 | 試し | IQ3_XXS | IQ3_XXS | full-layer | 36.0 秒 | 3.44 秒 | 1.67 | 124.9 秒 | 5,091 MiB | 13,042 MiB | 20.28 dB | 0.8366 | 0/8 |
@@ -121,6 +160,17 @@
 | i7-8700_ddr4-2666-20GiB_rtx3050-8GiB_CU130 | ③・試し | IQ2_XS | IQ2_XS | full-layer | 35.74 秒 | 3.44 秒 | 1.68 | 98.8 秒 | 5,019 MiB | 12,253 MiB | 18.52 dB | 0.791 | 0/8 |
 | i7-8700_ddr4-2666-20GiB_rtx3050-8GiB_CU130 | 試し | IQ2_S | IQ2_S | full-layer | 35.87 秒 | 3.45 秒 | 1.67 | 115.9 秒 | 5,047 MiB | 13,331 MiB | 20.09 dB | 0.8214 | 0/8 |
 | i7-8700_ddr4-2666-20GiB_rtx3050-8GiB_CU130 | 試し | IQ2_XS | IQ2_S | full-layer | 35.81 秒 | 3.44 秒 | 1.68 | 106.9 秒 | 4,969 MiB | 10,804 MiB | 19.2 dB | 0.7976 | 0/8 |
+| i7-8700_ddr4-2666-20GiB_rtx3050-8GiB_CU130-unlock | 試し | IQ3_S | IQ3_S | full-layer | 23.43 秒 | 2.12 秒 | 2.56 | 117.5 秒 | 5,255 MiB | 16,120 MiB | 基準 | 基準 | 0/8 |
+| i7-8700_ddr4-2666-20GiB_rtx3050-8GiB_CU130-unlock | 試し | IQ3_S | IQ2_XS | full-layer | 23.29 秒 | 2.119 秒 | 2.58 | 95.3 秒 | 5,129 MiB | 14,769 MiB | 22.89 dB | 0.8844 | 0/8 |
+| i7-8700_ddr4-2666-20GiB_rtx3050-8GiB_CU130-unlock | 試し | IQ3_XXS | IQ3_XXS | full-layer | 22.65 秒 | 2.1 秒 | 2.65 | 109.8 秒 | 5,091 MiB | 13,050 MiB | 20.28 dB | 0.8366 | 0/8 |
+| i7-8700_ddr4-2666-20GiB_rtx3050-8GiB_CU130-unlock | 試し | IQ3_XXS | IQ2_XS | full-layer | 22.59 秒 | 2.105 秒 | 2.66 | 93.6 秒 | 5,059 MiB | 14,415 MiB | 18.96 dB | 0.8045 | 0/8 |
+| i7-8700_ddr4-2666-20GiB_rtx3050-8GiB_CU130-unlock | 試し | IQ2_XS | IQ4_XS | full-layer | 22.85 秒 | 2.105 秒 | 2.63 | 102.9 秒 | 5,123 MiB | 15,272 MiB | 19.72 dB | 0.8122 | 0/8 |
+| i7-8700_ddr4-2666-20GiB_rtx3050-8GiB_CU130-unlock | accuracy ①・accuracy ②・試し | IQ2_XS | IQ3_S | full-layer | 22.8 秒 | 2.111 秒 | 2.63 | 102.8 秒 | 5,083 MiB | 13,366 MiB | 19.96 dB | 0.8165 | 0/8 |
+| i7-8700_ddr4-2666-20GiB_rtx3050-8GiB_CU130-unlock | accuracy ②・試し | IQ2_XS | IQ3_XXS | full-layer | 22.68 秒 | 2.103 秒 | 2.65 | 97.7 秒 | 4,989 MiB | 13,288 MiB | 19.35 dB | 0.8029 | 0/8 |
+| i7-8700_ddr4-2666-20GiB_rtx3050-8GiB_CU130-unlock | 試し | IQ2_S | IQ2_XS | full-layer | 22.68 秒 | 2.115 秒 | 2.65 | 89.7 秒 | 5,035 MiB | 14,489 MiB | 20.26 dB | 0.8226 | 0/8 |
+| i7-8700_ddr4-2666-20GiB_rtx3050-8GiB_CU130-unlock | accuracy ②・③・試し | IQ2_XS | IQ2_XS | full-layer | 22.55 秒 | 2.099 秒 | 2.66 | 81.6 秒 | 5,019 MiB | 12,296 MiB | 18.52 dB | 0.791 | 0/8 |
+| i7-8700_ddr4-2666-20GiB_rtx3050-8GiB_CU130-unlock | 試し | IQ2_S | IQ2_S | full-layer | 22.64 秒 | 2.109 秒 | 2.65 | 101.7 秒 | 5,047 MiB | 13,598 MiB | 20.09 dB | 0.8214 | 0/8 |
+| i7-8700_ddr4-2666-20GiB_rtx3050-8GiB_CU130-unlock | accuracy ②・試し | IQ2_XS | IQ2_S | full-layer | 22.63 秒 | 2.107 秒 | 2.65 | 94.6 秒 | 4,969 MiB | 10,403 MiB | 19.2 dB | 0.7976 | 0/8 |
 | i9-14900hx_ddr5-4800-64GiB_rtx4090-laptop-16GiB_CU130 | accuracy ①・accuracy ②・③ | BF16 | BF16 | full-layer | 9.7 秒 | 0.782 秒 | 6.18 | 78.8 秒 | 7,245 MiB | 38,342 MiB | 基準 | 基準 | 0/8 |
 | i9-14900hx_ddr5-4800-64GiB_rtx4090-laptop-16GiB_CU130 | accuracy ① | Q8_0 | BF16 | full-layer | 10.34 秒 | 0.916 秒 | 5.81 | 61.2 秒 | 6,553 MiB | 33,375 MiB | 39.13 dB | 0.9816 | 0/8 |
 | i9-14900hx_ddr5-4800-64GiB_rtx4090-laptop-16GiB_CU130 | accuracy ① | Q6_K | BF16 | full-layer | 10.38 秒 | 0.919 秒 | 5.78 | 55.4 秒 | 6,503 MiB | 32,369 MiB | 32.08 dB | 0.9593 | 0/8 |
@@ -296,6 +346,39 @@
 | i5-11400f_ddr4-3200-48GiB_rtx3060-12GiB_CU130 | balance ① | IQ2_XS | Q5_K_M | full-layer | 39.63 秒 | 3.08 秒 | 1.51 | — | 6,673 MiB | 17,103 MiB | 22.28 dB | 0.9006 | 0/4 |
 | i5-11400f_ddr4-3200-48GiB_rtx3060-12GiB_CU130 | ③ | IQ2_XS | IQ2_XS | full-layer | 33.04 秒 | 3.08 秒 | 1.82 | — | 6,331 MiB | 12,011 MiB | 22.53 dB | 0.8894 | 0/4 |
 | i5-11400f_ddr4-3200-48GiB_rtx3060-12GiB_CU130 | ③ | IQ2_S | IQ2_S | full-layer | 33.11 秒 | 3.1 秒 | 1.81 | — | 6,297 MiB | 13,201 MiB | 22.64 dB | 0.9102 | 0/4 |
+| i5-11400f_ddr4-3200-48GiB_rtx3060-12GiB_CU130-unlock | accuracy ①・accuracy ② | Q8_0 | BF16 | full-layer | 20.94 秒 | 1.845 秒 | 2.87 | — | 8,277 MiB | 31,963 MiB | 基準 | 基準 | 0/4 |
+| i5-11400f_ddr4-3200-48GiB_rtx3060-12GiB_CU130-unlock | accuracy ① | Q6_K | BF16 | full-layer | 21.11 秒 | 1.86 秒 | 2.84 | — | 8,227 MiB | 31,749 MiB | 45.52 dB | 0.9969 | 0/4 |
+| i5-11400f_ddr4-3200-48GiB_rtx3060-12GiB_CU130-unlock | accuracy ②・③ | Q8_0 | Q8_0 | full-layer | 26.75 秒 | 1.86 秒 | 2.24 | — | 7,207 MiB | 22,562 MiB | 52.11 dB | 0.9986 | 0/4 |
+| i5-11400f_ddr4-3200-48GiB_rtx3060-12GiB_CU130-unlock | accuracy ② | Q8_0 | Q6_K | full-layer | 28.02 秒 | 1.868 秒 | 2.14 | — | 6,975 MiB | 25,933 MiB | 49.35 dB | 0.9983 | 0/4 |
+| i5-11400f_ddr4-3200-48GiB_rtx3060-12GiB_CU130-unlock | ③ | Q6_K | Q6_K | full-layer | 28.17 秒 | 1.873 秒 | 2.13 | — | 6,875 MiB | 24,921 MiB | 45.35 dB | 0.9968 | 0/4 |
+| i5-11400f_ddr4-3200-48GiB_rtx3060-12GiB_CU130-unlock | accuracy ① | Q5_K_M | BF16 | full-layer | 21.14 秒 | 1.88 秒 | 2.84 | — | 8,395 MiB | 31,281 MiB | 41.83 dB | 0.9954 | 0/4 |
+| i5-11400f_ddr4-3200-48GiB_rtx3060-12GiB_CU130-unlock | accuracy ②・balance ①・balance ② | Q8_0 | Q5_K_M | full-layer | 27.85 秒 | 1.87 秒 | 2.15 | — | 6,933 MiB | 23,540 MiB | 46.51 dB | 0.9976 | 0/4 |
+| i5-11400f_ddr4-3200-48GiB_rtx3060-12GiB_CU130-unlock | balance ① | Q6_K | Q5_K_M | full-layer | 28.25 秒 | 1.88 秒 | 2.12 | — | 6,833 MiB | 22,638 MiB | 43.52 dB | 0.9966 | 0/4 |
+| i5-11400f_ddr4-3200-48GiB_rtx3060-12GiB_CU130-unlock | accuracy ① | Q4_K_M | BF16 | full-layer | 21.09 秒 | 1.875 秒 | 2.85 | — | 8,385 MiB | 32,472 MiB | 37.39 dB | 0.992 | 0/4 |
+| i5-11400f_ddr4-3200-48GiB_rtx3060-12GiB_CU130-unlock | balance ①・③ | Q5_K_M | Q5_K_M | full-layer | 28.17 秒 | 1.897 秒 | 2.13 | — | 6,985 MiB | 21,386 MiB | 41.26 dB | 0.9954 | 0/4 |
+| i5-11400f_ddr4-3200-48GiB_rtx3060-12GiB_CU130-unlock | accuracy ① | IQ4_XS | BF16 | full-layer | 21.07 秒 | 1.86 秒 | 2.85 | — | 8,159 MiB | 30,503 MiB | 36.45 dB | 0.9897 | 0/4 |
+| i5-11400f_ddr4-3200-48GiB_rtx3060-12GiB_CU130-unlock | balance ① | Q4_K_M | Q5_K_M | full-layer | 28.04 秒 | 1.89 秒 | 2.14 | — | 6,961 MiB | 23,089 MiB | 37.36 dB | 0.992 | 0/4 |
+| i5-11400f_ddr4-3200-48GiB_rtx3060-12GiB_CU130-unlock | accuracy ②・balance ② | Q8_0 | IQ4_XS | full-layer | 20.86 秒 | 1.87 秒 | 2.88 | — | 6,897 MiB | 21,679 MiB | 42.75 dB | 0.9966 | 0/4 |
+| i5-11400f_ddr4-3200-48GiB_rtx3060-12GiB_CU130-unlock | accuracy ②・balance ② | Q8_0 | IQ3_S | full-layer | 20.91 秒 | 1.87 秒 | 2.87 | — | 6,857 MiB | 19,784 MiB | 42.77 dB | 0.9969 | 0/4 |
+| i5-11400f_ddr4-3200-48GiB_rtx3060-12GiB_CU130-unlock | accuracy ②・balance ② | Q8_0 | Q4_K_M | full-layer | 26.36 秒 | 1.87 秒 | 2.28 | — | 6,897 MiB | 21,767 MiB | 38.4 dB | 0.9942 | 0/4 |
+| i5-11400f_ddr4-3200-48GiB_rtx3060-12GiB_CU130-unlock | balance ① | IQ4_XS | Q5_K_M | full-layer | 28.02 秒 | 1.865 秒 | 2.14 | — | 6,727 MiB | 21,892 MiB | 36.52 dB | 0.9894 | 0/4 |
+| i5-11400f_ddr4-3200-48GiB_rtx3060-12GiB_CU130-unlock | accuracy ②・balance ② | Q8_0 | IQ3_XXS | full-layer | 20.84 秒 | 1.87 秒 | 2.88 | — | 6,633 MiB | 19,773 MiB | 39.15 dB | 0.995 | 0/4 |
+| i5-11400f_ddr4-3200-48GiB_rtx3060-12GiB_CU130-unlock | ③ | Q4_K_M | Q4_K_M | full-layer | 26.77 秒 | 1.905 秒 | 2.24 | — | 6,925 MiB | 21,194 MiB | 35.54 dB | 0.9902 | 0/4 |
+| i5-11400f_ddr4-3200-48GiB_rtx3060-12GiB_CU130-unlock | accuracy ① | IQ3_S | BF16 | full-layer | 21.62 秒 | 1.87 秒 | 2.77 | — | 8,331 MiB | 28,291 MiB | 30.41 dB | 0.9668 | 0/4 |
+| i5-11400f_ddr4-3200-48GiB_rtx3060-12GiB_CU130-unlock | ③ | IQ4_XS | IQ4_XS | full-layer | 20.76 秒 | 1.86 秒 | 2.89 | — | 6,669 MiB | 20,062 MiB | 36.28 dB | 0.9896 | 0/4 |
+| i5-11400f_ddr4-3200-48GiB_rtx3060-12GiB_CU130-unlock | accuracy ②・balance ② | Q8_0 | IQ2_XS | full-layer | 21.08 秒 | 1.88 秒 | 2.85 | — | 6,823 MiB | 18,743 MiB | 30.13 dB | 0.967 | 0/4 |
+| i5-11400f_ddr4-3200-48GiB_rtx3060-12GiB_CU130-unlock | accuracy ②・balance ② | Q8_0 | IQ2_S | full-layer | 20.88 秒 | 1.87 秒 | 2.87 | — | 6,613 MiB | 17,354 MiB | 28.71 dB | 0.9713 | 0/4 |
+| i5-11400f_ddr4-3200-48GiB_rtx3060-12GiB_CU130-unlock | balance ① | IQ3_S | Q5_K_M | full-layer | 28.32 秒 | 1.87 秒 | 2.12 | — | 6,899 MiB | 19,820 MiB | 30.0 dB | 0.9657 | 0/4 |
+| i5-11400f_ddr4-3200-48GiB_rtx3060-12GiB_CU130-unlock | accuracy ① | IQ3_XXS | BF16 | full-layer | 20.98 秒 | 1.85 秒 | 2.86 | — | 8,127 MiB | 28,831 MiB | 29.72 dB | 0.9742 | 0/4 |
+| i5-11400f_ddr4-3200-48GiB_rtx3060-12GiB_CU130-unlock | ③ | IQ3_S | IQ3_S | full-layer | 21.39 秒 | 1.87 秒 | 2.8 | — | 6,701 MiB | 16,068 MiB | 30.87 dB | 0.9671 | 0/4 |
+| i5-11400f_ddr4-3200-48GiB_rtx3060-12GiB_CU130-unlock | balance ① | IQ3_XXS | Q5_K_M | full-layer | 27.72 秒 | 1.858 秒 | 2.16 | — | 6,695 MiB | 19,484 MiB | 29.67 dB | 0.9736 | 0/4 |
+| i5-11400f_ddr4-3200-48GiB_rtx3060-12GiB_CU130-unlock | ③ | IQ3_XXS | IQ3_XXS | full-layer | 20.7 秒 | 1.86 秒 | 2.9 | — | 6,341 MiB | 13,243 MiB | 30.32 dB | 0.9741 | 0/4 |
+| i5-11400f_ddr4-3200-48GiB_rtx3060-12GiB_CU130-unlock | accuracy ① | IQ2_S | BF16 | full-layer | 21.05 秒 | 1.855 秒 | 2.85 | — | 8,115 MiB | 29,359 MiB | 24.23 dB | 0.9283 | 0/4 |
+| i5-11400f_ddr4-3200-48GiB_rtx3060-12GiB_CU130-unlock | accuracy ① | IQ2_XS | BF16 | full-layer | 21.02 秒 | 1.85 秒 | 2.85 | — | 8,105 MiB | 26,661 MiB | 22.84 dB | 0.9055 | 0/4 |
+| i5-11400f_ddr4-3200-48GiB_rtx3060-12GiB_CU130-unlock | balance ① | IQ2_S | Q5_K_M | full-layer | 27.78 秒 | 1.865 秒 | 2.16 | — | 6,683 MiB | 19,660 MiB | 24.08 dB | 0.9276 | 0/4 |
+| i5-11400f_ddr4-3200-48GiB_rtx3060-12GiB_CU130-unlock | balance ① | IQ2_XS | Q5_K_M | full-layer | 27.71 秒 | 1.86 秒 | 2.16 | — | 6,673 MiB | 17,221 MiB | 22.41 dB | 0.9018 | 0/4 |
+| i5-11400f_ddr4-3200-48GiB_rtx3060-12GiB_CU130-unlock | ③ | IQ2_XS | IQ2_XS | full-layer | 20.78 秒 | 1.86 秒 | 2.89 | — | 6,331 MiB | 12,472 MiB | 22.46 dB | 0.8889 | 0/4 |
+| i5-11400f_ddr4-3200-48GiB_rtx3060-12GiB_CU130-unlock | ③ | IQ2_S | IQ2_S | full-layer | 20.77 秒 | 1.865 秒 | 2.89 | — | 6,297 MiB | 11,997 MiB | 22.59 dB | 0.91 | 0/4 |
 | i7-8700_ddr4-2666-20GiB_rtx3050-8GiB_CU130 | 試し | IQ3_S | IQ3_S | full-layer | 47.6 秒 | 4.32 秒 | 1.26 | — | 6,673 MiB | 16,070 MiB | 基準 | 基準 | 0/4 |
 | i7-8700_ddr4-2666-20GiB_rtx3050-8GiB_CU130 | 試し | IQ3_S | IQ2_XS | full-layer | 47.57 秒 | 4.312 秒 | 1.26 | — | 6,637 MiB | 14,925 MiB | 32.94 dB | 0.9745 | 0/4 |
 | i7-8700_ddr4-2666-20GiB_rtx3050-8GiB_CU130 | 試し | IQ3_XXS | IQ3_XXS | full-layer | 47.65 秒 | 4.36 秒 | 1.26 | — | 6,313 MiB | 13,285 MiB | 29.8 dB | 0.9653 | 0/4 |
@@ -307,6 +390,17 @@
 | i7-8700_ddr4-2666-20GiB_rtx3050-8GiB_CU130 | ③・試し | IQ2_XS | IQ2_XS | full-layer | 46.95 秒 | 4.36 秒 | 1.28 | — | 6,303 MiB | 12,440 MiB | 23.94 dB | 0.9067 | 0/4 |
 | i7-8700_ddr4-2666-20GiB_rtx3050-8GiB_CU130 | 試し | IQ2_S | IQ2_S | full-layer | 46.95 秒 | 4.375 秒 | 1.28 | — | 6,269 MiB | 13,513 MiB | 24.99 dB | 0.936 | 0/4 |
 | i7-8700_ddr4-2666-20GiB_rtx3050-8GiB_CU130 | 試し | IQ2_XS | IQ2_S | full-layer | 46.89 秒 | 4.37 秒 | 1.28 | — | 6,255 MiB | 10,987 MiB | 20.63 dB | 0.897 | 0/4 |
+| i7-8700_ddr4-2666-20GiB_rtx3050-8GiB_CU130-unlock | 試し | IQ3_S | IQ3_S | full-layer | 30.84 秒 | 2.685 秒 | 1.95 | — | 6,649 MiB | 16,084 MiB | 基準 | 基準 | 0/4 |
+| i7-8700_ddr4-2666-20GiB_rtx3050-8GiB_CU130-unlock | 試し | IQ3_S | IQ2_XS | full-layer | 30.63 秒 | 2.652 秒 | 1.96 | — | 6,637 MiB | 14,949 MiB | 32.94 dB | 0.9745 | 0/4 |
+| i7-8700_ddr4-2666-20GiB_rtx3050-8GiB_CU130-unlock | 試し | IQ3_XXS | IQ3_XXS | full-layer | 29.68 秒 | 2.645 秒 | 2.02 | — | 6,313 MiB | 13,291 MiB | 29.8 dB | 0.9653 | 0/4 |
+| i7-8700_ddr4-2666-20GiB_rtx3050-8GiB_CU130-unlock | 試し | IQ3_XXS | IQ2_XS | full-layer | 29.8 秒 | 2.645 秒 | 2.01 | — | 6,361 MiB | 14,594 MiB | 29.34 dB | 0.9603 | 0/4 |
+| i7-8700_ddr4-2666-20GiB_rtx3050-8GiB_CU130-unlock | 試し | IQ2_XS | IQ4_XS | full-layer | 29.77 秒 | 2.64 秒 | 2.02 | — | 6,575 MiB | 15,454 MiB | 23.82 dB | 0.9151 | 0/4 |
+| i7-8700_ddr4-2666-20GiB_rtx3050-8GiB_CU130-unlock | accuracy ①・accuracy ②・試し | IQ2_XS | IQ3_S | full-layer | 29.8 秒 | 2.643 秒 | 2.01 | — | 6,515 MiB | 13,545 MiB | 24.12 dB | 0.9155 | 0/4 |
+| i7-8700_ddr4-2666-20GiB_rtx3050-8GiB_CU130-unlock | accuracy ②・試し | IQ2_XS | IQ3_XXS | full-layer | 29.66 秒 | 2.638 秒 | 2.02 | — | 6,283 MiB | 13,466 MiB | 23.59 dB | 0.9119 | 0/4 |
+| i7-8700_ddr4-2666-20GiB_rtx3050-8GiB_CU130-unlock | 試し | IQ2_S | IQ2_XS | full-layer | 29.87 秒 | 2.645 秒 | 2.01 | — | 6,325 MiB | 14,622 MiB | 25.88 dB | 0.936 | 0/4 |
+| i7-8700_ddr4-2666-20GiB_rtx3050-8GiB_CU130-unlock | accuracy ②・③・試し | IQ2_XS | IQ2_XS | full-layer | 29.76 秒 | 2.638 秒 | 2.02 | — | 6,303 MiB | 12,475 MiB | 23.94 dB | 0.9067 | 0/4 |
+| i7-8700_ddr4-2666-20GiB_rtx3050-8GiB_CU130-unlock | 試し | IQ2_S | IQ2_S | full-layer | 29.75 秒 | 2.645 秒 | 2.02 | — | 6,269 MiB | 13,776 MiB | 24.99 dB | 0.936 | 0/4 |
+| i7-8700_ddr4-2666-20GiB_rtx3050-8GiB_CU130-unlock | accuracy ②・試し | IQ2_XS | IQ2_S | full-layer | 29.67 秒 | 2.638 秒 | 2.02 | — | 6,255 MiB | 10,583 MiB | 20.63 dB | 0.897 | 0/4 |
 | i9-14900hx_ddr5-4800-64GiB_rtx4090-laptop-16GiB_CU130 | accuracy ①・accuracy ②・③ | BF16 | BF16 | full-layer | 12.42 秒 | 1.045 秒 | 4.83 | — | 8,603 MiB | 38,517 MiB | 基準 | 基準 | 0/4 |
 | i9-14900hx_ddr5-4800-64GiB_rtx4090-laptop-16GiB_CU130 | accuracy ① | Q8_0 | BF16 | full-layer | 13.42 秒 | 1.225 秒 | 4.47 | — | 8,405 MiB | 33,552 MiB | 50.14 dB | 0.9976 | 0/4 |
 | i9-14900hx_ddr5-4800-64GiB_rtx4090-laptop-16GiB_CU130 | accuracy ① | Q6_K | BF16 | full-layer | 13.55 秒 | 1.24 秒 | 4.43 | — | 8,355 MiB | 32,542 MiB | 45.52 dB | 0.9953 | 0/4 |
