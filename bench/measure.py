@@ -102,6 +102,22 @@ def smi_target() -> list[str]:
     return ["-i", first or "0"]
 
 
+def vram_used_mib() -> int:
+    """計測に使う GPU 全体の VRAM の使用量（MiB）。
+
+    CPU と GPU でメモリを共有する GPU（GB10 など）は ``memory.used`` が ``[N/A]`` なので、その GPU で動くプロセスの
+    ``used_memory`` の合計にする（#122）。
+    """
+    out = subprocess.run(["nvidia-smi", *smi_target(), "--query-gpu=memory.used", "--format=csv,noheader,nounits"],
+                         capture_output=True, text=True, timeout=5).stdout.split()
+    try:
+        return int(out[0])
+    except (IndexError, ValueError):
+        apps = subprocess.run(["nvidia-smi", *smi_target(), "--query-compute-apps=used_memory", "--format=csv,noheader,nounits"],
+                              capture_output=True, text=True, timeout=5).stdout.split()
+        return sum(int(v) for v in apps if v.isdigit())
+
+
 class Sampler:
     """0.5 秒ごとに VRAM・RAM・スワップを測り、区間ごとの最悪値を取る。VRAM は計測に使う GPU 1 枚の値。
 
@@ -136,8 +152,7 @@ class Sampler:
             try:
                 with self._lock:
                     gen = self._gen
-                v = int(subprocess.run(["nvidia-smi", *smi_target(), "--query-gpu=memory.used", "--format=csv,noheader,nounits"],
-                                       capture_output=True, text=True, timeout=5).stdout.split()[0])
+                v = vram_used_mib()
                 mi = meminfo()
                 ram = self._ram_mib(mi)
                 with self._lock:

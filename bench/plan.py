@@ -95,13 +95,16 @@ def ram_part(machine) -> str:
 
 
 def gpu_part(machine) -> str:
-    """例: rtx4090-laptop-16GiB、rtx3060-12GiB、rtx-a6000-48GiB。型番が数字で始まるときだけ rtx とつなげる。"""
+    """例: rtx4090-laptop-16GiB、rtx3060-12GiB、rtx-a6000-48GiB。型番が数字で始まるときだけ rtx とつなげる。
+
+    CPU と GPU でメモリを共有する GPU（GB10 など）は、VRAM の代わりに unified を付ける（容量は RAM の部分に出る）。例: gb10-unified
+    """
     # 型番に含まれる容量（80GB など）は、末尾に付ける VRAM と重なるので落とす
     words = [w for w in re.split(r"[^0-9a-z]+", machine.gpu_name.lower())
              if w and w not in GPU_DROP and not re.fullmatch(r"\d+gb", w)]
     if len(words) >= 2 and words[0] in ("rtx", "gtx") and words[1][0].isdigit():
         words = [words[0] + words[1], *words[2:]]
-    return _slug([*words, f"{round(machine.vram_bytes / GIB)}GiB"])
+    return _slug([*words, "unified" if machine.unified else f"{round(machine.vram_bytes / GIB)}GiB"])
 
 
 def cuda_part() -> str:
@@ -228,6 +231,7 @@ def plan(machine: autoconfig.Machine, modes: list[str], same: bool = True) -> di
         r["downloaded"] = not r["missing"]
     return {"schema": 2, "model": m.key, "repo": m.repo, "revision": m.revision, "serve_mode": SERVE_MODE,
             "machine": {"ram_gib": round(machine.ram_bytes / GIB, 1), "vram_gib": round(machine.vram_bytes / GIB, 1),
+                        "unified": machine.unified,
                         "ram_limit_gib": round(machine.ram_limit_bytes / GIB, 1) if machine.ram_limit_bytes else None},
             "base_downloaded": autoconfig.base_is_local(MODEL), "sets": sets, "runs": ordered, "skipped": skipped}
 

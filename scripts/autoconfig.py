@@ -273,6 +273,9 @@ class Machine:
     vram_bytes: int
     compute_capability: str
     ram_limit_bytes: int | None = None  # cgroup のメモリ上限（MemoryMax）。あれば RAM の予算はこれと総容量の小さいほうから
+    # CPU と GPU でメモリを共有する（GB10 など。nvidia-smi の memory.total が [N/A]）。vram_bytes は RAM の総量にする。
+    # VRAM と RAM が同じメモリから取られるので、見積もりの合計を RAM の予算に収め、オフロード方式は none だけにする（#122）
+    unified: bool = False
 
 
 @dataclass
@@ -305,6 +308,8 @@ class Budget:
 
     def describe(self, machine: Machine) -> str:
         total = f"メモリ上限 {fmt(ram_total(machine))}" if self.limited else f"総容量 {fmt(machine.ram_bytes)}"
+        if machine.unified:
+            return f"メモリ（RAM と VRAM で共有）{fmt(self.ram_bytes)}（{total} の {self.ram_ratio:.0%}）"
         return (f"RAM {fmt(self.ram_bytes)}（{total} の {self.ram_ratio:.0%}）・"
                 f"VRAM {fmt(self.vram_bytes)}（総容量 {fmt(machine.vram_bytes)} の {self.vram_ratio:.0%}）")
 
@@ -464,8 +469,10 @@ def _nvidia_on_pci() -> bool | None:
         return None
 
 
-def _gpu() -> tuple[str, int, str]:
-    """使う GPU（CUDA_VISIBLE_DEVICES の先頭、なければ 0 番）の名前・VRAM・compute capability を返す。
+def _gpu() -> tuple[str, int, str, bool]:
+    """使う GPU（CUDA_VISIBLE_DEVICES の先頭、なければ 0 番）の名前・VRAM・compute capability・メモリを共有するかを返す。
+
+    CPU と GPU でメモリを共有する GPU（GB10 など）は ``memory.total`` が ``[N/A]`` になる。そのときは VRAM を RAM の総量とする。
 
     Raises:
         DeviceNotFoundError: ドライバが無い・ドライバと通信できない・GPU が見えない場合。
@@ -505,7 +512,10 @@ def _gpu() -> tuple[str, int, str]:
             )
         rows = match
     pick = rows[0]
-    return pick[2], int(float(pick[3])) * MIB, pick[4]
+    try:
+        return pick[2], int(float(pick[3])) * MIB, pick[4], False
+    except ValueError:
+        return pick[2], _ram_bytes(), pick[4], True
 
 
 def gpu_count() -> int:
@@ -531,7 +541,7 @@ def detect() -> Machine:
         DeviceNotFoundError: GPU デバイスを検出できない場合。
         RuntimeError: RAM の総量を読めない場合。
     """
-    name, vram, cc = _gpu()
+    name, vram, cc, unified = _gpu()
     return Machine(
         cpu=_cpu_name(),
         cpu_cores=os.cpu_count() or 1,
@@ -541,6 +551,7 @@ def detect() -> Machine:
         vram_bytes=vram,
         compute_capability=cc,
         ram_limit_bytes=_cgroup_mem_limit(),
+        unified=unified,
     )
 
 
@@ -643,7 +654,11 @@ def budget(machine: Machine, mode: str | None = None) -> Budget:
     """--mode の予算。"""
     mode = run_mode(mode)
     ram_ratio, vram_ratio = RUN_MODES[mode]
-    return Budget(mode, int(ram_total(machine) * ram_ratio), int(machine.vram_bytes * vram_ratio), ram_ratio, vram_ratio,
+    ram = int(ram_total(machine) * ram_ratio)
+    if machine.unified:
+        # VRAM も同じメモリから取るので、予算は RAM の予算 1 つ（candidates が VRAM と RAM の合計で判定する）
+        return Budget(mode, ram, ram, ram_ratio, ram_ratio, limited=ram_total(machine) < machine.ram_bytes)
+    return Budget(mode, ram, int(machine.vram_bytes * vram_ratio), ram_ratio, vram_ratio,
                   limited=ram_total(machine) < machine.ram_bytes)
 
 
@@ -689,7 +704,11 @@ def candidates(
             te_quant = te[0] if te else TE_BASE
             for offload in OFFLOADS:
                 vram, ram = estimate(size, offload, te, dit_quant=quant)
-                fits = vram <= vram_limit and ram <= ram_limit
+                if machine.unified:
+                    # CPU に逃がしても同じメモリを使うので、オフロードしても減らない。none だけを、合計で判定する
+                    fits = offload == "none" and vram + ram <= ram_limit
+                else:
+                    fits = vram <= vram_limit and ram <= ram_limit
                 out.append(Candidate(m.key, quant, fname, offload, vram, ram, fits, te_quant, te[1] if te else "",
                                      quality(m.key, quant, te_quant), tier(quant, te_quant)))
     return out
@@ -778,8 +797,14 @@ def choose(
     fixed_text = "・".join(x for x in fixed if x)
     scope = f"取得済みの GGUF（DiT: {' / '.join(local_quants(m.key))}）で、" if local_only else ""
     # 予算をはみ出す割合がいちばん小さいもの（RAM と VRAM の大きいほう）
-    smallest = min(pool, key=lambda c: max(c.ram_bytes / b.ram_bytes, c.vram_bytes / b.vram_bytes), default=None)
-    need = f"いちばん小さいもの（{label(smallest)}）でも RAM {fmt(smallest.ram_bytes)}・VRAM {fmt(smallest.vram_bytes)} 要ります。" if smallest else ""
+    if machine.unified:
+        pool = [c for c in pool if c.offload == "none"]
+        smallest = min(pool, key=lambda c: c.ram_bytes + c.vram_bytes, default=None)
+        need = (f"いちばん小さいもの（{label(smallest)}）でもメモリ {fmt(smallest.ram_bytes + smallest.vram_bytes)}"
+                f"（VRAM {fmt(smallest.vram_bytes)}＋RAM {fmt(smallest.ram_bytes)}）要ります。" if smallest else "")
+    else:
+        smallest = min(pool, key=lambda c: max(c.ram_bytes / b.ram_bytes, c.vram_bytes / b.vram_bytes), default=None)
+        need = f"いちばん小さいもの（{label(smallest)}）でも RAM {fmt(smallest.ram_bytes)}・VRAM {fmt(smallest.vram_bytes)} 要ります。" if smallest else ""
     hint = (
         "--mode accuracy を試すか、QWEN_QUANT・QWEN_TE_QUANT で小さい量子化を指定してください"
         if b.mode != "accuracy" else "QWEN_QUANT・QWEN_TE_QUANT で小さい量子化を指定してください"
@@ -1058,7 +1083,8 @@ def main() -> None:
 
     print(f"CPU : {machine.cpu}（{machine.cpu_cores} スレッド, {machine.arch}）")
     print(f"RAM : {fmt(machine.ram_bytes)}")
-    print(f"GPU : {machine.gpu_name}（VRAM {fmt(machine.vram_bytes)}, compute capability {machine.compute_capability}）")
+    vram_desc = "メモリを RAM と共有" if machine.unified else f"VRAM {fmt(machine.vram_bytes)}"
+    print(f"GPU : {machine.gpu_name}（{vram_desc}, compute capability {machine.compute_capability}）")
     if (n := gpu_count()) > 1:
         # 複数枚の並列化（--usp 2 など）は、worker ごとに text encoder などの重みを RAM に持つので、RAM を約 2 倍使う。
         # RTX 3060 12 GB×2・RAM 46.9 GiB では、どの並列化もロード中に RAM が足りなくなった（2026-11-10）

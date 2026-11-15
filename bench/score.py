@@ -183,7 +183,8 @@ def summary_md(res: dict, env: dict) -> str:
         "|---|---|",
         f"| CPU | {hw['cpu']}（{hw['cpu_threads']} スレッド） |",
         f"| RAM | {ram_desc(hw)} |",
-        f"| GPU | {gpu.get('name')}（VRAM {gpu.get('vram_mib', 0):,} MiB、compute capability {gpu.get('compute_capability')}、"
+        f"| GPU | {gpu.get('name')}（{'メモリを RAM と共有' if gpu.get('vram_mib') is None else f'VRAM {gpu['vram_mib']:,} MiB'}、"
+        f"compute capability {gpu.get('compute_capability')}、"
         f"PCIe Gen{gpu.get('pcie_gen_max')} x{gpu.get('pcie_width_max')}）{gpu_note(hw)} |",
         f"| マザーボード | {hw.get('board_vendor')} {hw.get('board_name')} |",
         f"| OS | {sysinfo['os']}（カーネル {sysinfo['kernel']}） |",

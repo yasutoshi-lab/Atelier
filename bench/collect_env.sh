@@ -61,7 +61,11 @@ def gpus() -> list[dict]:
     for ln in out.splitlines():
         v = [x.strip() for x in ln.split(",")]
         if len(v) == len(fields):
-            res.append({"index": int(v[0]), "name": v[2], "vram_mib": int(float(v[3])), "compute_capability": v[4],
+            try:
+                vram, unified = int(float(v[3])), False
+            except ValueError:  # CPU と GPU でメモリを共有する GPU（GB10 など）は [N/A]（#122）
+                vram, unified = None, True
+            res.append({"index": int(v[0]), "name": v[2], "vram_mib": vram, "unified": unified, "compute_capability": v[4],
                         "pcie_gen_max": v[5], "pcie_width_max": v[6], "power_limit_w": v[7],
                         "used": first in (v[0], v[1])})
     return res
