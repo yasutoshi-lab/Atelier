@@ -396,7 +396,7 @@
    ],
    "estimate": {
     "vram_gib": 7.3,
-    "ram_gib": 31.4,
+    "ram_gib": 33.0,
     "quality": 38.27
    },
    "scores": {
@@ -476,7 +476,7 @@
    ],
    "estimate": {
     "vram_gib": 7.2,
-    "ram_gib": 30.5,
+    "ram_gib": 32.1,
     "quality": 35.67
    },
    "scores": {
@@ -772,7 +772,7 @@
    ],
    "estimate": {
     "vram_gib": 7.1,
-    "ram_gib": 29.1,
+    "ram_gib": 30.7,
     "quality": 29.27
    },
    "scores": {
@@ -998,7 +998,7 @@
    ],
    "estimate": {
     "vram_gib": 7.1,
-    "ram_gib": 30.4,
+    "ram_gib": 32.0,
     "quality": 27.4
    },
    "scores": {
@@ -1152,7 +1152,7 @@
    ],
    "estimate": {
     "vram_gib": 7.1,
-    "ram_gib": 29.6,
+    "ram_gib": 31.2,
     "quality": 25.62
    },
    "scores": {
@@ -1735,7 +1735,7 @@
    ],
    "estimate": {
     "vram_gib": 7.0,
-    "ram_gib": 27.8,
+    "ram_gib": 29.4,
     "quality": 22.63
    },
    "scores": {
@@ -2103,7 +2103,7 @@
    ],
    "estimate": {
     "vram_gib": 7.0,
-    "ram_gib": 27.4,
+    "ram_gib": 29.0,
     "quality": 21.17
    },
    "scores": {
@@ -2398,7 +2398,7 @@
    ],
    "estimate": {
     "vram_gib": 7.0,
-    "ram_gib": 27.6,
+    "ram_gib": 29.2,
     "quality": 18.56
    },
    "scores": {
@@ -2480,7 +2480,7 @@
    ],
    "estimate": {
     "vram_gib": 7.0,
-    "ram_gib": 26.4,
+    "ram_gib": 28.0,
     "quality": 18.48
    },
    "scores": {

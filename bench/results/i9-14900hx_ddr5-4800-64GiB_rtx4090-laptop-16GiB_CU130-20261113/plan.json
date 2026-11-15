@@ -356,7 +356,7 @@
    "gguf_file": "transformer/DiT-BF16.gguf",
    "te_file": "text_encoder/TE-BF16.gguf",
    "est_vram_gib": 7.7,
-   "est_ram_gib": 37.5,
+   "est_ram_gib": 39.1,
    "est_quality": 99.0,
    "missing": [],
    "sets": [
@@ -508,7 +508,7 @@
    "gguf_file": "transformer/DiT-Q8_0.gguf",
    "te_file": "text_encoder/TE-BF16.gguf",
    "est_vram_gib": 7.3,
-   "est_ram_gib": 31.4,
+   "est_ram_gib": 33.0,
    "est_quality": 38.27,
    "missing": [],
    "sets": [
@@ -660,7 +660,7 @@
    "gguf_file": "transformer/DiT-Q6_K.gguf",
    "te_file": "text_encoder/TE-BF16.gguf",
    "est_vram_gib": 7.2,
-   "est_ram_gib": 30.5,
+   "est_ram_gib": 32.1,
    "est_quality": 35.67,
    "missing": [],
    "sets": [
@@ -705,7 +705,7 @@
    "gguf_file": "transformer/DiT-Q5_K_M.gguf",
    "te_file": "text_encoder/TE-BF16.gguf",
    "est_vram_gib": 7.1,
-   "est_ram_gib": 29.1,
+   "est_ram_gib": 30.7,
    "est_quality": 29.27,
    "missing": [],
    "sets": [
@@ -750,7 +750,7 @@
    "gguf_file": "transformer/DiT-Q4_K_M.gguf",
    "te_file": "text_encoder/TE-BF16.gguf",
    "est_vram_gib": 7.1,
-   "est_ram_gib": 30.4,
+   "est_ram_gib": 32.0,
    "est_quality": 27.4,
    "missing": [],
    "sets": [
@@ -795,7 +795,7 @@
    "gguf_file": "transformer/DiT-IQ4_XS.gguf",
    "te_file": "text_encoder/TE-BF16.gguf",
    "est_vram_gib": 7.1,
-   "est_ram_gib": 29.6,
+   "est_ram_gib": 31.2,
    "est_quality": 25.62,
    "missing": [],
    "sets": [
@@ -840,7 +840,7 @@
    "gguf_file": "transformer/DiT-IQ3_S.gguf",
    "te_file": "text_encoder/TE-BF16.gguf",
    "est_vram_gib": 7.0,
-   "est_ram_gib": 27.8,
+   "est_ram_gib": 29.4,
    "est_quality": 22.63,
    "missing": [],
    "sets": [
@@ -885,7 +885,7 @@
    "gguf_file": "transformer/DiT-IQ3_XXS.gguf",
    "te_file": "text_encoder/TE-BF16.gguf",
    "est_vram_gib": 15.4,
-   "est_ram_gib": 23.9,
+   "est_ram_gib": 25.5,
    "est_quality": 21.17,
    "missing": [],
    "sets": [
@@ -930,7 +930,7 @@
    "gguf_file": "transformer/DiT-IQ2_S.gguf",
    "te_file": "text_encoder/TE-BF16.gguf",
    "est_vram_gib": 15.0,
-   "est_ram_gib": 23.9,
+   "est_ram_gib": 25.5,
    "est_quality": 18.56,
    "missing": [],
    "sets": [
@@ -975,7 +975,7 @@
    "gguf_file": "transformer/DiT-IQ2_XS.gguf",
    "te_file": "text_encoder/TE-BF16.gguf",
    "est_vram_gib": 14.8,
-   "est_ram_gib": 23.9,
+   "est_ram_gib": 25.5,
    "est_quality": 18.48,
    "missing": [],
    "sets": [
