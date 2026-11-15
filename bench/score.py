@@ -218,7 +218,10 @@ def summary_md(res: dict, env: dict) -> str:
             lines.append(f"| {set_label(key)} | {st_['mode']} | {st_['budget']['describe']} | 測らない（{st_['error']}） | | 0 |")
             continue
         base = f"DiT {an['dit']} × TE {te_label(an['te'])}・{an['offload']}" if an else "—"
-        fixed = ("TE（DiT を替える）" if st_["kind"] == "te-fixed" else "DiT（TE を替える）") if an else "DiT と TE を同じ量子化に"
+        if an:
+            fixed = "TE（DiT を替える）" if st_["kind"] == "te-fixed" else "DiT（TE を替える）"
+        else:
+            fixed = "指定した組（予算外の試し測り。RAM の予算は見ない）" if st_["kind"] == "try" else "DiT と TE を同じ量子化に"
         lines.append(f"| {set_label(key)} | {st_['mode']} | {st_['budget']['describe']} | {base} | {fixed} | {len(st_['members'])} |")
     lines.append("")
     for key, c in res["conditions"].items():

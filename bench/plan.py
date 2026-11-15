@@ -10,6 +10,10 @@ setup.sh と同じ ``--mode`` の予算（``scripts/autoconfig.py`` の ``RUN_MO
 ほかに、モードによらず 1 回だけ
 - ③ 同じ量子化の組（``same``）: DiT と TE が同じ量子化で、accuracy の予算に収まるもの
 
+``--try DIT:TE,...`` を付けると、指定した組を集合「試し」（``try``）としても測る（#128）。予算に収まる組が無い端末で、
+小さい組が実際に動くかを確かめるためのもの。オフロード方式は VRAM の予算（accuracy）に収まるうち最も速いもので、
+RAM の予算は見ない。予算に収まらない組には ``force`` の印を付け、計測ではサーバーを ``QWEN_IGNORE_BUDGET=1`` で起動する。
+
 オフロード方式は組ごとに、予算に収まるうち最も速いもの（setup.sh と同じ）。同じ組が ①〜③ に重なっても 1 回だけ測り、
 入っていた集合を ``sets`` に残す。自動では選ばない量子化（IQ3・IQ2 系）も、収まれば測る。TE の BF16 は GGUF の
 TE-BF16.gguf（setup.sh と同じ。ベースモデルの safetensors は使わない）。GGUF は取得しない（公開している GGUF を先に用意しておく。
@@ -18,7 +22,7 @@ bench/models.sh）。
 予算の基準: 計測のジョブのメモリ上限（``--mem-high``・``--mem-max`` の小さいほう）を総容量の代わりにする
 （setup.sh を scripts/run_job.sh から起動したときと同じ）。指定が無ければ、この端末の総容量（cgroup の上限があればそれ）。
 
-使い方: plan.py [--modes accuracy,balance] [--no-same] [--mem-high 43G --mem-max 44G] [--json]
+使い方: plan.py [--modes accuracy,balance] [--no-same] [--try DIT:TE,...] [--mem-high 43G --mem-max 44G] [--json]
        plan.py --hw-name
 """
 
@@ -41,6 +45,7 @@ MODEL = "turbo"  # TE の GGUF があるのは Turbo 版だけ
 # 計測でサーバーに渡す QWEN_MODE。どの組も accuracy の予算に収まる（balance より RAM の割合が大きく、VRAM は同じ）
 SERVE_MODE = "accuracy"
 SAME_MODE = "accuracy"  # ③の「実行できる」の基準
+TRY_MODE = "accuracy"  # 試し測りの予算（force の印を付けるかの判定と、VRAM の予算）
 SET_ORDER = ["te-fixed", "dit-fixed"]
 CPU_NOISE = re.compile(r"\(r\)|\(tm\)|@.*$|\b\d+(st|nd|rd|th) gen\b|\bintel\b|\bcore\b|\bamd\b|\bprocessor\b|\bcpu\b|"
                        r"\b\d+-cores?\b|\bwith radeon graphics\b")
@@ -150,6 +155,29 @@ def best(machine: autoconfig.Machine, dit: str, te: tuple[str, str, int] | None,
     return min(fits, key=autoconfig.rank_key) if fits else None
 
 
+def best_vram(machine: autoconfig.Machine, dit: str, te: tuple[str, str, int] | None, mode: str) -> autoconfig.Candidate | None:
+    """試し測り用: RAM の予算は見ずに、VRAM の予算に収まるうち最も速いオフロード方式の組。収まらなければ None。"""
+    vram = autoconfig.budget(machine, mode).vram_bytes
+    cs = [c for c in autoconfig.candidates(machine, MODEL, mode=mode, tes=[te])
+          if c.quant == dit and (c.offload == "none" if machine.unified else c.vram_bytes <= vram)]
+    return min(cs, key=lambda c: (not c.fits, autoconfig.rank_key(c))) if cs else None
+
+
+def parse_tries(text: str | None) -> list[tuple[str, str]]:
+    """``--try`` の値（``DIT:TE,...``）を [(DiT, TE)] にする。名前が不正なら ValueError。"""
+    m = autoconfig.get_model(MODEL)
+    dits, tes = {q[0] for q in m.quants}, {t[0] for t in m.te_quants}
+    out = []
+    for item in (x.strip() for x in (text or "").split(",")):
+        if not item:
+            continue
+        dit, sep, te = item.partition(":")
+        if not sep or dit not in dits or te not in tes:
+            raise ValueError(f"--try の組が不正です: {item}（DIT:TE の形。DiT: {' / '.join(sorted(dits))}、TE: {' / '.join(sorted(tes))}）")
+        out.append((dit, te))
+    return out
+
+
 def missing_files(c: autoconfig.Candidate) -> list[str]:
     """その組で、キャッシュに無い GGUF のリポジトリのファイル名（TE のビジョン部・VAE を含む）。"""
     files = [c.gguf_file] + ([c.te_file] if c.te_file else [])
@@ -160,7 +188,7 @@ def te_rank(name: str) -> int:
     return -1 if name == autoconfig.TE_BASE else autoconfig.QUANT_NAMES.index(name)
 
 
-def plan(machine: autoconfig.Machine, modes: list[str], same: bool = True) -> dict:
+def plan(machine: autoconfig.Machine, modes: list[str], same: bool = True, tries: list[tuple[str, str]] | None = None) -> dict:
     """測る組み合わせ（runs）、集合ごとの基準の組と予算（sets）、外した組（skipped）を返す。"""
     m = autoconfig.get_model(MODEL)
     sets: dict[str, dict] = {}
@@ -173,6 +201,8 @@ def plan(machine: autoconfig.Machine, modes: list[str], same: bool = True) -> di
             runs[k] = {"dit": c.quant, "te": c.te_quant, "offload": c.offload, "gguf_file": c.gguf_file, "te_file": c.te_file,
                        "est_vram_gib": round(c.vram_bytes / GIB, 1), "est_ram_gib": round(c.ram_bytes / GIB, 1),
                        "est_quality": c.quality, "missing": missing_files(c), "sets": []}
+        if key == "try" and not c.fits:
+            runs[k]["force"] = True
         runs[k]["sets"].append(key)
         sets[key]["members"].append({"dit": c.quant, "te": c.te_quant, "offload": c.offload})
 
@@ -221,6 +251,15 @@ def plan(machine: autoconfig.Machine, modes: list[str], same: bool = True) -> di
                 add(c, "same")
             else:
                 skipped.append({"set": "same", "dit": dit, "te": te_name, "reason": "予算に収まらない"})
+    if tries:
+        # 試し測り（#128）: 指定した組を、予算に収まるかによらず測る
+        sets["try"] = {"mode": TRY_MODE, "kind": "try", "budget": budget_info(TRY_MODE), "anchor": None, "members": []}
+        for dit, te_name in tries:
+            c = best_vram(machine, dit, te_tuple(te_name), TRY_MODE)
+            if c:
+                add(c, "try")
+            else:
+                skipped.append({"set": "try", "dit": dit, "te": te_name, "reason": "VRAM の予算に収まらない"})
     ordered = sorted(runs.values(), key=lambda r: (autoconfig.QUANT_NAMES.index(r["dit"]), te_rank(r["te"]),
                                                     autoconfig.OFFLOADS.index(r["offload"])))
     for r in ordered:
@@ -236,6 +275,8 @@ def set_label(key: str) -> str:
     """集合の表示名（例: accuracy ①、balance ②、③）。"""
     if key == "same":
         return "③"
+    if key == "try":
+        return "試し"
     mode, kind = key.split(":")
     return f"{mode} {'①' if kind == 'te-fixed' else '②'}"
 
@@ -248,6 +289,8 @@ def main() -> None:
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--modes", default="accuracy,balance", help="①②を測るモード（カンマ区切り）")
     p.add_argument("--no-same", action="store_true", help="③（同じ量子化の組）を測らない")
+    p.add_argument("--try", dest="tries", default=None,
+                   help="予算によらず測る組（DIT:TE のカンマ区切り。例: IQ2_XS:IQ2_XS,IQ2_S:IQ2_S）。集合「試し」になる（#128）")
     p.add_argument("--mem-high", default=None, help="計測のジョブの MemoryHigh（例: 43G）。予算の基準になる")
     p.add_argument("--mem-max", default=None, help="計測のジョブの MemoryMax（例: 44G）。予算の基準になる")
     p.add_argument("--json", action="store_true", help="JSON で出力する")
@@ -260,11 +303,15 @@ def main() -> None:
     for mode in modes:
         if mode not in autoconfig.RUN_MODES:
             p.error(f"未知のモード: {mode}（{' / '.join(autoconfig.RUN_MODES)}）")
+    try:
+        tries = parse_tries(a.tries)
+    except ValueError as e:
+        p.error(str(e))
     machine = autoconfig.detect_or_exit()
     limits = [x for x in (parse_size(a.mem_high), parse_size(a.mem_max)) if x]
     if limits:
         machine = dataclasses.replace(machine, ram_limit_bytes=min(limits))
-    res = plan(machine, modes, same=not a.no_same)
+    res = plan(machine, modes, same=not a.no_same, tries=tries)
     if a.json:
         print(json.dumps(res, ensure_ascii=False, indent=1))
         return
@@ -278,11 +325,15 @@ def main() -> None:
             an = s["anchor"]
             fixed = f"TE {te_label(an['te'])} に固定" if s["kind"] == "te-fixed" else f"DiT {an['dit']} に固定"
             print(f"  {head}: 基準の組 DiT {an['dit']} × TE {te_label(an['te'])}・{an['offload']} → {fixed}、{len(s['members'])} 組")
+        elif s["kind"] == "try":
+            print(f"  {head}: 指定した組（予算外の試し測り。RAM の予算は見ない）、{len(s['members'])} 組")
         else:
             print(f"  {head}: 同じ量子化の組、{len(s['members'])} 組")
     print(f"測る組み合わせ（重なりを除いて {len(res['runs'])} 組）:")
     for r in res["runs"]:
         mark = "取得済" if r["downloaded"] else "未取得: " + ", ".join(r["missing"])
+        if r.get("force"):
+            mark += "・予算外"
         sets = "・".join(set_label(k) for k in r["sets"])
         print(f"  DiT {r['dit']:<7} TE {te_label(r['te']):<19} {r['offload']:<11} VRAM {r['est_vram_gib']:>5} GiB  "
               f"RAM {r['est_ram_gib']:>5} GiB  画質 {r['est_quality']:>5}  [{sets}]  {mark}")

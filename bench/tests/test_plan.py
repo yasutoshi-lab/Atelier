@@ -123,3 +123,35 @@ def test_gpu_part_unified() -> None:
     m = a.Machine("cpu", 20, "aarch64", int(121.7 * GIB), "NVIDIA GB10", int(121.7 * GIB), "12.1", unified=True)
     assert p.gpu_part(m) == "gb10-unified"
     assert p.gpu_part(machine(64, 16)).endswith("16GiB")
+
+
+SMALL = machine(19.4, 8, limit_gib=13)  # 予算に収まる組が無い端末（VRAM 8 GB・RAM 20 GB・上限 13G）
+
+
+def test_try_measures_out_of_budget() -> None:
+    """--try の組は、予算に収まらなくても集合「試し」で測り、force の印を付ける（#128）。"""
+    res = p.plan(SMALL, ["accuracy", "balance"], tries=[("IQ2_XS", "IQ2_XS"), ("IQ2_S", "IQ2_S")])
+    assert all(res["sets"][f"{m}:{k}"].get("error") for m in ("accuracy", "balance") for k in p.SET_ORDER)
+    assert members(res, "try") == [("IQ2_XS", "IQ2_XS", "full-layer"), ("IQ2_S", "IQ2_S", "full-layer")]
+    assert all(r["force"] for r in res["runs"])
+    vram = a.budget(SMALL, p.TRY_MODE).vram_bytes / GIB
+    assert all(r["est_vram_gib"] <= vram for r in res["runs"])
+    assert p.set_label("try") == "試し"
+
+
+def test_try_in_budget_has_no_force() -> None:
+    """予算に収まる組を --try で指定しても force は付けない。ほかの集合と重なれば 1 回だけ測る。"""
+    m = machine(64, 16, limit_gib=43)
+    an = a.choose(m, model="turbo", mode="accuracy", te_quant="auto")
+    res = p.plan(m, ["accuracy"], same=False, tries=[(an.quant, an.te_quant)])
+    run = next(r for r in res["runs"] if (r["dit"], r["te"]) == (an.quant, an.te_quant))
+    assert "try" in run["sets"] and len(run["sets"]) > 1
+    assert not run.get("force")
+
+
+def test_parse_tries() -> None:
+    assert p.parse_tries("IQ2_XS:IQ2_XS, Q8_0:BF16") == [("IQ2_XS", "IQ2_XS"), ("Q8_0", "BF16")]
+    assert p.parse_tries(None) == []
+    for bad in ("IQ2_XS", "XX:Q8_0", "Q8_0:XX"):
+        with pytest.raises(ValueError):
+            p.parse_tries(bad)

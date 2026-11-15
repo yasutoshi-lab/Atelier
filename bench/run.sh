@@ -13,6 +13,8 @@
 #   --conditions LIST    測る条件（既定 t2i,ref）。t2i は text-to-image、ref は参考画像 1 枚
 #   --modes LIST         ①②を測るモード（既定 accuracy,balance）
 #   --no-same            ③（同じ量子化の組）を測らない
+#   --try LIST           予算によらず測る組（DIT:TE のカンマ区切り。例: IQ2_XS:IQ2_XS,IQ2_S:IQ2_S）。集合「試し」になる。
+#                        予算に収まる組が無い端末で、小さい組が動くかを確かめるためのもの（#128）
 #   --date YYYYMMDD      結果のディレクトリの日付（既定は今日）。同じ日付で流し直すと、測定済みの組み合わせは飛ばす
 #   --skip-missing       GGUF が無い組を飛ばして測る（既定は、足りないファイルを出して止まる）
 #   --job MODE           計測の動かし方。system は scripts/run_job.sh（sudo systemd-run）、user はユーザーの systemd の
@@ -28,7 +30,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-NAME="" CONDITIONS="t2i,ref" MODES="accuracy,balance" SAME=1 DATE=$(date +%Y%m%d) SKIP_MISSING=0 JOB=auto PORT=8091
+NAME="" CONDITIONS="t2i,ref" MODES="accuracy,balance" SAME=1 TRY="" DATE=$(date +%Y%m%d) SKIP_MISSING=0 JOB=auto PORT=8091
 die() { echo "エラー: $*" >&2; exit 1; }
 while [[ $# -gt 0 ]]; do
   case $1 in
@@ -36,12 +38,13 @@ while [[ $# -gt 0 ]]; do
     --conditions) CONDITIONS=$2; shift 2 ;;
     --modes) MODES=$2; shift 2 ;;
     --no-same) SAME=0; shift ;;
+    --try) TRY=$2; shift 2 ;;
     --date) DATE=$2; shift 2 ;;
     --skip-missing) SKIP_MISSING=1; shift ;;
     --job) JOB=$2; shift 2 ;;
     --no-job) JOB=none; shift ;;
     --port) PORT=$2; shift 2 ;;
-    -h|--help) sed -n '2,30p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    -h|--help) sed -n '2,29p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
     *) die "未知の引数: $1（--help で使い方）" ;;
   esac
 done
@@ -72,8 +75,8 @@ UNIT=qwen-bench-$NAME
 LIMIT_ARGS=()
 [[ $JOB != none ]] && LIMIT_ARGS=(--mem-high "$MEM_HIGH" --mem-max "$MEM_MAX")
 plan() {
-  local same=(); [[ $SAME == 0 ]] && same=(--no-same)
-  "$PY" bench/plan.py --modes "$MODES" "${same[@]}" "${LIMIT_ARGS[@]}" "$@"
+  local same=() try=(); [[ $SAME == 0 ]] && same=(--no-same); [[ -n $TRY ]] && try=(--try "$TRY")
+  "$PY" bench/plan.py --modes "$MODES" "${same[@]}" "${try[@]}" "${LIMIT_ARGS[@]}" "$@"
 }
 
 echo "== 環境情報 → $OUT/env.json"

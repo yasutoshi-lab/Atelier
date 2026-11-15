@@ -322,3 +322,15 @@ def test_te_bf16_gguf_ram_covers_measured(dit: str, offload: str, measured_gib: 
     size = next(s for q, _, s in m.quants if q == dit)
     _, ram = a.estimate(size, offload, te, dit_quant=dit)
     assert ram / GIB >= measured_gib
+
+
+def test_ignore_budget_only_when_fully_fixed(monkeypatch) -> None:
+    """QWEN_IGNORE_BUDGET=1 は、DiT・TE・オフロード方式をすべて固定したときだけ予算外の組を選ぶ（#128）。"""
+    m = a.Machine("cpu", 8, "x86_64", int(19.4 * a.GIB), "gpu", 8 * a.GIB, "8.6", 13 * a.GIB)
+    with pytest.raises(SystemExit):
+        a.choose(m, "IQ2_XS", "full-layer", model="turbo", mode="accuracy", te_quant="IQ2_XS")
+    monkeypatch.setenv("QWEN_IGNORE_BUDGET", "1")
+    c = a.choose(m, "IQ2_XS", "full-layer", model="turbo", mode="accuracy", te_quant="IQ2_XS")
+    assert (c.quant, c.te_quant, c.offload, c.fits) == ("IQ2_XS", "IQ2_XS", "full-layer", False)
+    with pytest.raises(SystemExit):  # オフロード方式を固定しなければ、今までどおり止まる
+        a.choose(m, "IQ2_XS", None, model="turbo", mode="accuracy", te_quant="IQ2_XS")

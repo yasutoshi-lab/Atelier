@@ -102,7 +102,7 @@ def render_v2(items: list[tuple[Path, dict, dict]]) -> list[str]:
     for _, res, _ in items:
         seen = set()
         for st in res["sets"].values():
-            if st["kind"] == "same" or st["mode"] in seen:
+            if st["kind"] in ("same", "try") or st["mode"] in seen:
                 continue
             seen.add(st["mode"])
             an = st.get("anchor")
@@ -111,7 +111,7 @@ def render_v2(items: list[tuple[Path, dict, dict]]) -> list[str]:
     for key, c in conditions(items).items():
         lines += ["", f"## {c['label']}（{c['steps']} ステップ・CFG {c['cfg']:g}）", "",
                   "集合: ① は TE を基準の組に固定して DiT を替えたもの、② は DiT を固定して TE を替えたもの（モードごと）、"
-                  "③ は DiT と TE が同じ量子化の組。PSNR・SSIM は、端末ごとに推定の画質が最も高い組（「基準」。BF16 × BF16 が測れればそれ）"
+                  "③ は DiT と TE が同じ量子化の組、試しは予算によらず指定した組（予算外の試し測り）。PSNR・SSIM は、端末ごとに推定の画質が最も高い組（「基準」。BF16 × BF16 が測れればそれ）"
                   "と比べた値で、端末をまたいでは比べない。", "",
                   "| 端末 | 集合 | DiT | TE | オフロード | 1 枚（平均） | 1 ステップ | 枚/分 | 初回レイテンシ | VRAM ピーク | RAM ピーク | PSNR | SSIM | 失敗 |",
                   "|---|---|---|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|"]

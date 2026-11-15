@@ -43,6 +43,7 @@ bench/run.sh                           # 端末の呼び名はハードウェア
 bench/plan.py --mem-high 43G --mem-max 44G                         # 測る組み合わせだけを見る
 bench/run.sh --modes balance --no-same --conditions t2i             # balance の①②だけを、text-to-image だけで測る
 bench/run.sh --date 20261113                                        # 中断した計測を続ける
+bench/run.sh --try IQ2_XS:IQ2_XS,IQ2_S:IQ2_S                        # 予算に収まらなくても、指定した組を試し測りする
 sudo systemctl stop qwen-bench-<端末名>                              # 計測を止める（--job user なら systemctl --user stop qwen-bench-<端末名>.service）
 .venv/bin/python bench/report.py                                     # doc/benchmarks.md だけ作り直す
 ```
@@ -62,12 +63,14 @@ Web アプリ用などでサーバーを動かしていれば先に止める（�
 | ① TE 固定・DiT 可変（`<mode>:te-fixed`） | モードごと（accuracy・balance） | 基準の組の TE に固定し、予算に収まる DiT をすべて |
 | ② DiT 固定・TE 可変（`<mode>:dit-fixed`） | モードごと | 基準の組の DiT に固定し、予算に収まる TE をすべて |
 | ③ 同じ量子化の組（`same`） | 1 回だけ | DiT と TE が同じ量子化の組で、accuracy の予算に収まるものすべて |
+| 試し（`try`） | `--try` を付けたとき | 指定した組（`DIT:TE`）。予算に収まるかによらず測る（#128） |
 
 - **基準の組**: setup.sh がそのモードで選ぶ組（`autoconfig.choose`）。予算に収まる組のうち、推定の画質が最も高いもの。
   段 A（DiT が Q6_K 以上、TE が IQ4_XS 以上）を優先する。単に「最高精度」を固定すると、片方が BF16 になり、もう片方は IQ2 系しか収まらない、ということが起こりうる。それを避けるため、この組を基準にする
 - **③を分ける理由**: ①②は、モードの予算によって固定する側（基準の組）が変わる。③は組が決まっているので、モードで変わらない
 - **予算の基準**: 計測のジョブのメモリ上限（MemoryHigh・MemoryMax の小さいほう）を総容量の代わりにする。setup.sh を `scripts/run_job.sh` から起動したときと同じ扱いで、上限を超える組を選ばないため。`--no-job` なら端末の総容量
 - **オフロード方式**: 組ごとに、予算に収まるうち最も速いもの（setup.sh と同じ）
+- **試し測り**: 予算に収まる組が無い端末（VRAM 8 GB・RAM 20 GB など）で、小さい組が実際に動くかを確かめるためのもの。オフロード方式は VRAM の予算（accuracy）に収まるうち最も速いもので、RAM の予算は見ない。予算に収まらない組は、サーバーを `QWEN_IGNORE_BUDGET=1`（DiT・TE・オフロード方式をすべて固定したときだけ効く）で起動して測る。メモリ上限は同じように付けるので、足りなければ失敗として残る
 - **重なり**: 同じ組（DiT・TE・オフロード方式）が複数の集合に入っても、測るのは 1 回。結果の `sets` に、入っていた集合をすべて残す
 - **測る量子化の範囲**: 自動では選ばない量子化（IQ3・IQ2 系）も、予算に収まれば測る。TE の BF16 は GGUF の `TE-BF16.gguf`（setup.sh と同じ）。
   2026-11-15 より前の結果の TE の BF16 は、ベースモデルの safetensors（`BF16-safetensors`）で測っている
