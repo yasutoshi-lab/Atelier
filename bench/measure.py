@@ -346,8 +346,10 @@ def main() -> None:
         if item.get("missing"):
             print(f"skip {name}（GGUF が無い: {', '.join(item['missing'])}）", flush=True)
             continue
-        res = Runner(args, plan["model"], item["dit"], item["te"], item["offload"], sampler,
-                     {"QWEN_MODE": plan["serve_mode"]}).run()
+        env = {"QWEN_MODE": plan["serve_mode"]}
+        if item.get("force"):
+            env["QWEN_IGNORE_BUDGET"] = "1"  # 予算外の試し測り（plan.py の --try。#128）
+        res = Runner(args, plan["model"], item["dit"], item["te"], item["offload"], sampler, env).run()
         res["sets"] = item["sets"]
         res["estimate"] = {"vram_gib": item["est_vram_gib"], "ram_gib": item["est_ram_gib"], "quality": item["est_quality"]}
         dest.write_text(json.dumps(res, ensure_ascii=False, indent=1))

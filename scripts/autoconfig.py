@@ -196,6 +196,8 @@ MODE_OFFLOAD_CONFIG = {
 # (RAM の割合, VRAM の割合)。総容量に対する予算で、OS 分の余裕は別に取らない
 RUN_MODES: dict[str, tuple[float, float]] = {"accuracy": (0.92, 0.97), "balance": (0.60, 0.97)}
 DEFAULT_RUN_MODE = "balance"
+# 組（DiT・TE・オフロード方式）をすべて固定したときに、予算に収まらなくても選ぶ（bench の試し測り用。#128）
+ENV_IGNORE_BUDGET = "QWEN_IGNORE_BUDGET"
 
 # --- text encoder の選択肢 -----------------------------------------------------
 # ベースモデル（Qwen/Qwen-Image-2.1）の BF16 の safetensors。GGUF を使わない。TE の GGUF が無い UC 版だけが使う
@@ -805,6 +807,12 @@ def choose(
     fitting = sorted((c for c in pool if c.fits), key=rank_key)
     if fitting:
         return fitting[0]
+    # ベンチの試し測り（bench/plan.py の --try）: 組をすべて固定したときだけ、予算に収まらなくても選ぶ（#128）
+    if os.environ.get(ENV_IGNORE_BUDGET) == "1" and quant and te_name and offload and pool:
+        c = pool[0]
+        print(f"警告: {label(c)} は --mode {b.mode} の予算（{b.describe(machine)}）に収まりませんが、"
+              f"{ENV_IGNORE_BUDGET}=1 なので選びます（見積もり RAM {fmt(c.ram_bytes)}・VRAM {fmt(c.vram_bytes)}）", file=sys.stderr)
+        return c
 
     fixed = [f"DiT {quant}" if quant else "", f"TE {te_name}" if te_name else "", offload or ""]
     fixed_text = "・".join(x for x in fixed if x)
