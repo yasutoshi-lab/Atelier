@@ -41,7 +41,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 import autoconfig  # noqa: E402
 
 GIB = 1024**3
-MODEL = "turbo"  # TE の GGUF があるのは Turbo 版だけ
+# 測るモデル。モデル種別（--model-type・ATELIER_MODEL_TYPE。#136）の既定の版（qwen は Turbo 版。TE の GGUF があるのは Turbo 版だけ）
+MODEL = autoconfig.get_model_type().default_model
 # 計測でサーバーに渡す QWEN_MODE。どの組も accuracy の予算に収まる（balance より RAM の割合が大きく、VRAM は同じ）
 SERVE_MODE = "accuracy"
 SAME_MODE = "accuracy"  # ③の「実行できる」の基準
@@ -264,7 +265,7 @@ def plan(machine: autoconfig.Machine, modes: list[str], same: bool = True, tries
                                                     autoconfig.OFFLOADS.index(r["offload"])))
     for r in ordered:
         r["downloaded"] = not r["missing"]
-    return {"schema": 2, "model": m.key, "repo": m.repo, "revision": m.revision, "serve_mode": SERVE_MODE,
+    return {"schema": 2, "model_type": m.model_type, "model": m.key, "repo": m.repo, "revision": m.revision, "serve_mode": SERVE_MODE,
             "machine": {"ram_gib": round(machine.ram_bytes / GIB, 1), "vram_gib": round(machine.vram_bytes / GIB, 1),
                         "unified": machine.unified,
                         "ram_limit_gib": round(machine.ram_limit_bytes / GIB, 1) if machine.ram_limit_bytes else None},
@@ -294,8 +295,12 @@ def main() -> None:
     p.add_argument("--mem-high", default=None, help="計測のジョブの MemoryHigh（例: 43G）。予算の基準になる")
     p.add_argument("--mem-max", default=None, help="計測のジョブの MemoryMax（例: 44G）。予算の基準になる")
     p.add_argument("--json", action="store_true", help="JSON で出力する")
+    p.add_argument("--model-type", default=None, choices=list(autoconfig.MODEL_TYPES),
+                   help="モデル種別（既定は環境変数 ATELIER_MODEL_TYPE、無ければ qwen。その既定の版を測る。#136）")
     p.add_argument("--hw-name", action="store_true", help="ハードウェアから作った端末の呼び名だけを出す（CPU_RAM_GPU_CUDA）")
     a = p.parse_args()
+    global MODEL
+    MODEL = autoconfig.get_model_type(a.model_type).default_model
     if a.hw_name:
         print(hw_name())
         return
@@ -338,7 +343,7 @@ def main() -> None:
         print(f"  DiT {r['dit']:<7} TE {te_label(r['te']):<19} {r['offload']:<11} VRAM {r['est_vram_gib']:>5} GiB  "
               f"RAM {r['est_ram_gib']:>5} GiB  画質 {r['est_quality']:>5}  [{sets}]  {mark}")
     if not res["base_downloaded"]:
-        print(f"  ベースモデル（{autoconfig.BASE_REPO}。設定類）が未取得です")
+        print(f"  ベースモデル（{autoconfig.base_repo(MODEL)[0]}。設定類）が未取得です")
 
 
 if __name__ == "__main__":

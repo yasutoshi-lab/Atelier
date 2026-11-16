@@ -1,0 +1,171 @@
+"""scripts/autoconfig.py のモデル種別（--model-type・ATELIER_MODEL_TYPE。#136）。
+
+    .venv/bin/python -m pytest scripts/tests
+"""
+
+import sys
+from pathlib import Path
+
+import pytest
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import autoconfig as a  # noqa: E402
+
+GIB = a.GIB
+
+
+def machine(ram_gib: float, vram_gib: float) -> a.Machine:
+    return a.Machine("cpu", 8, "x86_64", int(ram_gib * GIB), "gpu", int(vram_gib * GIB), "8.6")
+
+
+@pytest.fixture(autouse=True)
+def _clean_env(monkeypatch: pytest.MonkeyPatch) -> None:
+    for key in ("ATELIER_MODEL_TYPE", "QWEN_MODE", "QWEN_MODEL", "QWEN_QUANT", "QWEN_TE_QUANT", "QWEN_OFFLOAD"):
+        monkeypatch.delenv(key, raising=False)
+
+
+def _size(model: str, quant: str) -> int:
+    return next(s for q, _, s in a.MODELS[model].quants if q == quant)
+
+
+# --- モデル種別の解決 ----------------------------------------------------------
+
+
+def test_default_is_qwen_turbo() -> None:
+    assert a.get_model_type().key == "qwen"
+    assert a.get_model().key == "turbo"
+
+
+def test_qwen_model_env_still_selects_uc(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("QWEN_MODEL", "uc")
+    assert a.get_model().key == "uc"
+
+
+def test_model_type_from_env(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("ATELIER_MODEL_TYPE", "minimax")
+    assert a.get_model().key == "h3"
+
+
+def test_qwen_model_env_is_ignored_for_minimax(monkeypatch: pytest.MonkeyPatch) -> None:
+    """QWEN_MODEL は qwen の版にしか効かない（サービスの環境に残っていても minimax を選べる）。"""
+    monkeypatch.setenv("QWEN_MODEL", "uc")
+    assert a.get_model(model_type="minimax").key == "h3"
+
+
+def test_argument_overrides_env(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("ATELIER_MODEL_TYPE", "minimax")
+    assert a.get_model(model_type="qwen").key == "turbo"
+
+
+def test_model_and_type_must_agree() -> None:
+    with pytest.raises(SystemExit, match="モデル種別 qwen の版"):
+        a.get_model("turbo", "minimax")
+
+
+def test_unknown_model_type() -> None:
+    with pytest.raises(SystemExit, match="未知のモデル種別"):
+        a.get_model_type("flux")
+
+
+def test_every_model_belongs_to_its_type() -> None:
+    for t in a.MODEL_TYPES.values():
+        for key in t.models:
+            assert a.MODELS[key].model_type == t.key
+    assert {k for t in a.MODEL_TYPES.values() for k in t.models} == set(a.MODELS)
+
+
+def test_env_hint() -> None:
+    assert a.env_hint("turbo") == "QWEN_MODEL=turbo"
+    assert a.env_hint("uc") == "QWEN_MODEL=uc"
+    assert a.env_hint("h3") == "ATELIER_MODEL_TYPE=minimax"
+
+
+# --- qwen の見積もりは変わらない ------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("dit", "offload", "te", "expected"),
+    [
+        # #136 の前（main 61d12a8）の見積もりと同じ値
+        ("Q8_0", "full-layer", "Q8_0", (7_821_870_847, 26_836_205_568)),
+        ("Q8_0", "te-layer", "BF16", (21_306_038_941, 27_385_444_320)),
+        ("Q4_K_M", "none", "IQ4_XS", (22_655_042_909, 6_979_321_856)),
+    ],
+)
+def test_qwen_estimate_unchanged(dit: str, offload: str, te: str, expected: tuple[int, int]) -> None:
+    t = a.te_quant_choice("turbo", te)
+    assert a.estimate(_size("turbo", dit), offload, t, dit_quant=dit) == expected
+    assert a.estimate(_size("turbo", dit), offload, t, dit_quant=dit, model_type="qwen") == expected
+
+
+def test_qwen_quality_unchanged() -> None:
+    assert a.quality("turbo", "Q6_K", "Q5_K_M") == 28.65
+    assert a.quality("uc", "Q8_0") == -1.0
+
+
+# --- minimax の見積もり・選択 ---------------------------------------------------
+
+
+def test_minimax_uses_its_own_sizes() -> None:
+    """同じ量子化でも、minimax の TE（32B の 50 層）は qwen（8B）よりずっと多く RAM を使う。"""
+    h3_te = a.te_quant_choice("h3", "Q8_0")
+    qw_te = a.te_quant_choice("turbo", "Q8_0")
+    _, h3_ram = a.estimate(_size("h3", "Q8_0"), "full-layer", h3_te, dit_quant="Q8_0", model_type="minimax")
+    _, qw_ram = a.estimate(_size("turbo", "Q8_0"), "full-layer", qw_te, dit_quant="Q8_0", model_type="qwen")
+    # DiT・TE の層（ファイルの大きさ）を CPU に置くので、少なくともその合計は要る
+    assert h3_ram > h3_te[2] + _size("h3", "Q8_0")
+    assert h3_ram > qw_ram + 25 * GIB
+
+
+def test_minimax_full_layer_vram_covers_largest_block() -> None:
+    """minimax の DiT は層の大きさがばらつく（最大で平均の約 1.9 倍）ので、full-layer の 2 層分は大きい層で見積もる。"""
+    t = a.MODEL_TYPES["minimax"]
+    dit = _size("h3", "BF16")
+    vram, _ = a.estimate(dit, "full-layer", a.te_quant_choice("h3", "Q8_0"), dit_quant="BF16", model_type="minimax")
+    largest = 1_544_934_400  # BF16 でいちばん大きい層（GGUF のテンソル一覧から）
+    assert vram >= t.dit_nonblock + 2 * largest + t.te_rest + t.vae
+
+
+def test_minimax_quality_close_to_measured_pairs() -> None:
+    """#89 の同じ量子化のペアの実測（sd.cpp）に、推定がおおむね合い（−1.8〜+2.1 dB）、順位は同じ。"""
+    measured = {"Q8_0": 29.68, "Q6_K": 26.31, "Q5_K_M": 23.81, "Q4_K_M": 21.66, "IQ4_XS": 19.56,
+                "IQ3_S": 16.60, "IQ3_XXS": 16.53, "IQ2_S": 14.51, "IQ2_XS": 13.97}
+    est = {q: a.quality("h3", q, q) for q in measured}
+    for q, psnr in measured.items():
+        assert abs(est[q] - psnr) < 2.2, q
+    assert sorted(measured, key=est.get, reverse=True) == list(measured)
+    assert a.quality("h3", "BF16", "BF16") == a.QUALITY_REFERENCE
+
+
+def test_minimax_choice_on_64gib_16gb() -> None:
+    c = a.choose(machine(62.5, 16), model="h3", mode="accuracy")
+    assert (c.model, c.quant, c.te_quant, c.offload) == ("h3", "Q8_0", "Q8_0", "full-layer")
+
+
+def test_minimax_choice_follows_env(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("ATELIER_MODEL_TYPE", "minimax")
+    assert a.choose(machine(62.5, 16), mode="accuracy").model == "h3"
+
+
+def test_minimax_does_not_fit_small_ram() -> None:
+    with pytest.raises(SystemExit, match="収まる組み合わせがありません"):
+        a.choose(machine(20, 8), model="h3", mode="accuracy")
+
+
+def test_minimax_base_model_and_capabilities() -> None:
+    t = a.MODEL_TYPES["minimax"]
+    assert a.base_repo("h3") == ("MiniMaxAI/MiniMax-H3-Image", "5f90473023975e6271b0ed1dd84c4e88e4bbc6d3")
+    # TE・VAE は GGUF のリポジトリから読むので、ベースモデルの重みは取らない
+    ignore = a.base_ignore("h3")
+    for pat in ("transformer/*.safetensors", "text_encoder/*.safetensors", "vae/*.safetensors"):
+        assert pat in ignore
+    assert t.describe is False
+    assert t.serve_note
+    assert a.MODEL_TYPES["qwen"].serve_note == ""
+    assert (a.MODELS["h3"].steps, a.MODELS["h3"].cfg_scale) == (6, 1.0)
+
+
+def test_qwen_base_model_unchanged() -> None:
+    assert a.base_repo("turbo") == ("Qwen/Qwen-Image-2.1", None)
+    assert a.base_ignore("turbo") == a.BASE_IGNORE_WEIGHTS
+    assert a.base_ignore("uc") == a.BASE_IGNORE

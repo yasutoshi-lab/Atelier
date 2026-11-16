@@ -20,7 +20,7 @@ def machine(ram_gib: float, vram_gib: float) -> a.Machine:
 
 @pytest.fixture(autouse=True)
 def _clean_env(monkeypatch: pytest.MonkeyPatch) -> None:
-    for key in ("QWEN_MODE", "QWEN_MODEL", "QWEN_QUANT", "QWEN_TE_QUANT", "QWEN_OFFLOAD"):
+    for key in ("ATELIER_MODEL_TYPE", "QWEN_MODE", "QWEN_MODEL", "QWEN_QUANT", "QWEN_TE_QUANT", "QWEN_OFFLOAD"):
         monkeypatch.delenv(key, raising=False)
 
 

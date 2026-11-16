@@ -31,6 +31,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
 sys.path.insert(0, str(ROOT / "bench"))
 
+import autoconfig  # noqa: E402
 from imagegen import describe_error, load_ref_images, request_image, resolve_size  # noqa: E402
 from server_manager import ServerManager  # noqa: E402
 
@@ -334,6 +335,10 @@ def main() -> None:
     args.raw = args.raw.resolve()
     args.raw.mkdir(parents=True, exist_ok=True)
     plan = json.loads(args.plan.read_text())
+    # ステップ数と CFG は、測るモデルの既定（Turbo 版は 8・1.0。#136）
+    model = autoconfig.get_model(plan["model"])
+    for cond in CONDITIONS.values():
+        cond["steps"], cond["cfg"] = model.steps, model.cfg_scale
     sampler = Sampler()
     args.idle_ram_mib = sampler.ram_now()
     print(f"RAM の測り方: {sampler.ram_source}（計測を始めたとき {args.idle_ram_mib:,} MiB）", flush=True)

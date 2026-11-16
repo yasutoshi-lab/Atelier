@@ -22,6 +22,7 @@
 #                        使えなければ user
 #   --no-job             --job none と同じ
 #   --port PORT          計測用サーバーのポート（既定 8091）
+#   --model-type TYPE    モデル種別（qwen / minimax。既定は環境変数 ATELIER_MODEL_TYPE、無ければ qwen。その既定の版を測る。#136）
 #
 # モデルは取得しない。公開している GGUF とベースモデルを先に用意しておく（bench/models.sh。HDD からのコピーなど）。
 # メモリ上限は、計測の直前に空いている RAM に合わせて決める（MemoryMax = min(48G, MemAvailable − 4G)、
@@ -44,7 +45,8 @@ while [[ $# -gt 0 ]]; do
     --job) JOB=$2; shift 2 ;;
     --no-job) JOB=none; shift ;;
     --port) PORT=$2; shift 2 ;;
-    -h|--help) sed -n '2,29p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    --model-type) export ATELIER_MODEL_TYPE=$2; shift 2 ;;
+    -h|--help) sed -n '2,30p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
     *) die "未知の引数: $1（--help で使い方）" ;;
   esac
 done

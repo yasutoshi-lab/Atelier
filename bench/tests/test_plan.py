@@ -24,7 +24,7 @@ def machine(ram_gib: float, vram_gib: float, limit_gib: float | None = None) -> 
 
 @pytest.fixture(autouse=True)
 def _offline(monkeypatch: pytest.MonkeyPatch) -> None:
-    for key in ("QWEN_MODE", "QWEN_MODEL", "QWEN_QUANT", "QWEN_TE_QUANT", "QWEN_OFFLOAD"):
+    for key in ("ATELIER_MODEL_TYPE", "QWEN_MODE", "QWEN_MODEL", "QWEN_QUANT", "QWEN_TE_QUANT", "QWEN_OFFLOAD"):
         monkeypatch.delenv(key, raising=False)
     # キャッシュの有無に左右されないように、どれも取得済みとみなす
     monkeypatch.setattr(a, "local_gguf", lambda f, model=None: Path("/x") / f)
@@ -155,3 +155,14 @@ def test_parse_tries() -> None:
     for bad in ("IQ2_XS", "XX:Q8_0", "Q8_0:XX"):
         with pytest.raises(ValueError):
             p.parse_tries(bad)
+
+
+def test_plan_for_minimax(monkeypatch: pytest.MonkeyPatch) -> None:
+    """モデル種別を minimax にすると、MiniMax-H3-Image の GGUF と見積もりで組み合わせを決める（#136）。"""
+    monkeypatch.setattr(p, "MODEL", "h3")
+    res = p.plan(machine(64, 16), ["accuracy"])
+    assert (res["model_type"], res["model"], res["repo"]) == ("minimax", "h3", "yasutoshi-lab/MiniMax-H3-Image-GGUF")
+    c = a.choose(machine(64, 16), model="h3", mode="accuracy", te_quant="auto")
+    an = res["sets"]["accuracy:te-fixed"]["anchor"]
+    assert (an["dit"], an["te"], an["offload"]) == (c.quant, c.te_quant, c.offload)
+    assert res["runs"]

@@ -2,7 +2,7 @@
 # issue に貼るための環境情報を集めて表示する（vLLM の collect_env.py に相当）。
 #
 # OS・CPU・RAM・GPU・ドライバ、.venv のパッケージの版、リポジトリのコミット、
-# QWEN_* の環境変数、scripts/autoconfig.py の選択結果を出す。
+# QWEN_*・ATELIER_MODEL_TYPE の環境変数、scripts/autoconfig.py の選択結果を出す。
 # ホスト名は出さず、ホームディレクトリのパスは ~ に置き換える。
 # 何かが取れなくても止まらず、その項目に「取得できません」と出す。
 #
@@ -77,8 +77,8 @@ DIRTY=$(git status --porcelain 2>/dev/null | wc -l)
 row "Uncommitted changes" "${DIRTY} ファイル"
 
 echo
-echo "== 環境変数 (QWEN_*) =="
-QWEN_VARS=$(env | grep -E '^QWEN_' | sort)
+echo "== 環境変数 (QWEN_*・ATELIER_MODEL_TYPE) =="
+QWEN_VARS=$(env | grep -E '^(QWEN_|ATELIER_MODEL_TYPE=)' | sort)
 if [[ -n $QWEN_VARS ]]; then printf '%s\n' "$QWEN_VARS"; else echo "（設定なし）"; fi
 
 echo

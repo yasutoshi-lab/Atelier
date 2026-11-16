@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # OpenAI 互換サーバー（/v1/images/generations）を起動する。
-# モデル（DiT の GGUF）は既定で Turbo 版。UC 版にするときは環境変数 QWEN_MODEL=uc を設定する。
+# モデル種別は --model-type（環境変数 ATELIER_MODEL_TYPE）で選ぶ。qwen（Qwen-Image-2.1。既定）か minimax（MiniMax-H3-Image。#136）。
+# minimax は、vLLM-Omni の更新（#90）とプラグインの対応（#91）まで起動できないので、理由を出して止まる。
+# qwen のモデル（DiT の GGUF）は既定で Turbo 版。UC 版にするときは環境変数 QWEN_MODEL=uc を設定する。
 # 量子化（DiT・TE）とオフロード方式は scripts/autoconfig.py が、環境変数 QWEN_MODE（accuracy / balance。既定 balance）の
 # 予算（RAM・VRAM の総容量の割合）に収まるものの中から、画質のもっとも高いものを選ぶ（#103）。収まるものが無ければ止まる。
 # 固定したいときは環境変数 QWEN_QUANT（Turbo 版は BF16 / Q8_0 / Q6_K / Q5_K_M / Q4_K_M / IQ4_XS / IQ3_S / IQ3_XXS / IQ2_S / IQ2_XS、
@@ -15,18 +17,26 @@
 # 読むのは設定類だけで、両者を並べたパイプラインのディレクトリ（outputs/pipelines/）を vLLM に渡す（autoconfig.pipeline_dir）。
 # 起動した構成（モデル・量子化・オフロード方式・PID・ポート）は logs/server.json に書く（Web アプリの Backend が読む）。
 # 待ち受けるアドレスは環境変数 HOST（既定 127.0.0.1。コンテナ（docker/Dockerfile.vllm）では 0.0.0.0）。
-# 使い方: scripts/serve.sh [PORT]   既定 8091
+# 使い方: scripts/serve.sh [--model-type qwen|minimax] [PORT]   PORT の既定は 8091
 set -euo pipefail
 cd "$(dirname "$0")/.."
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --model-type) export ATELIER_MODEL_TYPE=${2:-}; shift 2 ;;
+    --model-type=*) export ATELIER_MODEL_TYPE=${1#--model-type=}; shift ;;
+    *) break ;;
+  esac
+done
 PORT=${1:-8091}
 HOST=${HOST:-127.0.0.1}
 
 if [[ -n ${QWEN_TRANSFORMER_DIR:-} ]]; then
+  [[ ${ATELIER_MODEL_TYPE:-qwen} == qwen ]] || { echo "[serve] QWEN_TRANSFORMER_DIR は qwen（Qwen-Image-2.1）でだけ使えます" >&2; exit 1; }
   # 完全精度の DiT。量子化の自動選択はせず、オフロード方式は指定されたものを使う
   [[ -f $QWEN_TRANSFORMER_DIR/config.json ]] || { echo "[serve] QWEN_TRANSFORMER_DIR に transformer の config.json がありません: $QWEN_TRANSFORMER_DIR" >&2; exit 1; }
   OFFLOAD=${QWEN_OFFLOAD:?QWEN_TRANSFORMER_DIR を使うときは QWEN_OFFLOAD（none / te-layer / full-layer）を指定してください}
   OFFLOAD_CONFIG=$(.venv/bin/python -c 'import json, sys; sys.path.insert(0, "scripts"); import autoconfig as a; c = a.MODE_OFFLOAD_CONFIG[sys.argv[1]]; print(json.dumps(c) if c else "")' "$OFFLOAD")
-  MODEL=turbo QUANT=BF16 GGUF="" RUN_MODE=""
+  MODEL_TYPE=qwen MODEL=turbo QUANT=BF16 GGUF="" RUN_MODE="" BASE_REPO=Qwen/Qwen-Image-2.1
   # TE は GGUF の BF16（ベースモデルの TE の safetensors は取得しない）
   TE_QUANT=BF16
   if [[ -z ${QWEN_TE_GGUF:-} ]]; then
@@ -36,10 +46,13 @@ if [[ -n ${QWEN_TRANSFORMER_DIR:-} ]]; then
   fi
   echo "[serve] model=${MODEL} quant=${QUANT} offload=${OFFLOAD} transformer=${QWEN_TRANSFORMER_DIR} text_encoder=${QWEN_TE_GGUF}" >&2
 else
+  # まだ起動できないモデル種別なら、GGUF の有無を見る前に理由を出して止まる（#136）
+  SERVE_NOTE=$(.venv/bin/python -c 'import sys; sys.path.insert(0, "scripts"); import autoconfig as a; print(a.get_model_type().serve_note)')
+  [[ -z $SERVE_NOTE ]] || { echo "[serve] ${SERVE_NOTE}" >&2; exit 1; }
   CFG=$(.venv/bin/python scripts/autoconfig.py --env --local)   # 検出・選択・GGUF の確認に失敗したらここで止まる
   eval "$CFG"
   GGUF=${GGUF:-$GGUF_PATH}
-  echo "[serve] mode=${RUN_MODE} model=${MODEL} quant=${QUANT} offload=${OFFLOAD} gguf=${GGUF}（見積もり VRAM ${EST_VRAM_GIB} GiB・RAM ${EST_RAM_GIB} GiB）" >&2
+  echo "[serve] mode=${RUN_MODE} model_type=${MODEL_TYPE} model=${MODEL} quant=${QUANT} offload=${OFFLOAD} gguf=${GGUF}（見積もり VRAM ${EST_VRAM_GIB} GiB・RAM ${EST_RAM_GIB} GiB）" >&2
   # TE を GGUF にする組み合わせなら、text encoder も GGUF で読む（plugin の te_gguf.py。QWEN_TE_GGUF を直接指定していればそちらが優先）
   if [[ -n ${TE_GGUF_PATH:-} && -z ${QWEN_TE_GGUF:-} ]]; then
     export QWEN_TE_GGUF=$TE_GGUF_PATH
@@ -89,12 +102,13 @@ fi
 # 起動したサーバーの構成を logs/server.json に残す（Web アプリの Backend が状態の表示とモデルの判定に使う）。
 # exec で vLLM に置き換わっても PID は変わらないので、$$ がサーバーの PID になる
 mkdir -p logs
-.venv/bin/python - "$$" "$PORT" "$MODEL" "$QUANT" "$OFFLOAD" "${GGUF:-$QWEN_TRANSFORMER_DIR}" "${TE_QUANT:-}" "${RUN_MODE:-}" <<'PY'
+.venv/bin/python - "$$" "$PORT" "$MODEL" "$QUANT" "$OFFLOAD" "${GGUF:-$QWEN_TRANSFORMER_DIR}" "${TE_QUANT:-}" "${RUN_MODE:-}" "$MODEL_TYPE" <<'PY'
 import json, sys, time
-pid, port, model, quant, offload, weights, te_quant, mode = sys.argv[1:9]
-info = {"pid": int(pid), "port": int(port), "model": model, "quant": quant, "offload": offload,
+pid, port, model, quant, offload, weights, te_quant, mode, model_type = sys.argv[1:10]
+info = {"pid": int(pid), "port": int(port), "model_type": model_type, "model": model, "quant": quant, "offload": offload,
         "weights": weights, "te_quant": te_quant or None, "mode": mode or None,
         "started": time.strftime("%Y-%m-%d %H:%M:%S")}
 json.dump(info, open("logs/server.json", "w"), ensure_ascii=False, indent=1)
 PY
-exec .venv/bin/vllm serve "$BASE" --omni --served-model-name Qwen/Qwen-Image-2.1 "${ARGS[@]}"
+# 受け付けるモデル名は、モデル種別のベースモデルの名前（qwen は Qwen/Qwen-Image-2.1）
+exec .venv/bin/vllm serve "$BASE" --omni --served-model-name "$BASE_REPO" "${ARGS[@]}"

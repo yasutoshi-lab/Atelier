@@ -22,7 +22,6 @@ Interactive (or one-shot) text-to-image / image-conditioned CLI for a running vL
 from __future__ import annotations
 
 import argparse
-import os
 import random
 import re
 import shlex
@@ -79,11 +78,17 @@ def parse_args() -> argparse.Namespace:
         help=f"参考画像。複数回指定で最大 {MAX_REF_IMAGES} 枚。指定するとプロンプトと参考画像から生成する",
     )
     p.add_argument(
+        "--model-type",
+        default=None,
+        choices=list(autoconfig.MODEL_TYPES),
+        help="サーバーで動かしているモデル種別（qwen / minimax。既定は環境変数 ATELIER_MODEL_TYPE、無ければ qwen。#136）",
+    )
+    p.add_argument(
         "--model",
-        default=os.environ.get("QWEN_MODEL") or autoconfig.DEFAULT_MODEL,
+        default=None,
         choices=list(autoconfig.MODELS),
-        help="サーバーで動かしているモデル。--steps・--cfg-scale の既定値をこれに合わせる"
-        f"（turbo: 8・1.0、uc: 50・4.0。既定は QWEN_MODEL、無ければ {autoconfig.DEFAULT_MODEL}）",
+        help="サーバーで動かしているモデル（モデル種別の中の版）。--steps・--cfg-scale の既定値をこれに合わせる"
+        "（turbo: 8・1.0、uc: 50・4.0、h3: 6・1.0。既定は qwen なら QWEN_MODEL、無ければモデル種別の既定の版）",
     )
     p.add_argument("--steps", type=int, default=None, help="ステップ数（既定はモデルに合わせる）")
     p.add_argument(
@@ -115,7 +120,8 @@ def parse_args() -> argparse.Namespace:
     p.add_argument("--url", default=DEFAULT_URL, help="サーバーの URL")
     p.add_argument("--timeout", type=int, default=1800, help="1 リクエストのタイムアウト秒数")
     args = p.parse_args()
-    model = autoconfig.MODELS[args.model]
+    model = autoconfig.get_model(args.model, args.model_type)
+    args.model = model.key
     args.steps = model.steps if args.steps is None else args.steps
     args.cfg_scale = model.cfg_scale if args.cfg_scale is None else args.cfg_scale
     if args.size is None:

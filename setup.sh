@@ -19,6 +19,9 @@
 #   ./setup.sh --mode accuracy  # 選び方。accuracy は RAM 92%・VRAM 97% まで使って画質を優先、
 #                               # balance（既定）は RAM 60%・VRAM 97% に抑える（環境変数 QWEN_MODE でも指定できる）
 #   ./setup.sh --port 8092      # サーバーのポート（既定 8091）
+#   ./setup.sh --model-type minimax  # モデル種別（qwen: Qwen-Image-2.1（既定）、minimax: MiniMax-H3-Image。#136）。
+#                               # 環境変数 ATELIER_MODEL_TYPE でも指定できる。minimax は、サーバーを起動できるようになる（#90・#91）まで、
+#                               # 選択と取得だけを行う
 #   ./setup.sh --recreate       # .venv を作り直す（scripts/setup.sh に渡す。--variant cu129 なども渡せる）
 #
 # モデル・量子化・オフロード方式は、環境変数 QWEN_MODEL・QWEN_QUANT・QWEN_TE_QUANT・QWEN_OFFLOAD で固定できる（scripts/serve.sh と同じ）。
@@ -37,6 +40,7 @@ DETECT=0
 BACKGROUND=0
 PORT=8091
 MODE=${QWEN_MODE:-balance}
+MODEL_TYPE=${ATELIER_MODEL_TYPE:-qwen}
 VENV_ARGS=()
 while [[ $# -gt 0 ]]; do
   case "$1" in
@@ -48,9 +52,11 @@ while [[ $# -gt 0 ]]; do
     --port) PORT=$2; shift 2 ;;
     --mode) MODE=${2:-}; shift 2 ;;
     --mode=*) MODE=${1#--mode=}; shift ;;
+    --model-type) MODEL_TYPE=${2:-}; shift 2 ;;
+    --model-type=*) MODEL_TYPE=${1#--model-type=}; shift ;;
     --recreate|--reinstall) VENV_ARGS+=("$1"); shift ;;
     --variant) VENV_ARGS+=("$1" "$2"); shift 2 ;;
-    -h|--help) sed -n '2,29p' "$0"; exit 0 ;;
+    -h|--help) sed -n '2,32p' "$0"; exit 0 ;;
     *) echo "不明な引数: $1（./setup.sh --help）" >&2; exit 2 ;;
   esac
 done
@@ -59,8 +65,12 @@ case "$MODE" in
   accuracy|balance) ;;
   *) echo "--mode は accuracy か balance にしてください（指定: ${MODE:-なし}）" >&2; exit 2 ;;
 esac
-# download.sh・serve.sh も同じモードで選ぶ（3 つが同じ組み合わせになるように）
-export QWEN_MODE=$MODE
+case "$MODEL_TYPE" in
+  qwen|minimax) ;;
+  *) echo "--model-type は qwen か minimax にしてください（指定: ${MODEL_TYPE:-なし}）" >&2; exit 2 ;;
+esac
+# download.sh・serve.sh も同じモードとモデル種別で選ぶ（3 つが同じ組み合わせになるように）
+export QWEN_MODE=$MODE ATELIER_MODEL_TYPE=$MODEL_TYPE
 
 step() { printf '\n==== %s\n' "$*"; }
 die() { echo "エラー: $*" >&2; exit 1; }
@@ -80,7 +90,7 @@ else
 fi
 
 # ---- 2. モデルの選択 --------------------------------------------------------
-step "2/4 モデルの選択（scripts/autoconfig.py、--mode ${MODE}）"
+step "2/4 モデルの選択（scripts/autoconfig.py、--model-type ${MODEL_TYPE}・--mode ${MODE}）"
 # 予算に収まる組み合わせが無ければ、autoconfig.py が理由を出して止まる
 .venv/bin/python scripts/autoconfig.py || exit 1
 [[ $DETECT -eq 1 ]] && exit 0
@@ -103,8 +113,8 @@ fetch_models() {
     return 0
   fi
   echo "取得するもの（保存先 ${PLAN_CACHE_DIR}）:"
-  [[ $PLAN_GGUF_NEEDED -eq 1 ]] && echo "  - GGUF ${PLAN_GGUF_FILE}${PLAN_TE_GGUF_FILE:+・${PLAN_TE_GGUF_FILE}}（Turbo 版は TE のビジョン部・VAE も。取得済みでないもの）: $(gb "$PLAN_GGUF_BYTES")"
-  [[ $PLAN_BASE_NEEDED -eq 1 ]] && echo "  - ベースモデル Qwen/Qwen-Image-2.1（Turbo 版は設定類だけ。UC 版は text encoder・VAE も）: $(gb "$PLAN_BASE_BYTES")"
+  [[ $PLAN_GGUF_NEEDED -eq 1 ]] && echo "  - GGUF ${PLAN_GGUF_FILE}${PLAN_TE_GGUF_FILE:+・${PLAN_TE_GGUF_FILE}}（UC 版以外は TE のビジョン部・VAE も。取得済みでないもの）: $(gb "$PLAN_GGUF_BYTES")"
+  [[ $PLAN_BASE_NEEDED -eq 1 ]] && echo "  - ベースモデル ${BASE_REPO}（UC 版以外は設定類だけ。UC 版は text encoder・VAE も）: $(gb "$PLAN_BASE_BYTES")"
   echo "  合計 $(gb "$NEED")（空き $(gb "$PLAN_FREE_BYTES")）。回線が 100 Mbps なら約 $((NEED * 8 / 100000000 / 60 + 1)) 分"
   # 取得途中の一時ファイルの分も見込み、1 GB の余裕を残す
   [[ $NEED -lt $((PLAN_FREE_BYTES - 1000000000)) ]] || die "ディスクの空きが足りません（要 $(gb "$NEED")＋余裕、空き $(gb "$PLAN_FREE_BYTES")）"
@@ -127,6 +137,10 @@ fi
 step "4/4 サーバーの起動（scripts/serve.sh、ポート ${PORT}）"
 if [[ $SERVE -eq 0 ]]; then
   echo "--no-serve のため起動しない。起動するときは scripts/serve.sh ${PORT}"
+  exit 0
+fi
+if [[ -n ${SERVE_NOTE:-} ]]; then
+  echo "起動しない: ${SERVE_NOTE}"
   exit 0
 fi
 if health; then
