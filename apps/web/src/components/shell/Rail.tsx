@@ -8,7 +8,8 @@ import { useMe } from "@/lib/me";
 import styles from "./AppShell.module.css";
 import { LogoMark } from "./icons";
 import { JobsBadge } from "./JobNotifier";
-import { ADMIN_ITEM, isActive, RAIL_ITEMS, SETTINGS_ITEM, type NavItem } from "./nav";
+import { useModel } from "@/lib/model";
+import { ADMIN_ITEM, availableItems, isActive, RAIL_ITEMS, SETTINGS_ITEM, type NavItem } from "./nav";
 
 function RailLink({ item, pathname, className }: { item: NavItem; pathname: string; className?: string }) {
   const active = isActive(pathname, item.href);
@@ -28,13 +29,14 @@ function RailLink({ item, pathname, className }: { item: NavItem; pathname: stri
 /** PC の左のアイコン列。管理者には「管理」を区切り線の下に足す。 */
 export function Rail() {
   const pathname = usePathname();
+  const { caps } = useModel();
   const { data: me } = useMe();
   return (
     <nav aria-label="メイン" className={styles.rail}>
       <Link href="/" className={styles.logo}>
         <LogoMark />
       </Link>
-      {RAIL_ITEMS.map((item) => (
+      {availableItems(RAIL_ITEMS, caps.text_generation).map((item) => (
         <RailLink key={item.href} item={item} pathname={pathname} />
       ))}
       {me?.user.role === "admin" ? (

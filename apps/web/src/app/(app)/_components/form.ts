@@ -1,6 +1,8 @@
 // 生成の条件の検証と、POST /api/jobs/generate の本文の組み立て（設計 7 節）。
 // 画面の部品から切り離して、単体テストで確かめる。
 
+import { QWEN_CAPABILITIES } from "@/lib/model";
+import type { ModelCapabilities } from "@/lib/types";
 import type { Aspect, GenerateFormState } from "@/lib/persist";
 
 export const MAX_REF_IMAGES = 4;
@@ -137,19 +139,23 @@ export function refLimitHint(cfg: number): number {
 export type FormErrors = Partial<Record<"prompt" | "seed" | "steps" | "cfg" | "refs" | "width" | "height" | "count", string>>;
 
 
-/** 送る前にまとめて調べる（ui-requirements 6.2 節。値は消さない）。 */
-export function validateForm(form: GenerateFormState, refCount: number): FormErrors {
+/** 送る前にまとめて調べる（ui-requirements 6.2 節。値は消さない）。ステップ数・CFG を変えられないモデルでは見ない（#92） */
+export function validateForm(
+  form: GenerateFormState,
+  refCount: number,
+  caps: Pick<ModelCapabilities, "adjustable_sampling"> = QWEN_CAPABILITIES,
+): FormErrors {
   const errors: FormErrors = {};
   if (!form.prompt.trim()) errors.prompt = "プロンプトを入れてください。";
   const seed = form.seed.trim();
   if (seed && (!INT.test(seed) || Number(seed) > SEED_MAX)) {
     errors.seed = `0〜${SEED_MAX} の整数を入れてください（空ならランダム）。`;
   }
-  const steps = form.steps.trim();
+  const steps = caps.adjustable_sampling ? form.steps.trim() : "";
   if (steps && (!INT.test(steps) || Number(steps) < 1 || Number(steps) > STEPS_MAX)) {
     errors.steps = `1〜${STEPS_MAX} の整数を入れてください。`;
   }
-  const cfg = form.cfg.trim();
+  const cfg = caps.adjustable_sampling ? form.cfg.trim() : "";
   if (cfg && (!NUM.test(cfg) || Number(cfg) < CFG_MIN || Number(cfg) > CFG_MAX)) {
     errors.cfg = `${CFG_MIN.toFixed(1)}〜${CFG_MAX.toFixed(1)} の数を入れてください。`;
   }
@@ -169,16 +175,24 @@ export function validateForm(form: GenerateFormState, refCount: number): FormErr
 
 export type RefFile = { blob: Blob; name: string };
 
-/** multipart の本文（prompt・prompt_ja・size・n・steps・cfg_scale・negative_prompt・seed・ref_images[]）。 */
-export function buildGenerateBody(form: GenerateFormState, size: string, refs: readonly RefFile[]): FormData {
+/**
+ * multipart の本文（prompt・prompt_ja・size・n・steps・cfg_scale・negative_prompt・seed・ref_images[]）。
+ * ステップ数・CFG とネガティブプロンプトは、動いているモデルが使えるときだけ送る（MiniMax-H3-Image は送らない。#92）
+ */
+export function buildGenerateBody(
+  form: GenerateFormState,
+  size: string,
+  refs: readonly RefFile[],
+  caps: Pick<ModelCapabilities, "adjustable_sampling" | "negative_prompt"> = QWEN_CAPABILITIES,
+): FormData {
   const fd = new FormData();
   fd.set("prompt", form.prompt.trim());
   if (form.promptJa) fd.set("prompt_ja", form.promptJa);
   fd.set("size", size);
   fd.set("n", String(effectiveCount(form)));
-  if (form.steps.trim()) fd.set("steps", form.steps.trim());
-  if (form.cfg.trim()) fd.set("cfg_scale", form.cfg.trim());
-  if (form.negative.trim()) fd.set("negative_prompt", form.negative.trim());
+  if (caps.adjustable_sampling && form.steps.trim()) fd.set("steps", form.steps.trim());
+  if (caps.adjustable_sampling && form.cfg.trim()) fd.set("cfg_scale", form.cfg.trim());
+  if (caps.negative_prompt && form.negative.trim()) fd.set("negative_prompt", form.negative.trim());
   if (form.seed.trim()) fd.set("seed", form.seed.trim());
   for (const r of refs) fd.append("ref_images[]", r.blob, r.name);
   return fd;

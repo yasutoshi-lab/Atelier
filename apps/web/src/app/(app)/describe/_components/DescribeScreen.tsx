@@ -21,6 +21,7 @@ import { useNow } from "@/lib/clock";
 import { describeError, errorMessage } from "@/lib/errors";
 import { jobEvents, jobFromEvent } from "@/lib/events";
 import { elapsedSeconds, formatAbout, formatClock, thumbUrl } from "@/lib/jobs";
+import { useModel } from "@/lib/model";
 import { loadForm, saveForm } from "@/lib/persist";
 import type { Job, JobAccepted, LibraryImage } from "@/lib/types";
 import {
@@ -57,6 +58,7 @@ export function DescribeScreen() {
 }
 
 function DescribeForm() {
+  const { caps } = useModel();
   const router = useRouter();
   const search = useSearchParams();
   const imageParam = search.get("image");
@@ -414,6 +416,12 @@ function DescribeForm() {
         </div>
 
         <div className={styles.submitBar}>
+          {/* 文章を作れないモデル（MiniMax-H3-Image）では送れない。過去の説明文は見られる（#92） */}
+          {!caps.text_generation ? (
+            <Notice tone="warn" className={styles.notice}>
+              いま動いている {caps.name} では、説明文を作れません。前に作った説明文は、下の履歴とライブラリで見られます。
+            </Notice>
+          ) : null}
           {notice ? (
             <Notice tone="err" className={styles.notice}>
               {notice}

@@ -5,6 +5,7 @@
 
 import { useId } from "react";
 import { cx, describedBy, Field, Segmented, TextInput } from "@/components/ui";
+import { useModel } from "@/lib/model";
 import type { Aspect, GenerateFormState } from "@/lib/persist";
 import { COUNT_CHOICES, COUNT_MAX, effectiveCount, hasCustomSize, SIDE_MAX, SIDE_STEP, type FormErrors } from "./form";
 import styles from "./generate.module.css";
@@ -37,11 +38,17 @@ export function Options({ form, onChange, errors, dims, defaults, variant, disab
   const sheet = variant === "sheet";
   const cfgValue = form.cfg.trim() ? Number(form.cfg) : defaults.cfg_scale;
   const negativeIneffective = Number.isFinite(cfgValue) && cfgValue <= 1;
-  const summary = [
-    `steps ${form.steps.trim() || defaults.steps}`,
-    `cfg ${form.cfg.trim() || defaults.cfg_scale.toFixed(1)}`,
-    sheet ? null : `negative ${form.negative.trim() ? "あり" : "なし"}`,
-  ]
+  // ステップ数・CFG を変えられないモデル（MiniMax-H3-Image）では、欄を出さずに固定の値だけ見せる（#92）
+  const { caps } = useModel();
+  const summary = (
+    caps.adjustable_sampling
+      ? [
+          `steps ${form.steps.trim() || defaults.steps}`,
+          `cfg ${form.cfg.trim() || defaults.cfg_scale.toFixed(1)}`,
+          sheet || !caps.negative_prompt ? null : `negative ${form.negative.trim() ? "あり" : "なし"}`,
+        ]
+      : [`steps ${defaults.steps}（固定）`]
+  )
     .filter(Boolean)
     .join(" · ");
   const custom = hasCustomSize(form);
@@ -161,6 +168,7 @@ export function Options({ form, onChange, errors, dims, defaults, variant, disab
               onChange={(e) => onChange({ count: e.currentTarget.value })}
             />
           </Field>
+          {caps.adjustable_sampling ? (
           <div className={styles.twoCols}>
             <Field id={`${id}-steps`} label="ステップ数" error={errors.steps}>
               <TextInput
@@ -187,6 +195,12 @@ export function Options({ form, onChange, errors, dims, defaults, variant, disab
               />
             </Field>
           </div>
+          ) : (
+            <p className={cx("muted", styles.hint)}>
+              {caps.name} は {defaults.steps} ステップ・CFG なしで固定です（ステップ数・CFG・ネガティブプロンプトは使えません）
+            </p>
+          )}
+          {caps.negative_prompt ? (
           <Field
             id={`${id}-neg`}
             label="ネガティブプロンプト"
@@ -199,6 +213,7 @@ export function Options({ form, onChange, errors, dims, defaults, variant, disab
               onChange={(e) => onChange({ negative: e.currentTarget.value })}
             />
           </Field>
+          ) : null}
         </div>
       </details>
     </fieldset>

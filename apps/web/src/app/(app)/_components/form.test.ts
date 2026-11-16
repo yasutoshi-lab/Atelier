@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { QWEN_CAPABILITIES } from "@/lib/model";
 import { DEFAULT_FORM } from "@/lib/persist";
 import {
   autoSize,
@@ -126,5 +127,21 @@ describe("幅・高さの直接入力と、5 枚以上の枚数（ui-requirement
     expect(fieldsFromParams("1536x640", 8)).toEqual({ aspect: "ref", width: "1536", height: "640", n: 1, count: "8" });
     expect(fieldsFromParams("auto", 1)).toEqual({ aspect: "ref", width: "", height: "", n: 1, count: "" });
     expect(fieldsFromParams(undefined, 999).count).toBe("100");
+  });
+});
+
+const H3 = { ...QWEN_CAPABILITIES, adjustable_sampling: false, negative_prompt: false };
+
+describe("MiniMax-H3-Image（#92）", () => {
+  it("ステップ数・CFG・ネガティブプロンプトは送らず、調べもしない", () => {
+    const f = form({ steps: "abc", cfg: "9.0", negative: "blurry" });
+    expect(validateForm(f, 0, H3)).toEqual({});
+    const fd = buildGenerateBody(f, "1024x1024", [], H3);
+    expect(fd.get("steps")).toBeNull();
+    expect(fd.get("cfg_scale")).toBeNull();
+    expect(fd.get("negative_prompt")).toBeNull();
+    // Qwen では送る
+    const q = buildGenerateBody(form({ steps: "8", cfg: "1.0", negative: "blurry" }), "1024x1024", []);
+    expect([q.get("steps"), q.get("cfg_scale"), q.get("negative_prompt")]).toEqual(["8", "1.0", "blurry"]);
   });
 });

@@ -68,3 +68,14 @@ describe("送るプロンプトと本文", () => {
     expect(loadEditForm(s)).toEqual(DEFAULT_EDIT_FORM);
   });
 });
+
+describe("buildEditPrompt（MiniMax-H3-Image。#92）", () => {
+  it("指示の前に Edit <Picture 1>. を置く", () => {
+    expect(buildEditPrompt("whole", "Make it snowy.", "minimax")).toBe("Edit <Picture 1>. Make it snowy.");
+    expect(buildEditPrompt("mark", "Change the circled mug to red.", "minimax")).toBe(
+      "Edit <Picture 1>. Change the circled mug to red. Remove the red circle. Keep everything else unchanged.",
+    );
+    expect(buildEditPrompt("whole", "  ", "minimax")).toBe("");
+    expect(buildEditPrompt("whole", "Make it snowy.")).toBe("Make it snowy.");
+  });
+});

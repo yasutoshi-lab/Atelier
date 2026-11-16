@@ -60,6 +60,8 @@ const BACKEND_KINDS = [
   "not_editable",
   "job_active",
   "not_retryable",
+  "unsupported_by_model",
+  "model_changed",
   "invalid_image",
   "too_many_images",
   "empty_mark",
