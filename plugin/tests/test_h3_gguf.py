@@ -125,3 +125,41 @@ def test_is_gguf_quant_config():
     assert h3_gguf.is_gguf_quant_config(Q("gguf"))
     assert not h3_gguf.is_gguf_quant_config(Q("fp8"))
     assert not h3_gguf.is_gguf_quant_config(None)
+
+
+def test_adapter_reads_small_gguf(tmp_path):
+    """小さな sd.cpp 形式の GGUF（BF16 の q_norm、Q8_0 の qkv、F32 の AdaLN の表・出力ヘッド）をアダプタに通す。
+
+    BF16 のテンソルは GGUFReader の data がバイト列になり、形が 2 倍に見える。head_dim をそこから取ると qkv の
+    並べ替えを誤る（実際に起きた不具合）。
+    """
+    gguf = pytest.importorskip("gguf")
+    np = pytest.importorskip("numpy")
+    pytest.importorskip("vllm_gguf_plugin")
+
+    heads, dim, hidden, patch, steps = 2, 32, 64, 4, 6
+    p = "model.diffusion_model."
+    rng = np.random.default_rng(0)
+    w = gguf.GGUFWriter(str(tmp_path / "dit.gguf"), "minimax_h3")
+    qkv = rng.standard_normal((3 * heads * dim, hidden)).astype(np.float32)  # sd.cpp の並び [3, heads, dim]
+    w.add_tensor(p + "blocks.0.attn.qkv_proj.weight", gguf.quants.quantize(qkv, gguf.GGMLQuantizationType.Q8_0),
+                 raw_dtype=gguf.GGMLQuantizationType.Q8_0)
+    qn = torch.randn(dim).to(torch.bfloat16)
+    w.add_tensor(p + "blocks.0.attn.q_norm.weight", qn.view(torch.int16).numpy().view(np.uint16),
+                 raw_shape=(dim,), raw_dtype=gguf.GGMLQuantizationType.BF16)
+    w.add_tensor(p + "video_patch_proj.weight", rng.standard_normal((hidden, patch)).astype(np.float32))
+    heads_w = rng.standard_normal((steps * patch, hidden)).astype(np.float32)
+    w.add_tensor(p + "final_layer.video_out.weight", heads_w)
+    w.add_tensor(p + h3_gguf.ADALN_TABLE_NAME, _table().numpy())
+    w.write_header_to_file()
+    w.write_kv_data_to_file()
+    w.write_tensors_to_file()
+    w.close()
+
+    adapter = h3_gguf._adapter_class()(str(tmp_path / "dit.gguf"))
+    got = dict(adapter.weights_iterator())
+    raw = torch.from_numpy(gguf.quants.quantize(qkv, gguf.GGMLQuantizationType.Q8_0))
+    assert torch.equal(got["blocks.0.attn.qkv_proj.qweight"], h3_gguf.qkv_rows_to_grouped(raw, heads, dim))
+    assert torch.equal(got["final_layer.video_out.weight"], torch.from_numpy(heads_w[:patch]))
+    assert got[f"time_embedder.{h3_gguf.ADALN_TABLE_NAME}"].shape == (h3_gguf.ADALN_TABLE_GRID, h3_gguf.ADALN_TABLE_K)
+    assert "blocks.0.attn.q_norm.weight" in set(adapter.unquantized_weight_names())

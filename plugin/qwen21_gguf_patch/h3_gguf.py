@@ -110,8 +110,10 @@ def _adapter_class():
             return bool(model_class_name and model_class_name.startswith("MiniMaxH3Image"))
 
         def _shapes(self) -> dict[str, tuple[int, ...]]:
-            # GGUFReader の data の形（numpy の並び = torch の形）
-            return {t.name.removeprefix(_COMFY_PREFIX): tuple(t.data.shape) for t in gguf.GGUFReader(self.gguf_file).tensors}
+            # GGUF の論理上の形（ggml の並び: 0 番目が入力側）。GGUFReader の data の形は、BF16 だとバイト列（uint8）の形に
+            # なり、1 次元のテンソルでも要素数の 2 倍になるので使わない
+            return {t.name.removeprefix(_COMFY_PREFIX): tuple(int(x) for x in t.shape)
+                    for t in gguf.GGUFReader(self.gguf_file).tensors}
 
         def weights_iterator(self):
             shapes = self._shapes()
@@ -122,7 +124,7 @@ def _adapter_class():
                 )
             head_dim = shapes["blocks.0.attn.q_norm.weight"][0]
             # 公式の video_out の出力数（latents × パッチ）は video_patch_proj の入力数と同じ
-            patch_dim = shapes["video_patch_proj.weight"][1]
+            patch_dim = shapes["video_patch_proj.weight"][0]
             for name, tensor in base.gguf_quant_weights_iterator(self.gguf_file):
                 name = name.removeprefix(_COMFY_PREFIX)
                 if name == ADALN_TABLE_NAME:
