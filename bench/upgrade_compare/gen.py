@@ -63,6 +63,8 @@ def parse_args() -> argparse.Namespace:
     p.add_argument("--port", type=int, default=8091)
     p.add_argument("--load-timeout", type=float, default=900)
     p.add_argument("--timeout", type=float, default=1200, help="1 リクエストのタイムアウト秒数")
+    p.add_argument("--allow-foreign", action="store_true",
+                   help="ほかの vLLM（別の GPU で動くコンテナなど）が動いていても起動する。GPU は CUDA_VISIBLE_DEVICES で分けること")
     return p.parse_args()
 
 
@@ -72,7 +74,11 @@ def main() -> None:
     sys.path.insert(0, str(root / "scripts"))
     sys.path.insert(0, str(root / "bench"))
     from imagegen import describe_error, load_ref_images, request_description, request_image, request_translation, resolve_size
+    import server_manager
     from server_manager import ServerManager
+
+    if args.allow_foreign:
+        server_manager._foreign_servers = lambda own_pgid: []
 
     url = f"http://127.0.0.1:{args.port}"
     args.out.mkdir(parents=True, exist_ok=True)
