@@ -153,9 +153,9 @@ find <取得先の hub>/models--yasutoshi-lab--Qwen-Image-2.1-Turbo-GGUF \
 
 ### サーバーが最初の生成で落ちる（終了コード -4・-11）
 
-Blackwell の GPU（RTX PRO 6000 など）とドライバ 575（CUDA 12.9）の組み合わせで起きた。`serve.sh` が `.venv` の CUDA 12.9 版の `ptxas` を
-`TRITON_PTXAS_BLACKWELL_PATH` に設定して自動で避けるので、いまのコードでは起きない。古いコードで測った結果は、生データを退避してから測り直す（5 章）。
-詳しくは [導入とトラブル対処](setup.md#うまく動かないとき)。
+Blackwell の GPU（RTX PRO 6000 など）とドライバ 575（CUDA 12.9）の組み合わせで起きた。vLLM 0.32.0 のころは、`serve.sh` が `.venv` の
+CUDA 12.9 版の `ptxas` を `TRITON_PTXAS_BLACKWELL_PATH` に設定して避けていた。vLLM 0.33.0 からはドライバ 580 以上が必要で（#90）、
+この組み合わせでは `setup.sh` が止まるので起きない。古いコードで測った結果は、生データを退避してから測り直す（5 章）。
 
 ### 参考画像ありで VRAM 不足が出る
 

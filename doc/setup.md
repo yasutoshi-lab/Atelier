@@ -21,7 +21,7 @@
 ./setup.sh --mode accuracy  # 画質を優先し、RAM 92%・VRAM 97% まで使う（既定は balance: RAM 60%・VRAM 97%）
 ./setup.sh --port 8092      # サーバーのポート（既定 8091）
 ./setup.sh --model-type minimax  # モデル種別（qwen: Qwen-Image-2.1（既定）、minimax: MiniMax-H3-Image）
-./setup.sh --recreate       # .venv を作り直す（--reinstall・--variant cu129 も scripts/setup.sh に渡す）
+./setup.sh --recreate       # .venv を作り直す（--reinstall・--variant も scripts/setup.sh に渡す）
 ```
 
 - `--mode` は `accuracy`（画質を優先。RAM の総容量の 92%・VRAM の 97% まで）と `balance`（既定。RAM 60%・VRAM 97%。ほかの作業もできるように RAM を抑える）。
@@ -51,14 +51,14 @@ vLLM と PyTorch は CUDA のバージョンごとに別のビルドが配布さ
 合うビルドを `.venv` に入れる。端末に依存しないもの（vllm-omni・vllm-gguf-plugin・huggingface_hub・`plugin/`）は `requirements.txt` で固定している。
 CUDA Toolkit は要らない。CUDA のランタイムは PyTorch とともに `.venv` に入るので、必要なのは NVIDIA ドライバだけだ。
 
-| ドライバの対応 CUDA | 選ぶビルド | vLLM 0.32.0 | PyTorch 2.13.0 |
+| ドライバの対応 CUDA | 選ぶビルド | vLLM 0.33.0 | PyTorch 2.14.0 |
 |---|---|---|---|
 | 13.0 以上（ドライバ 580 以上） | `cu130` | PyPI の標準版 | cu130 版 |
-| 12.0〜12.9 | `cu129` | GitHub リリースの `+cu129` 版 | cu129 版 |
-| 12.0 未満 | 中止 | 配布物なし | |
+| 13.0 未満（ドライバ 575 など） | 中止 | 配布物なし（ドライバを 580 以上に上げる） | |
 
-CUDA 12.0〜12.8 のドライバでは、警告を出したうえで `cu129` を入れる。CUDA 12 系のビルドは同じ 12 系の古いドライバでも動くという
-互換の仕組み（マイナーバージョン互換）に頼るためで、動かなければドライバを 575 以上に上げる。
+vLLM 0.33.0 から、CUDA 12.9 版（`+cu129` の wheel と `-cu129` のイメージ）は配布されなくなった（vllm#62575）。
+vLLM-Omni の MiniMax-H3-Image 対応は vLLM 0.33.0 が前提なので、このリポジトリも 2026-11-16 に `cu129` をやめた（#90）。
+ドライバが CUDA 13 未満なら、`setup.sh` はドライバの更新を求めて止まる。
 compute capability 8.0 未満の GPU・Jetson・glibc 2.28 未満・x86_64 と aarch64 以外の CPU では、入れる前に止める。
 
 入れ終わると GPU で BF16 の行列積を 1 回流して確かめ、判別結果と入った版を `.venv/device-profile.json` に残す。
@@ -67,11 +67,12 @@ compute capability 8.0 未満の GPU・Jetson・glibc 2.28 未満・x86_64 と a
 ```bash
 scripts/setup.sh --detect          # 判別結果だけ表示
 scripts/setup.sh --dry-run         # 空の一時環境で依存を解決し、入る版を表示するだけ
-scripts/setup.sh --variant cu129   # ビルドを手動で指定
+scripts/setup.sh --variant cu130   # ビルドを手動で指定（今は cu130 だけ）
 scripts/setup.sh --recreate        # .venv を作り直す
 ```
 
-実機で構築まで通したのは、`cu130`（ドライバ 580・620、RTX 4090 Laptop・RTX 3060）と `cu129`（ドライバ 575、RTX A6000）。どちらも GPU での確認まで通った（2026-11-09）。
+実機で構築まで通したのは、`cu130`（ドライバ 580・620、RTX 4090 Laptop・RTX 3060。vLLM 0.33.0 は 2026-11-16）。
+`cu129`（ドライバ 575、RTX A6000）は vLLM 0.32.0 まで使えた（2026-11-09）。
 
 ## download.sh が取得するもの
 
@@ -205,7 +206,7 @@ container でホストに出すのは画面だけなので、変えるのは `FR
 ホストへ出すのは画面のポート（`FRONTEND_PORT`。既定 3000）だけで、db・api・vLLM は compose のネットワークの中でつながる。
 起こす前に、docker・compose・NVIDIA の runtime・`.env` の `SESSION_SECRET`・HF キャッシュのモデル・ポートを確かめ、足りなければ直し方を出して止まる（`--check` で確かめるだけもできる）。
 
-- 初回はイメージの build に時間がかかる（vLLM の土台は公式の `vllm/vllm-openai:v0.32.0` で、取得だけで 9〜11 GB）
+- 初回はイメージの build に時間がかかる（vLLM の土台は公式の `vllm/vllm-openai:v0.33.0` で、取得だけで 9 GB 前後）
 - vLLM の読み込みには数分かかる。画面は先に開くので、ヘッダーのサーバーの状態が「受付中」になってから生成する（「読み込み中」に送ったジョブは失敗する）
 - モデルはホストの HF キャッシュを読み取り専用で使う。先にホストで `./setup.sh --no-serve` を流しておく。コンテナの中では取得しない
 - 量子化とオフロード方式は、コンテナの中で `scripts/autoconfig.py` が選ぶ（ホストと同じ規則）。`QWEN_MODEL`・`QWEN_QUANT`・`QWEN_OFFLOAD`・`QWEN_PREFIX_KV` を `.env` か環境変数に書けば固定できる
@@ -215,7 +216,6 @@ container でホストに出すのは画面だけなので、変えるのは `FR
 
 | 変数 | 既定 | 内容 |
 |---|---|---|
-| `VLLM_VARIANT` | `cu130` | vLLM のイメージの種類。ドライバが CUDA 13 未満（575 など）なら `cu129`。どちらかは `scripts/setup.sh --detect` で分かる |
 | `VLLM_MEM_LIMIT` | `36g` | vLLM のコンテナの RAM の上限。既定の full-layer（約 30 GiB）に合わせてある。量子化・オフロード方式を変えたら合わせる |
 | `HF_HUB_CACHE_HOST` | `HF_HUB_CACHE`・`HF_HOME` から決める（ふつうは `~/.cache/huggingface/hub`） | ホストの HF キャッシュの場所 |
 | `FRONTEND_BIND` | `0.0.0.0` | 画面を待ち受けるホストのアドレス。この端末の中だけにするなら `127.0.0.1` |
@@ -312,10 +312,6 @@ DB `atelier` は compose の db を初めて起こしたときに必ず作られ
   旧 UI では、画面上部の状態が 🟢 になるまで待つ（🔴 ならログの末尾に原因が出る）
 - **`download.sh` が `404 Client Error` / `Entry Not Found` で止まる** → 配布元がリビジョン `7959e65` を消した可能性がある。
   取得済みのファイルはキャッシュに残っていれば使える
-- **Blackwell の GPU（RTX PRO 6000 など）とドライバ 575 で、サーバーが最初の生成（`dummy run`）で落ちる**（終了コード -4・-11、
-  ログに `Segfault encountered` と `cuModuleLoadData`）→ Triton が Blackwell 向けに使う `ptxas-blackwell` が CUDA 13.1 版で、
-  CUDA 12.x のドライバでは作ったカーネルを読み込めない。`serve.sh` は、ドライバが CUDA 13 未満なら `.venv` の CUDA 12.9 版の `ptxas` を
-  `TRITON_PTXAS_BLACKWELL_PATH` に設定して避ける。`generate.py` などで vLLM を直接使うときは、同じ環境変数を自分で付けるか、ドライバを 580 以上に上げる
 - **`setup.sh` が「torch から GPU が見えません」で止まる** → ドライバとビルドの組み合わせが合っていない。`--detect` の結果を見て、
   必要なら `--variant` で指定し直す
 
@@ -455,7 +451,7 @@ scripts/service.sh uninstall           # 止めて、unit を消す
 │   ├── archive/        # bench/ を作る前の記録
 │   ├── turbo_compare/  # UC 版と Turbo 版の比較（doc/turbo-compare.md）
 │   └── quant_bench/    # 参考画像ありの量子化×オフロードの比較（doc/how-it-works.md）
-├── plugin/             # vLLM-Omni 0.32.0 向けパッチ（vllm.general_plugins）
+├── plugin/             # vLLM-Omni 向けパッチ（vllm.general_plugins）
 ├── doc/                # 詳しい文書
 ├── prompts/sample.txt  # generate.py 用のプロンプト例（1 行 1 プロンプト）
 ├── requirements.txt    # 端末に依存しないパッケージ

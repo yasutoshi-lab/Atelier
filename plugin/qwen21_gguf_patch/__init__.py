@@ -1,6 +1,7 @@
 """Qwen-Image-2.1 を GGUF・VRAM 16GB で動かすための vLLM-Omni 向けパッチ。
 
-vLLM-Omni 0.32.0 の ``QwenImage21Pipeline``（と vllm-gguf-plugin 0.0.5）には、次の問題がある。
+vLLM-Omni の ``QwenImage21Pipeline``（と vllm-gguf-plugin 0.0.5）には、次の問題がある。0.32.0 で見つけ、
+MiniMax-H3-Image に対応した main の ``fc308a7``（vLLM 0.33.0。#90）でも変わっていないことを確かめた。
 
 1. グローバルの量子化設定を Qwen3-VL text encoder にもそのまま渡す。事前量子化形式は
    ``PRE_QUANTIZED_METHODS`` に入っていれば text encoder 側で外されるが、``gguf`` は登録されていない。
@@ -30,7 +31,7 @@ vLLM-Omni 0.32.0 の ``QwenImage21Pipeline``（と vllm-gguf-plugin 0.0.5）に�
 
 ``vllm.general_plugins`` のエントリポイントとして登録するので、エンジンのワーカープロセスでも読み込まれる。
 
-Patches vLLM-Omni 0.32.0 so Qwen-Image-2.1 runs with a GGUF transformer on 8-16 GB GPUs.
+Patches vLLM-Omni (0.32.0 / main fc308a7) so Qwen-Image-2.1 runs with a GGUF transformer on 8-16 GB GPUs.
 """
 
 from __future__ import annotations
@@ -148,7 +149,7 @@ _LAYERWISE_ALIGN_BYTES = 256
 def _patch_layerwise_alignment() -> None:
     """層単位オフロードの詰め直しで、各テンソルの先頭を 256 バイト境界に揃える（問題 4）。
 
-    vLLM-Omni 0.32.0 の ``LayerwiseOffloadHook._to_cpu`` は、1 層分のパラメータをデータ型ごとに 1 本の
+    vLLM-Omni（0.32.0・fc308a7）の ``LayerwiseOffloadHook._to_cpu`` は、1 層分のパラメータをデータ型ごとに 1 本の
     連続領域へ隙間なく詰め、GPU 側ではその領域を ``offset`` で切り出して各パラメータの実体にする。
     GGUF の DiT では ``uint8`` の領域に ``qweight``（量子化済みの重み）と 1 バイトの ``qweight_type`` が
     交互に並ぶため、後続の ``qweight`` の先頭が 16 バイト境界からずれ、GGUF の Triton カーネルが

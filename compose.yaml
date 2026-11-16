@@ -35,9 +35,6 @@ services:
     build:
       context: .
       dockerfile: docker/Dockerfile.vllm
-      args:
-        # cu130（ドライバ 580 以上）/ cu129（ドライバ 575 など）。scripts/setup.sh --detect で分かる
-        VARIANT: ${VLLM_VARIANT:-cu130}
     profiles: [all]
     deploy:
       resources:

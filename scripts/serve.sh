@@ -87,18 +87,6 @@ if [[ -n ${QWEN_SERVE_ARGS:-} ]]; then
   ARGS+=("${EXTRA_ARGS[@]}")
   echo "[serve] extra=${QWEN_SERVE_ARGS}" >&2
 fi
-# Blackwell（sm_120 など）では、Triton は同梱の ptxas-blackwell（CUDA 13.1 版）でカーネルを作る。
-# ドライバが CUDA 13 未満（575 など）だと、そのカーネルを読み込むところ（cuModuleLoadData）で SIGSEGV・SIGILL で落ちる
-# （RTX PRO 6000 Blackwell・ドライバ 575 で確認、2026-11-09）。そのときは .venv にある CUDA 12 版の ptxas を使わせる。
-# ほかの GPU は ptxas（CUDA 12.8 版）を使うので、この設定は効かない。自分で TRITON_PTXAS_BLACKWELL_PATH を決めていれば触らない
-if [[ -z ${TRITON_PTXAS_BLACKWELL_PATH:-} ]]; then
-  DRIVER_CUDA_MAJOR=$(nvidia-smi 2>/dev/null | grep -oE 'CUDA (UMD )?Version: [0-9]+' | awk 'NR==1{print $NF}' || true)
-  PTXAS12=$(compgen -G ".venv/lib/python3*/site-packages/nvidia/cuda_nvcc/bin/ptxas" | head -1 || true)
-  if [[ -n $DRIVER_CUDA_MAJOR && $DRIVER_CUDA_MAJOR -lt 13 && -n $PTXAS12 ]]; then
-    export TRITON_PTXAS_BLACKWELL_PATH=$PWD/$PTXAS12
-    echo "[serve] driver CUDA ${DRIVER_CUDA_MAJOR}.x: TRITON_PTXAS_BLACKWELL_PATH=${TRITON_PTXAS_BLACKWELL_PATH}" >&2
-  fi
-fi
 # 起動したサーバーの構成を logs/server.json に残す（Web アプリの Backend が状態の表示とモデルの判定に使う）。
 # exec で vLLM に置き換わっても PID は変わらないので、$$ がサーバーの PID になる
 mkdir -p logs

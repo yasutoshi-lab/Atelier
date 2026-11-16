@@ -4,18 +4,18 @@
 # 端末によって最適な版が変わるもの（vLLM・PyTorch とその CUDA 依存ライブラリ）は、
 # NVIDIA ドライバが対応する CUDA の版から次のように選ぶ。
 #
-#   ドライバの対応 CUDA | 選ぶ版  | vLLM 0.32.0 の取得元                | PyTorch 2.13.0
+#   ドライバの対応 CUDA | 選ぶ版  | vLLM 0.33.0 の取得元                | PyTorch
 #   13.0 以上           | cu130   | PyPI（標準版は CUDA 13.0 ビルド）   | download.pytorch.org/whl/cu130
-#   12.0〜12.9          | cu129   | GitHub リリースの +cu129 版         | download.pytorch.org/whl/cu129
-#   12.0 未満           | 中止    | （vLLM 0.32.0 の配布物が無い）
+#   13.0 未満           | 中止    | （vLLM 0.33.0 の配布物が無い）
 #
-# CUDA 12.0〜12.8 のドライバは、CUDA のマイナーバージョン互換で cu129 を動かす（警告を出す）。
+# vLLM 0.33.0 から、CUDA 12.9 版（+cu129 の wheel と -cu129 のイメージ）は配布されなくなった（vllm#62575）。
+# ドライバ 575 など CUDA 12.x のドライバでは動かせないので、ドライバを 580 以上に上げてもらう（#90）。
 # 端末に依存しないもの（vllm-omni・GGUF プラグイン・パッチ等）は requirements.txt で固定する。
 #
 # 使い方:
 #   scripts/setup.sh                 # 判別して構築（既存の .venv があれば、選んだ版と食い違うときだけ作り直す）
 #   scripts/setup.sh --detect        # 判別結果だけ表示して終了
-#   scripts/setup.sh --variant cu129 # 版を手動で指定
+#   scripts/setup.sh --variant cu130 # 版を手動で指定（今は cu130 だけ）
 #   scripts/setup.sh --recreate      # .venv を作り直す
 #   scripts/setup.sh --reinstall     # .venv は残し、インストールと確認をやり直す
 #   scripts/setup.sh --dry-run       # 依存解決だけ行い、インストールしない
@@ -25,11 +25,10 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-VLLM_VERSION=0.32.0
+VLLM_VERSION=0.33.0
 PYTHON_VERSION=3.12
 MIN_COMPUTE_CAP=8.0   # BF16 が必要（Ampere 以降）
-# これより古い uv は、--torch-backend cu129 で torchcodec を PyTorch のインデックスから取らず、
-# PyPI の CUDA 13 向けの版を入れてしまう（#117。0.10.8 以前で確認）
+# これより古い uv は、--torch-backend で torchcodec を PyTorch のインデックスから取らないことがある（#117。0.10.8 以前で確認）
 MIN_UV_VERSION=0.10.9
 VENV=.venv
 
@@ -96,17 +95,14 @@ MIN_CC=$(nvidia-smi --query-gpu=compute_cap --format=csv,noheader | sort -V | aw
 if [[ -z "$VARIANT" ]]; then
   if ver_ge "$DRIVER_CUDA" 13.0; then
     VARIANT=cu130
-  elif ver_ge "$DRIVER_CUDA" 12.0; then
-    VARIANT=cu129
-    ver_ge "$DRIVER_CUDA" 12.9 || warn "ドライバの対応 CUDA が $DRIVER_CUDA です。cu129 をマイナーバージョン互換で動かします（動かない場合はドライバを 575 以上に更新）"
   else
-    die "ドライバの対応 CUDA $DRIVER_CUDA では vLLM $VLLM_VERSION を動かせません（12.0 以上が必要）"
+    die "ドライバ $DRIVER（対応 CUDA $DRIVER_CUDA）では vLLM $VLLM_VERSION を動かせません。vLLM $VLLM_VERSION は CUDA 13.0 版だけが配布されているので、NVIDIA ドライバを 580 以上（対応 CUDA 13.0 以上）に更新してください。$TOOLKIT_NOTE"
   fi
 fi
 case "$VARIANT" in
   cu130) VLLM_SPEC="vllm==${VLLM_VERSION}" ;;
-  cu129) VLLM_SPEC="vllm @ https://github.com/vllm-project/vllm/releases/download/v${VLLM_VERSION}/vllm-${VLLM_VERSION}%2Bcu129-cp38-abi3-manylinux_2_28_${ARCH}.whl" ;;
-  *) die "未対応の --variant: $VARIANT（cu129 / cu130）" ;;
+  cu129) die "vLLM $VLLM_VERSION には cu129 の配布物がありません（vLLM 0.33.0 から CUDA 13.0 版だけ）。ドライバを 580 以上に更新して cu130 を使ってください" ;;
+  *) die "未対応の --variant: $VARIANT（cu130）" ;;
 esac
 [[ "$VARIANT" == cu130 ]] && ! ver_ge "$DRIVER_CUDA" 13.0 && die "cu130 にはドライバの対応 CUDA 13.0 以上（ドライバ 580 以上）が必要です（現在 $DRIVER_CUDA）"
 
@@ -153,16 +149,6 @@ if [[ $DRY_RUN -eq 1 ]]; then
   exit 0
 fi
 "${INSTALL[@]}"
-
-# 古い uv（#117）で作った .venv には、PyPI の CUDA 13 向けの torchcodec が入っていることがある。
-# 要件（torchcodec>=0.14）は満たすので上のインストールでは入れ替わらない。cu129 版でなければ入れ直す
-if [[ "$VARIANT" == cu129 ]]; then
-  TORCHCODEC=$("$VENV/bin/python" -c 'import importlib.metadata as m; print(m.version("torchcodec"))' 2>/dev/null || true)
-  if [[ -n "$TORCHCODEC" && "$TORCHCODEC" != *+cu129 ]]; then
-    echo "== torchcodec $TORCHCODEC は cu129 版ではないので入れ直す"
-    uv pip install --python "$VENV/bin/python" --torch-backend "$VARIANT" --reinstall-package torchcodec torchcodec
-  fi
-fi
 
 # ---- 確認と記録 -----------------------------------------------------------
 "$VENV/bin/python" - "$VARIANT" "$DRIVER" "$DRIVER_CUDA" "$INSTALL_KEY" <<'EOF'
