@@ -20,7 +20,7 @@
 #                               # balance（既定）は RAM 60%・VRAM 97% に抑える（環境変数 QWEN_MODE でも指定できる）
 #   ./setup.sh --port 8092      # サーバーのポート（既定 8091）
 #   ./setup.sh --model-type minimax  # モデル種別（qwen: Qwen-Image-2.1（既定）、minimax: MiniMax-H3-Image。#136）。
-#                               # 環境変数 ATELIER_MODEL_TYPE でも指定できる。minimax は、サーバーを起動できるようになる（#90・#91）まで、
+#                               # 環境変数 ATELIER_MODEL_TYPE でも指定できる。minimax は、サーバーの起動に対応する（#92）まで、
 #                               # 選択と取得だけを行う
 #   ./setup.sh --recreate       # .venv を作り直す（scripts/setup.sh に渡す。--reinstall・--variant も渡せる）
 #

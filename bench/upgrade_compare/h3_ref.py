@@ -1,6 +1,7 @@
 """上流の vLLM-Omni で MiniMax-H3-Image を動かし、画質と速度の基準（BF16）を取る（#90）。
 
 使い方: h3_ref.py --url http://127.0.0.1:8093 --out <出力先> [--model MiniMaxAI/MiniMax-H3-Image]
+                 [--ref2 <2 枚目の参照画像>] [--only t2i,edit,edit2]
 
 サーバーは先に起動しておく（量子化なし。例: 1 GPU で DiT を常駐させ、text encoder を層単位で流す）::
 
@@ -11,6 +12,7 @@
 - 条件は #89 の sd.cpp での評価と同じプロンプト・シード（bench/measure.py と同じ）。1024×1024、6 ステップ、CFG なし
 - 編集は ``bench/assets/ref_apple.jpg`` 1 枚で、プロンプトの前に ``Edit <Picture 1>. `` を付ける（#89 と同じ）
 - 乱数は CPU で作る（``generator_device=cpu``）。GPU によらず同じ初期ノイズになるので、#91・#95 の比較の基準に使える
+- ``--ref2`` を渡すと、参照画像 2 枚の編集（``edit2``。1 プロンプト × 2 シード）も作る（#91）
 - 各条件の最初に、計測しない 1 枚を作る（CUDA グラフの取り込みなど）
 - ``<出力先>/result.json`` に、1 枚ごとの秒数とサーバーが返す ``metrics`` を書く
 """
@@ -36,6 +38,10 @@ EDIT_PROMPTS = [
     "Edit <Picture 1>. Replace the red apple with a green pear. Keep everything else unchanged.",
     "Edit <Picture 1>. Change the wooden table to white marble. Keep the apple and the lighting unchanged.",
 ]
+# 参照画像 2 枚の編集（#91）。1 枚目は ref_apple.jpg、2 枚目は --ref2
+EDIT2_PROMPTS = [
+    "Edit <Picture 2>. Put the red apple from <Picture 1> on the wooden table in <Picture 2>. Keep everything else unchanged.",
+]
 SEEDS = [1, 2]
 SIZE = "1024x1024"
 STEPS = 6
@@ -57,7 +63,7 @@ def t2i(url: str, model: str, prompt: str, seed: int, timeout: float) -> tuple[b
     return _post(req, timeout)
 
 
-def edit(url: str, model: str, prompt: str, seed: int, image: Path, timeout: float) -> tuple[bytes, float, dict]:
+def edit(url: str, model: str, prompt: str, seed: int, image: Path | list[Path], timeout: float) -> tuple[bytes, float, dict]:
     fields = {"model": model, "prompt": prompt, "size": SIZE, "n": "1", "seed": str(seed),
               "num_inference_steps": str(STEPS), "generator_device": "cpu", "response_format": "b64_json",
               "output_format": "png"}
@@ -65,8 +71,10 @@ def edit(url: str, model: str, prompt: str, seed: int, image: Path, timeout: flo
     parts = []
     for k, v in fields.items():
         parts.append(f'--{boundary}\r\nContent-Disposition: form-data; name="{k}"\r\n\r\n{v}\r\n'.encode())
-    parts.append(f'--{boundary}\r\nContent-Disposition: form-data; name="image"; filename="{image.name}"\r\n'
-                 "Content-Type: image/jpeg\r\n\r\n".encode() + image.read_bytes() + b"\r\n")
+    for img in image if isinstance(image, list) else [image]:
+        ctype = "image/png" if img.suffix.lower() == ".png" else "image/jpeg"
+        parts.append(f'--{boundary}\r\nContent-Disposition: form-data; name="image"; filename="{img.name}"\r\n'
+                     f"Content-Type: {ctype}\r\n\r\n".encode() + img.read_bytes() + b"\r\n")
     parts.append(f"--{boundary}--\r\n".encode())
     req = urllib.request.Request(f"{url}/v1/images/edits", data=b"".join(parts),
                                  headers={"Content-Type": f"multipart/form-data; boundary={boundary}"})
@@ -79,15 +87,22 @@ def main() -> None:
     p.add_argument("--out", type=Path, required=True)
     p.add_argument("--model", default="MiniMaxAI/MiniMax-H3-Image")
     p.add_argument("--timeout", type=float, default=1200)
+    p.add_argument("--ref2", type=Path, help="2 枚目の参照画像（参照画像 2 枚の編集を作る）")
+    p.add_argument("--only", default="", help="作る条件（t2i,edit,edit2 のカンマ区切り。既定はすべて）")
     a = p.parse_args()
     a.out.mkdir(parents=True, exist_ok=True)
     ref = ROOT / "bench/assets/ref_apple.jpg"
     records = []
     jobs = [("t2i", i, pr) for i, pr in enumerate(T2I_PROMPTS)] + [("edit", i, pr) for i, pr in enumerate(EDIT_PROMPTS)]
+    if a.ref2:
+        jobs += [("edit2", i, pr) for i, pr in enumerate(EDIT2_PROMPTS)]
+    if a.only:
+        jobs = [j for j in jobs if j[0] in a.only.split(",")]
     warmed = set()
     for cond, pi, prompt in jobs:
+        refs = [ref, a.ref2] if cond == "edit2" else ref
         run = (lambda s, pr=prompt: t2i(a.url, a.model, pr, s, a.timeout)) if cond == "t2i" else \
-              (lambda s, pr=prompt: edit(a.url, a.model, pr, s, ref, a.timeout))
+              (lambda s, pr=prompt, rf=refs: edit(a.url, a.model, pr, s, rf, a.timeout))
         if cond not in warmed:
             _, sec, _ = run(0)
             print(f"warmup {cond} {sec:.2f}s", flush=True)
