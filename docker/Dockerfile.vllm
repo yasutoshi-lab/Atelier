@@ -19,7 +19,7 @@
 # コンテナの中では取得しない。先にホストで ./setup.sh --no-serve を流しておく。
 # serve.sh が書く logs/server.json はコンテナの中（/app/logs）に残るだけで、ホストの logs/ には書かない。
 ARG VARIANT=cu130
-ARG VLLM_VERSION=0.32.0
+ARG VLLM_VERSION=0.33.0
 
 FROM vllm/vllm-openai:v${VLLM_VERSION} AS base-cu130
 FROM vllm/vllm-openai:v${VLLM_VERSION}-cu129 AS base-cu129

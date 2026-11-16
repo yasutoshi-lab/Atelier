@@ -25,7 +25,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-VLLM_VERSION=0.32.0
+VLLM_VERSION=0.33.0
 PYTHON_VERSION=3.12
 MIN_COMPUTE_CAP=8.0   # BF16 が必要（Ampere 以降）
 # これより古い uv は、--torch-backend cu129 で torchcodec を PyTorch のインデックスから取らず、

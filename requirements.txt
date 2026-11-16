@@ -1,6 +1,6 @@
 # 端末に依存しないパッケージ（2026-11-02 に動作確認した組み合わせ）
 # vLLM・PyTorch など CUDA の版で変わるものは scripts/setup.sh が端末を判別して入れる
-vllm-omni==0.32.0
+vllm-omni @ git+https://github.com/vllm-project/vllm-omni@fc308a7f4
 vllm-gguf-plugin==0.0.5
 huggingface_hub==1.33.0
 pillow-heif==1.8.1  # 参考画像の HEIC（iPhone の写真）を読む
