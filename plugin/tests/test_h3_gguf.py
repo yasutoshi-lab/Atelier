@@ -163,3 +163,17 @@ def test_adapter_reads_small_gguf(tmp_path):
     assert torch.equal(got["final_layer.video_out.weight"], torch.from_numpy(heads_w[:patch]))
     assert got[f"time_embedder.{h3_gguf.ADALN_TABLE_NAME}"].shape == (h3_gguf.ADALN_TABLE_GRID, h3_gguf.ADALN_TABLE_K)
     assert "blocks.0.attn.q_norm.weight" in set(adapter.unquantized_weight_names())
+
+
+def test_hf_filter_keeps_h3_text_encoder():
+    """DiT を GGUF・TE を BF16 で読むとき、H3 の TE の HF の名前を捨てない。Qwen-Image（TE が HF の名前のまま）は元のまま。"""
+    pytest.importorskip("vllm_gguf_plugin")
+    from vllm_gguf_plugin.weights_adapter.diffusion import loader
+
+    h3_gguf._patch_hf_filter()
+    weights = [("text_encoder.model.language_model.layers.0.mlp.up_proj.weight", 1), ("text_encoder.lm_head.weight", 2),
+               ("vae.decoder.weight", 3)]
+    h3 = {"text_encoder.text_model.layers.0.mlp.gate_up_proj.weight", "vae.decoder.weight"}
+    assert [n for n, _ in loader._hf_weights_for_loadable_names(iter(weights), h3)] == [n for n, _ in weights]
+    qwen = {"text_encoder.model.language_model.layers.0.mlp.up_proj.weight"}
+    assert [n for n, _ in loader._hf_weights_for_loadable_names(iter(weights), qwen)] == [weights[0][0]]

@@ -433,6 +433,37 @@ def _patch_pipeline() -> None:
     cls._h3_gguf_patched = True
 
 
+def _patch_hf_filter() -> None:
+    """DiT を GGUF、TE を BF16（ベースモデルの safetensors）で読むとき、TE の重みが捨てられないようにする。
+
+    vllm-gguf-plugin は、GGUF 以外の取得元の重みを「モデルのパラメータ名にあるもの」だけに絞って渡す。上流の H3 の TE は
+    HF の名前（``model.language_model.*``・``model.visual.*``）を受け取って自分で ``text_model.*``・``vision.*`` に読み替えるので、
+    全部が捨てられ、起動時に「読み込まれていない重み」で止まる。モデルに H3 の TE（``text_encoder.text_model.*``）があるときだけ、
+    ``text_encoder.`` の重みを絞らずに渡す（読み替えと過不足の確認は上流の ``load_weights`` が行う）。
+    """
+    from vllm_gguf_plugin.weights_adapter.diffusion import loader
+
+    orig = loader._hf_weights_for_loadable_names
+    if getattr(orig, "_h3_gguf_patched", False):
+        return
+
+    @functools.wraps(orig)
+    def _hf_weights_for_loadable_names(weights, loadable_names):
+        if not any(n.startswith(_H3_TE_PARAM_PREFIX) for n in loadable_names):
+            yield from orig(weights, loadable_names)
+            return
+        for name, tensor in weights:
+            if name in loadable_names or name.startswith("text_encoder."):
+                yield name, tensor
+
+    _hf_weights_for_loadable_names._h3_gguf_patched = True
+    loader._hf_weights_for_loadable_names = _hf_weights_for_loadable_names
+
+
+# 上流の H3 の TE（MiniMaxH3Qwen3VLEncoder）の言語側のパラメータ名の接頭辞（パイプラインから見た名前）
+_H3_TE_PARAM_PREFIX = "text_encoder.text_model."
+
+
 def register() -> None:
     """H3-Image のパッチを当てる（冪等）。vLLM-Omni に H3-Image が無い版では何もしない。"""
     try:
@@ -440,5 +471,6 @@ def register() -> None:
     except ImportError:
         return
     _register_adapter()
+    _patch_hf_filter()
     _patch_dit()
     _patch_pipeline()
