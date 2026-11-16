@@ -14,6 +14,8 @@
 #                                        コピーしたファイルは SHA256 を照合する。取り込み済みで大きさが合うものは飛ばす
 #   bench/models.sh check [--dest HUB]   揃っているか確かめる（大きさも見る）。足りなければ終了コード 1
 #
+# モデル種別は環境変数 ATELIER_MODEL_TYPE（qwen（既定）/ minimax。#136）で選ぶ。その既定の版の GGUF と、
+# モデル種別のベースモデル（minimax は MiniMaxAI/MiniMax-H3-Image の固定したリビジョンの設定類）を扱う。
 # HF キャッシュの場所は HF_HUB_CACHE・HF_HOME で変えられる（huggingface_hub と同じ）。
 # 取得は回線によって途中で止まるので、失敗したら DOWNLOAD_RETRIES 回（既定 5）までやり直し、2 回目からは xet を使わず HTTP で取る。
 # コピーは、blobs/ の中身がシンボリックリンクのキャッシュ（ほかのキャッシュと実体を共有している場合）でも実体を写す。
@@ -58,9 +60,10 @@ repos() {
 import sys
 sys.path.insert(0, "scripts")
 import autoconfig as a
-m = a.get_model("turbo")
+m = a.MODELS[a.get_model_type().default_model]
 print(m.repo, m.revision)
-print(a.BASE_REPO, "main")
+repo, rev = a.base_repo(m.key)
+print(repo, rev or "main")
 PY
 }
 
@@ -69,8 +72,8 @@ check() {
 import sys
 sys.path.insert(0, "scripts")
 import autoconfig as a
-m = a.get_model("turbo")
-snap = a.gguf_snapshot("turbo")
+m = a.MODELS[a.get_model_type().default_model]
+snap = a.gguf_snapshot(m.key)
 bad = []
 # ベンチで使う GGUF のリポジトリのファイル（DiT・TE の全量子化と、TE のビジョン部・VAE）
 want = [*m.quants, *m.te_quants, *[("", f, size) for f, size in m.shared_files]]
@@ -80,12 +83,12 @@ for name, fname, size in want:
         bad.append(f"無い: {fname}")
     elif p.stat().st_size != size:
         bad.append(f"大きさが違う: {fname}（{p.stat().st_size:,} バイト、正しくは {size:,}）")
-base = a.base_is_local("turbo")
+base = a.base_is_local(m.key)
 print(f"GGUF: {m.repo}@{m.revision[:7]}（{snap}）")
 print(f"  ベンチで使う {len(want)} ファイルのうち {len(want) - len(bad)} ファイルが揃っている")
 for b in bad:
     print(f"  {b}")
-print(f"ベースモデル: {a.BASE_REPO}（設定類）… {'揃っている' if base else '無い'}")
+print(f"ベースモデル: {a.base_repo(m.key)[0]}（設定類）… {'揃っている' if base else '無い'}")
 sys.exit(0 if not bad and base else 1)
 PY
 }
@@ -100,7 +103,7 @@ sys.path.insert(0, "bench")
 import autoconfig as a
 from pathlib import Path
 src = Path(sys.argv[1])
-m = a.get_model("turbo")
+m = a.MODELS[a.get_model_type().default_model]
 info = dict(ln.split(":", 1) for ln in (src / "BACKUP-INFO.txt").read_text().splitlines() if ":" in ln)
 rev = info.get("revision", "").strip()
 if rev != m.revision:
@@ -166,7 +169,8 @@ sys.path.insert(0, "scripts")
 import autoconfig as a
 from huggingface_hub import snapshot_download
 repo, rev = sys.argv[1], sys.argv[2]
-ignore = a.base_ignore("turbo") if repo == a.BASE_REPO else None
+m = a.MODELS[a.get_model_type().default_model]
+ignore = a.base_ignore(m.key) if repo == a.base_repo(m.key)[0] else None
 print(snapshot_download(repo, revision=rev, ignore_patterns=ignore))
 PY
         then break; fi

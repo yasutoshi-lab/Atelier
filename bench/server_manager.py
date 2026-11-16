@@ -262,6 +262,10 @@ class ServerManager:
                 env["QWEN_OFFLOAD"] = offload
             if model:
                 env["QWEN_MODEL"] = model
+                # 版に合うモデル種別も渡す（QWEN_MODEL は qwen の版にしか効かない。#136）
+                import autoconfig  # scripts/ は imagegen と同じく sys.path にある
+
+                env["ATELIER_MODEL_TYPE"] = autoconfig.get_model(model).model_type
             env.update(extra_env or {})
             self.log_dir.mkdir(parents=True, exist_ok=True)
             self._log = self.log_dir / f"serve-{datetime.now():%Y%m%d-%H%M%S}.log"

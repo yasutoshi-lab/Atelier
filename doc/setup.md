@@ -20,6 +20,7 @@
 ./setup.sh --detect         # 端末の判別と、選ぶモデルを表示するだけ（.venv が無ければ判別だけ）
 ./setup.sh --mode accuracy  # 画質を優先し、RAM 92%・VRAM 97% まで使う（既定は balance: RAM 60%・VRAM 97%）
 ./setup.sh --port 8092      # サーバーのポート（既定 8091）
+./setup.sh --model-type minimax  # モデル種別（qwen: Qwen-Image-2.1（既定）、minimax: MiniMax-H3-Image）
 ./setup.sh --recreate       # .venv を作り直す（--reinstall・--variant cu129 も scripts/setup.sh に渡す）
 ```
 
@@ -27,6 +28,9 @@
   環境変数 `QWEN_MODE` でも指定でき、`download.sh`・`serve.sh`・`scripts/service.sh` もこの値で選ぶ。選び方と机上の選択結果は [仕組み](how-it-works.md#量子化とオフロード方式の自動選択)
 - Turbo 版では、予算に収まらなければ text encoder も GGUF（`text_encoder/TE-*.gguf`）にする。`download.sh` が取得し、`serve.sh` が使う。
   RAM が 6〜12 GiB ほど減る代わりに画質は少し下がり、K-quant（Q8_0〜Q4_K_M）では参考画像ありの編集が遅くなる（[計測](quant-gguf.md)）
+- `--model-type` はモデル種別（`qwen`: Qwen-Image-2.1（既定）、`minimax`: MiniMax-H3-Image。#136）。環境変数 `ATELIER_MODEL_TYPE` でも指定でき、
+  `download.sh`・`serve.sh`・`scripts/service.sh`・`scripts/run_job.sh`・`compose.yaml` もこの値で選ぶ。
+  `minimax` は、サーバーを起動できるようになる（#90・#91）まで、選択と取得だけを行って止まる（[モデル種別](how-it-works.md#モデル種別)）
 - モデル・量子化・オフロード方式は、環境変数 `QWEN_MODEL`・`QWEN_QUANT`（DiT）・`QWEN_TE_QUANT`（TE。`BF16` も GGUF）・`QWEN_OFFLOAD` で固定できる（`serve.sh` と同じ）。
   固定していない部分だけを選ぶ。手元の GGUF を直接使うときは `QWEN_TE_GGUF` にパスを指定する（[仕組み](how-it-works.md#vllm-omni-へのパッチ)。見積もりには入らない）
 - **予算に収まる組み合わせが無いとき（固定した組み合わせが収まらないときも）は、エラーで止まる。**
@@ -78,6 +82,9 @@ text encoder と VAE をベースモデルから取得する）。量子化を�
 GGUF は既定で Turbo 版（`yasutoshi-lab/Qwen-Image-2.1-Turbo-GGUF` のリビジョン `90c6664` の `transformer/DiT-*.gguf`）を取得する。
 `QWEN_TE_QUANT=Q8_0` のように text encoder の量子化も固定できる（サーバーもそれを使う）。
 UC 版は `QWEN_MODEL=uc scripts/download.sh` で、リビジョン `7959e65` に固定して取得する（配布元の `main` は Turbo 版に差し替わっている。#5）。
+MiniMax-H3-Image は `scripts/download.sh --model-type minimax`（または `ATELIER_MODEL_TYPE=minimax`）で、`yasutoshi-lab/MiniMax-H3-Image-GGUF`
+のリビジョン `d81200f` から DiT・text encoder の GGUF と mmproj・VAE を、ベースモデル `MiniMaxAI/MiniMax-H3-Image` のリビジョン `5f90473`
+から設定類（約 24 MB）を取得する。
 回線によっては、HuggingFace の xet 方式の取得が途中で止まる。そのときは `HF_HUB_DISABLE_XET=1` を付けて HTTP で取り直す。
 
 `HF_HOME` や `HF_HUB_CACHE` でキャッシュの場所を変えるなら、`download.sh` と実行時の両方で同じ値にする。

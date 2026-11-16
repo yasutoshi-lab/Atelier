@@ -40,6 +40,7 @@ git clone <このリポジトリ> Atelier-with-Qwen && cd Atelier-with-Qwen
 既定（`--mode balance`）は、RAM を総容量の 60% までに抑えて選びます。画質を優先して RAM を 92% まで使うときは `./setup.sh --background --mode accuracy` にします（[選び方](doc/how-it-works.md#量子化とオフロード方式の自動選択)）。
 選んだモデルがメモリに収まらないときや、読み込みに失敗したときは、エラーで止まります。
 初回のダウンロードは 10〜33 GB あり、始める前に容量を表示して確認を求めます。2 回目以降は起動だけです。
+モデル種別は `--model-type` で選びます。既定の `qwen` は Qwen-Image-2.1、`minimax` は MiniMax-H3-Image です。MiniMax-H3-Image は対応中で、いまは選択とダウンロードまでしかできません（[モデル種別](doc/how-it-works.md#モデル種別)）。
 サーバーは裏で動き続けるので、そのまま次の手順に進みます。
 
 ### 2. `.env` を書く

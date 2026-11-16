@@ -16,6 +16,27 @@ UC 版は配布元に text encoder と VAE が無いので、どちらもベー�
 | text encoder | Turbo 版は `yasutoshi-lab/Qwen-Image-2.1-Turbo-GGUF` の `text_encoder/TE-*.gguf`（言語側。BF16 も GGUF）と `text_encoder/mmproj-F16.gguf`（ビジョン部）。設定は `Qwen/Qwen-Image-2.1` の `text_encoder/config.json`。UC 版は `Qwen/Qwen-Image-2.1` の `text_encoder/`（BF16） | GGUF 2.7〜16.4 GB＋mmproj 1.16 GB（UC 版 17.5 GB） |
 | VAE | Turbo 版は `yasutoshi-lab/Qwen-Image-2.1-Turbo-GGUF` の `vae/`（BF16）。UC 版は `Qwen/Qwen-Image-2.1` の `vae/`（F32。読み込むと BF16 になり、Turbo 版の GGUF のリポジトリのものと同じ値） | 0.68 GB（UC 版 1.35 GB） |
 
+## モデル種別
+
+`--model-type`（環境変数 `ATELIER_MODEL_TYPE`）で、動かすモデルの種別を選ぶ（#136）。見積もりに使う部品の大きさと係数、画質の表、
+ベースモデルは種別ごとに持つ（`scripts/autoconfig.py` の `ModelType`）。
+
+| モデル種別 | モデル | 版（`--model`） | GGUF | ベースモデル（設定類） |
+|---|---|---|---|---|
+| `qwen`（既定） | Qwen-Image-2.1 | `turbo`（既定）・`uc`（`QWEN_MODEL=uc`） | `yasutoshi-lab/Qwen-Image-2.1-Turbo-GGUF`@`90c6664` | `Qwen/Qwen-Image-2.1` |
+| `minimax` | MiniMax-H3-Image | `h3` | `yasutoshi-lab/MiniMax-H3-Image-GGUF`@`d81200f`（#89） | `MiniMaxAI/MiniMax-H3-Image`@`5f90473` |
+
+- `QWEN_MODEL` は `qwen` の版にだけ効く。`minimax` のときは無視する
+- MiniMax-H3-Image の text encoder は Qwen3-VL-32B を 50 層で切ったもの（BF16 で 51.9 GB）で、DiT は 50 層（BF16 で 40.3 GB）。
+  部品の大きさは、公開している GGUF のテンソル一覧から数えた。DiT の層は大きさが 2 倍ほどばらつくので、full-layer で GPU に置く 2 層分は
+  大きい層で見積もる
+- **MiniMax-H3-Image の作業領域と RAM の係数は、まだ測っていない仮の値**（Qwen-Image-2.1 の実測の値に、text encoder・VAE の大きさの違いを足したもの）。
+  一般向けの GPU で測って直す（#95）
+- 画質の表は、#89 の sd.cpp での評価（DiT・TE とも BF16 の画像を基準にした PSNR）。同じ量子化のペアの実測との差は −1.8〜+2.1 dB で、順位は同じ
+- MiniMax-H3-Image の text encoder は文章を生成できないので、説明文と翻訳は使えない
+- MiniMax-H3-Image のサーバーは、vLLM-Omni の更新（#90）とプラグインの対応（#91）まで起動できない。`serve.sh` は理由を出して止まり、
+  `setup.sh` は選択と取得まで行って止まる
+
 ## GGUF の取得元（リビジョン固定）
 
 GGUF の配布元 `abenzerps/Qwen-Image-2.1-Uncensored-Quantized` は、2026-11-04 に `abenzerps/Qwen-Image-2.1-Turbo-Quantized` へ改名され、

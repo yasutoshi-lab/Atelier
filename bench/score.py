@@ -29,8 +29,12 @@ from plan import set_label, te_label  # noqa: E402
 THUMB = 256
 
 
+# 測ったモデル（plan.json の model。main で入れる。#136）
+MODEL = "turbo"
+
+
 def est_quality(run: dict) -> float:
-    return autoconfig.quality("turbo", run["quant"], run["te_quant"])
+    return autoconfig.quality(MODEL, run["quant"], run["te_quant"])
 
 
 def rank(run: dict) -> tuple[float, int, int]:
@@ -280,6 +284,8 @@ def main() -> None:
     p.add_argument("--date", required=True)
     a = p.parse_args()
     plan = json.loads((a.out / "plan.json").read_text())
+    global MODEL
+    MODEL = plan.get("model", MODEL)
     env = json.loads((a.out / "env.json").read_text())
     runs, skipped = [], list(plan["skipped"])
     for item in plan["runs"]:

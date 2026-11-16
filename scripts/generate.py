@@ -40,15 +40,21 @@ def parse_args() -> argparse.Namespace:
     p.add_argument("--prompt", help="生成プロンプト。--prompt-file と排他")
     p.add_argument("--prompt-file", type=Path, help="1 行 1 プロンプトのテキストファイル（# 始まりと空行は無視）")
     p.add_argument("--negative-prompt", default=None)
-    p.add_argument("--base-model", default=DEFAULT_BASE_MODEL,
-                   help="パイプラインのディレクトリかリポジトリ名。既定はベースモデルの設定類と GGUF のリポジトリの VAE を"
-                   "並べたもの（autoconfig.pipeline_dir）")
+    p.add_argument("--base-model", default=None,
+                   help="パイプラインのディレクトリかリポジトリ名。既定はモデル種別のベースモデルの設定類と GGUF のリポジトリの VAE を"
+                   f"並べたもの（autoconfig.pipeline_dir。qwen は {DEFAULT_BASE_MODEL}）")
+    p.add_argument(
+        "--model-type",
+        default=None,
+        choices=list(autoconfig.MODEL_TYPES),
+        help="モデル種別（qwen: Qwen-Image-2.1、minimax: MiniMax-H3-Image。既定は環境変数 ATELIER_MODEL_TYPE、無ければ qwen。#136）",
+    )
     p.add_argument(
         "--model",
-        default=os.environ.get("QWEN_MODEL") or autoconfig.DEFAULT_MODEL,
+        default=None,
         choices=list(autoconfig.MODELS),
-        help=f"DiT の GGUF（turbo / uc）。既定は QWEN_MODEL、無ければ {autoconfig.DEFAULT_MODEL}。"
-        "--steps・--cfg-scale の既定値もこれに合わせる（turbo: 8・1.0、uc: 50・4.0）",
+        help="モデル種別の中の版（qwen は turbo / uc）。既定は qwen なら QWEN_MODEL、無ければモデル種別の既定の版。"
+        "--steps・--cfg-scale の既定値もこれに合わせる（turbo: 8・1.0、uc: 50・4.0、h3: 6・1.0）",
     )
     p.add_argument(
         "--quant",
@@ -85,7 +91,13 @@ def parse_args() -> argparse.Namespace:
         p.error("--height / --width は 32 の倍数にしてください")
     # --gguf が無ければ取得済みの量子化から選ぶ。repo/file.gguf で渡すと配布元の main を見にいき、
     # Turbo 版への差し替え（#5）で失敗するので、固定リビジョンのキャッシュ内のパスを渡す
-    model = autoconfig.MODELS[args.model]
+    model = autoconfig.get_model(args.model, args.model_type)
+    args.model = model.key
+    mt = autoconfig.MODEL_TYPES[model.model_type]
+    args.model_type = mt.key
+    if mt.serve_note:
+        sys.exit(mt.serve_note)
+    args.base_model = args.base_model or mt.base_repo
     args.steps = model.steps if args.steps is None else args.steps
     args.cfg_scale = model.cfg_scale if args.cfg_scale is None else args.cfg_scale
     # 量子化（DiT・TE）とオフロード方式は、QWEN_MODE（既定 balance）の予算の中から選ぶ（#103）
@@ -102,7 +114,7 @@ def parse_args() -> argparse.Namespace:
             sys.exit(f"text encoder の {te[0]} の GGUF がキャッシュにありません。QWEN_TE_QUANT={te[0]} scripts/download.sh で取得してください")
         os.environ["QWEN_TE_GGUF"] = str(te_path)
     te_note = f" text_encoder={os.environ['QWEN_TE_GGUF']}" if os.environ.get("QWEN_TE_GGUF") else ""
-    print(f"[config] model={args.model} quant={args.quant} offload={args.offload} gguf={args.gguf}{te_note}")
+    print(f"[config] model_type={args.model_type} model={args.model} quant={args.quant} offload={args.offload} gguf={args.gguf}{te_note}")
     return args
 
 
@@ -146,11 +158,12 @@ def resolve_base_model(repo_or_path: str, model: str) -> str:
     """
     if Path(repo_or_path).exists():
         return repo_or_path
-    if repo_or_path == autoconfig.BASE_REPO:
+    repo, _ = autoconfig.base_repo(model)
+    if repo_or_path == repo:
         return str(autoconfig.pipeline_dir(model))
     from huggingface_hub import snapshot_download
 
-    return snapshot_download(repo_or_path, ignore_patterns=autoconfig.BASE_IGNORE, local_files_only=True)
+    return snapshot_download(repo_or_path, ignore_patterns=autoconfig.base_ignore(model), local_files_only=True)
 
 
 def build_omni(args: argparse.Namespace) -> Any:

@@ -100,7 +100,8 @@ prompt> exit
 
 | 引数 | 既定 | 内容 |
 |---|---|---|
-| `--model` | `QWEN_MODEL`、無ければ `turbo` | サーバーで動かしているモデル（`turbo` / `uc`）。`--steps`・`--cfg-scale` の既定値をこれに合わせる（turbo は 8・1.0、uc は 50・4.0） |
+| `--model-type` | `ATELIER_MODEL_TYPE`、無ければ `qwen` | サーバーで動かしているモデル種別（`qwen` / `minimax`。#136） |
+| `--model` | `qwen` なら `QWEN_MODEL`、無ければモデル種別の既定の版（`turbo`・`h3`） | サーバーで動かしているモデル（`turbo` / `uc` / `h3`）。`--steps`・`--cfg-scale` の既定値をこれに合わせる（turbo は 8・1.0、uc は 50・4.0、h3 は 6・1.0） |
 | `-n`, `--count` | 1 | 1 回の入力で作る枚数。1 枚ごとに別のシードを使う。`0` で Ctrl-C まで作り続ける |
 | `--image` | なし | 参考画像。複数回指定で最大 4 枚。下の「参考画像から生成する」を参照 |
 | `--size` | 参考画像があれば `auto`、無ければ `1024x1024` | `auto` は、最後の参考画像の縦横比で面積を約 1024×1024 にする |
@@ -467,7 +468,7 @@ RTX 4090 Laptop、既定のサーバー（Turbo 版・Q5_K_M・full-layer）。�
 .venv/bin/python scripts/generate.py --prompt-file prompts/sample.txt --run-name sample   # 1 行 1 プロンプト
 ```
 
-`--model`（`turbo` / `uc`。既定は `QWEN_MODEL`、無ければ `turbo`）・`--height` / `--width`（既定 1024）・
+`--model-type`（`qwen` / `minimax`。既定は `ATELIER_MODEL_TYPE`、無ければ `qwen`）・`--model`（`turbo` / `uc` / `h3`。既定は `qwen` なら `QWEN_MODEL`、無ければモデル種別の既定の版）・`--height` / `--width`（既定 1024）・
 `--steps`（Turbo 版は 8、UC 版は 50）・`--cfg-scale`（Turbo 版は 1.0、UC 版は 4.0）・`--negative-prompt`・`--seed`（42。プロンプトごとに +1）・
 `--num-images`（プロンプトごとの枚数）が使える。出力は `outputs/<日時>[_ラベル]/` に `<プロンプト番号>_<枚番号>_seed<シード>.png` と、
 量子化・オフロード方式・条件・所要時間・各ライブラリのバージョンを記録した `run.json`。

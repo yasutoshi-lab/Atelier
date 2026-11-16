@@ -1,7 +1,15 @@
 """端末の CPU・RAM・VRAM から、使う GGUF の量子化とオフロード方式を選ぶ。
 
-モデル（DiT の GGUF）は ``MODELS`` の 2 種類から選ぶ。既定は Turbo 版（``DEFAULT_MODEL``）で、
-環境変数 ``QWEN_MODEL``（``turbo`` / ``uc``）か ``--model`` で UC 版に切り替えられる。
+モデル種別（``MODEL_TYPES``）は ``--model-type``（環境変数 ``ATELIER_MODEL_TYPE``）で選ぶ（#136）。
+
+| モデル種別 | モデル | 版（``--model``） |
+|---|---|---|
+| ``qwen``（既定） | Qwen-Image-2.1 | ``turbo``（既定。``yasutoshi-lab/Qwen-Image-2.1-Turbo-GGUF``）・``uc`` |
+| ``minimax`` | MiniMax-H3-Image | ``h3``（``yasutoshi-lab/MiniMax-H3-Image-GGUF``） |
+
+qwen の版は、環境変数 ``QWEN_MODEL``（``turbo`` / ``uc``）か ``--model`` で切り替えられる。
+見積もりに使う部品の大きさと係数、画質の表、ベースモデルはモデル種別ごとに持つ（``ModelType``）。
+MiniMax-H3-Image の係数は実測前の仮の値で、サーバーはプラグインの対応（#90・#91）まで起動できない。
 
 DiT の量子化・text encoder（TE）の量子化・オフロード方式の組み合わせごとに、必要な VRAM と RAM を見積もり、
 ``--mode``（環境変数 ``QWEN_MODE``）の予算に収まるものの中から、画質のもっとも高いものを選ぶ（#103）。
@@ -91,6 +99,9 @@ class Model:
     # TE・VAE も GGUF のリポジトリから読むときに要る、量子化によらないファイル（ファイル名, バイト数）。
     # 空なら TE（safetensors）と VAE はベースモデルから読む
     shared_files: tuple[tuple[str, int], ...] = ()
+    model_type: str = "qwen"  # MODEL_TYPES の名前（--model-type・ATELIER_MODEL_TYPE。#136）
+    # 画質の表（ModelType.gen_psnr_by_*）がこの版で測ったものか。False なら DiT の精度の順位で並べる（UC 版）
+    measured_quality: bool = True
 
 
 # TE のビジョン部（llama.cpp の mmproj。F16）。plugin の te_gguf.py が TE の GGUF と同じディレクトリから読む
@@ -155,6 +166,48 @@ MODELS: dict[str, Model] = {
         ),
         50,
         4.0,
+        measured_quality=False,
+    ),
+    # MiniMax-H3-Image（#88）。公式の MiniMaxAI/MiniMax-H3-Image を本プロジェクトで量子化した GGUF（#89）。
+    # DiT は AdaLN を 7 時刻の表にし、qkv を sd.cpp の並びにしてある。TE は Qwen3-VL-32B を 50 層に切ったもの。
+    # 6 ステップで CFG を使わない（サンプリングの時刻が決まっているので、ステップ数は変えられない）。サイズは配布しているファイルの値
+    "h3": Model(
+        "h3",
+        "MiniMax-H3-Image",
+        "yasutoshi-lab/MiniMax-H3-Image-GGUF",
+        "d81200f86397f94ef3daa87298973a457293777d",
+        (
+            ("BF16", "transformer/DiT-BF16.gguf", 40_321_924_032),
+            ("Q8_0", "transformer/DiT-Q8_0.gguf", 21_536_029_632),
+            ("Q6_K", "transformer/DiT-Q6_K.gguf", 16_683_006_912),
+            ("Q5_K_M", "transformer/DiT-Q5_K_M.gguf", 15_075_969_984),
+            ("Q4_K_M", "transformer/DiT-Q4_K_M.gguf", 12_765_064_128),
+            ("IQ4_XS", "transformer/DiT-IQ4_XS.gguf", 10_890_689_472),
+            ("IQ3_S", "transformer/DiT-IQ3_S.gguf", 8_855_550_912),
+            ("IQ3_XXS", "transformer/DiT-IQ3_XXS.gguf", 7_916_256_192),
+            ("IQ2_S", "transformer/DiT-IQ2_S.gguf", 6_663_863_232),
+            ("IQ2_XS", "transformer/DiT-IQ2_XS.gguf", 6_037_666_752),
+        ),
+        6,
+        1.0,
+        (
+            ("BF16", "text_encoder/TE-BF16.gguf", 51_878_519_904),
+            ("Q8_0", "text_encoder/TE-Q8_0.gguf", 27_564_254_304),
+            ("Q6_K", "text_encoder/TE-Q6_K.gguf", 21_283_069_024),
+            ("Q5_K_M", "text_encoder/TE-Q5_K_M.gguf", 18_394_472_544),
+            ("Q4_K_M", "text_encoder/TE-Q4_K_M.gguf", 15_675_793_504),
+            ("IQ4_XS", "text_encoder/TE-IQ4_XS.gguf", 14_051_995_968),
+            ("IQ3_S", "text_encoder/TE-IQ3_S.gguf", 11_490_813_248),
+            ("IQ3_XXS", "text_encoder/TE-IQ3_XXS.gguf", 10_207_848_768),
+            ("IQ2_S", "text_encoder/TE-IQ2_S.gguf", 8_401_512_768),
+            ("IQ2_XS", "text_encoder/TE-IQ2_XS.gguf", 7_947_722_048),
+        ),
+        (
+            (MMPROJ_FILE, 1_196_794_912),
+            ("vae/config.json", 1_826),
+            ("vae/diffusion_pytorch_model.safetensors", 2_336_964_672),
+        ),
+        model_type="minimax",
     ),
 }
 # 2026-11-08 から Turbo 版を既定にする。UC 版は QWEN_MODEL=uc で使える
@@ -165,22 +218,64 @@ QUANT_NAMES = ["BF16", "Q8_0", "Q6_K", "Q5_K_M", "Q4_K_M", "IQ4_XS", "Q4_0", "IQ
 AUTO_EXCLUDE = {"IQ3_S", "IQ3_XXS", "IQ2_S", "IQ2_XS"}
 
 
-def get_model(key: str | None = None) -> Model:
-    """モデルを返す。
+def get_model_type(key: str | None = None) -> ModelType:
+    """モデル種別を返す（#136）。
 
     Args:
-        key: ``MODELS`` の名前。None か空なら環境変数 ``QWEN_MODEL``、それも無ければ ``DEFAULT_MODEL``。
+        key: ``MODEL_TYPES`` の名前。None か空なら環境変数 ``ATELIER_MODEL_TYPE``、それも無ければ ``DEFAULT_MODEL_TYPE``。
+
+    Raises:
+        SystemExit: 未知の名前の場合。
+    """
+    key = key or os.environ.get(ENV_MODEL_TYPE) or DEFAULT_MODEL_TYPE
+    if key not in MODEL_TYPES:
+        sys.exit(f"未知のモデル種別: {key}（{' / '.join(MODEL_TYPES)}）")
+    return MODEL_TYPES[key]
+
+
+def get_model(key: str | None = None, model_type: str | None = None) -> Model:
+    """モデル（モデル種別の中の版）を返す。
+
+    Args:
+        key: ``MODELS`` の名前。None か空なら、モデル種別の中から選ぶ。環境変数 ``QWEN_MODEL`` がそのモデル種別の版
+            （qwen の turbo・uc）なら、それを使う。そうでなければモデル種別の既定の版。
+        model_type: モデル種別。None なら ``ATELIER_MODEL_TYPE``、それも無ければ ``DEFAULT_MODEL_TYPE``。
+            ``key`` と一緒に渡したときは、``key`` がそのモデル種別の版であることを確かめる。
 
     Returns:
         Model: モデル。
 
     Raises:
-        SystemExit: 未知の名前の場合。
+        SystemExit: 未知の名前の場合、または ``key`` と ``model_type`` が食い違う場合。
     """
-    key = key or os.environ.get("QWEN_MODEL") or DEFAULT_MODEL
-    if key not in MODELS:
-        sys.exit(f"未知のモデル: {key}（{' / '.join(MODELS)}）")
-    return MODELS[key]
+    if key:
+        if key not in MODELS:
+            sys.exit(f"未知のモデル: {key}（{' / '.join(MODELS)}）")
+        m = MODELS[key]
+        if model_type and m.model_type != get_model_type(model_type).key:
+            t = get_model_type(model_type)
+            sys.exit(f"モデル {key} はモデル種別 {m.model_type} の版です（--model-type {t.key} の版: {' / '.join(t.models)}）")
+        return m
+    t = get_model_type(model_type)
+    env = os.environ.get("QWEN_MODEL")
+    if env and env in t.models:
+        return MODELS[env]
+    return MODELS[t.default_model]
+
+
+def model_type_of(model: str | None = None) -> ModelType:
+    """モデル（``MODELS`` の名前。None で既定）のモデル種別。"""
+    return MODEL_TYPES[get_model(model).model_type]
+
+
+def env_hint(model: str | None = None) -> str:
+    """そのモデルを指定する環境変数（download.sh などの案内用）。例: ``ATELIER_MODEL_TYPE=minimax``、``QWEN_MODEL=uc``。"""
+    m = get_model(model)
+    t = MODEL_TYPES[m.model_type]
+    parts = [] if t.key == DEFAULT_MODEL_TYPE else [f"{ENV_MODEL_TYPE}={t.key}"]
+    if m.key != t.default_model or t.key == DEFAULT_MODEL_TYPE:
+        parts.append(f"QWEN_MODEL={m.key}")
+    return " ".join(parts)
 
 
 # この環境で起動できない量子化と理由（名前 → 理由）。自動選択・Web UI の選択肢から外し、明示的に指定されたら起動前に止める。
@@ -271,6 +366,130 @@ RAM_PEAK_BY_DIT = {  # ② TE = Q8_0
 }
 # 上の 2 つを測った構成の DiT（Q8_0）の大きさ
 _DIT_Q8_0 = 7_687_164_960
+
+
+# --- モデル種別（--model-type・ATELIER_MODEL_TYPE。#136） ----------------------
+@dataclass(frozen=True)
+class ModelType:
+    """モデル種別ごとの、ベースモデル・予算の計算に使う大きさと係数・画質の表・できること。
+
+    上の定数（``TE_TOTAL`` など）は qwen の値で、ほかのスクリプトとの互換のために残している。
+    見積もり（``estimate``）・画質（``quality``）は、モデルのモデル種別の値を使う。
+    """
+
+    key: str  # --model-type で指定する名前
+    label: str
+    models: tuple[str, ...]  # このモデル種別の版（MODELS の名前）。先頭が既定
+    base_repo: str  # 設定類（processor・scheduler・各 config）を取るリポジトリ
+    base_revision: str | None  # 固定するコミット（None なら main）
+    base_ignore: tuple[str, ...]  # ベースモデルから取得しないもの（TE・VAE をベースモデルから読む版）
+    base_ignore_weights: tuple[str, ...]  # 同上（TE・VAE も GGUF のリポジトリから読む版。設定類だけを取る）
+    te_total: int  # text encoder（BF16）全体。none で GPU に置く分
+    te_layers: int  # うち層単位で CPU に置く部分
+    te_gguf_bf16: int  # TE の GGUF（BF16）の大きさ。GGUF の TE の RAM を比で見積もる基準
+    dit_nonblock: int  # DiT の層以外
+    dit_blocks: int  # DiT の層数
+    # full-layer で GPU に置く「2 層分」を、平均の層の何倍で見積もるか（層の大きさがそろわないモデル用）
+    dit_block_peak_ratio: float
+    vae: int
+    workspace: int
+    ref_workspace: int
+    ram_base: int
+    ram_full_layer_extra: int
+    ram_te_layer_extra: int
+    ram_peak_by_te: dict[str, int]  # full-layer の RAM ピーク（MiB）の実測。無ければファイルの大きさから見積もる
+    ram_peak_by_dit: dict[str, int]
+    ram_peak_dit_bytes: int  # ram_peak_by_te を測ったときの DiT の大きさ
+    gen_psnr_by_te: dict[str, float]  # 画質の表（DiT を Q8_0 に固定して TE を替えたもの）
+    gen_psnr_by_dit: dict[str, float]  # 画質の表（TE を Q8_0 に固定して DiT を替えたもの）
+    describe: bool  # 説明文・翻訳（TE で文章を生成する）が使えるか
+    serve_note: str = ""  # サーバーを起動できないときの理由。空なら起動できる
+
+    @property
+    def default_model(self) -> str:
+        return self.models[0]
+
+    @property
+    def te_rest(self) -> int:
+        """TE のうち、埋め込み・出力など GPU に残る部分。"""
+        return self.te_total - self.te_layers
+
+
+MODEL_TYPES: dict[str, ModelType] = {
+    "qwen": ModelType(
+        "qwen",
+        "Qwen-Image-2.1",
+        ("turbo", "uc"),
+        "Qwen/Qwen-Image-2.1",
+        None,
+        ("transformer/*.safetensors", "assets/*"),
+        ("transformer/*.safetensors", "assets/*", "text_encoder/*.safetensors", "vae/*.safetensors"),
+        te_total=TE_TOTAL,
+        te_layers=TE_LAYERS,
+        te_gguf_bf16=TE_GGUF_BF16,
+        dit_nonblock=DIT_NONBLOCK,
+        dit_blocks=DIT_BLOCKS,
+        dit_block_peak_ratio=1.0,
+        vae=VAE,
+        workspace=WORKSPACE,
+        ref_workspace=REF_WORKSPACE,
+        ram_base=RAM_BASE,
+        ram_full_layer_extra=RAM_FULL_LAYER_EXTRA,
+        ram_te_layer_extra=RAM_TE_LAYER_EXTRA,
+        ram_peak_by_te=RAM_PEAK_BY_TE,
+        ram_peak_by_dit=RAM_PEAK_BY_DIT,
+        ram_peak_dit_bytes=_DIT_Q8_0,
+        gen_psnr_by_te=GEN_PSNR_BY_TE,
+        gen_psnr_by_dit=GEN_PSNR_BY_DIT,
+        describe=True,
+    ),
+    # 大きさは公開している GGUF のテンソル一覧から数えた（2026-11-16）。TE は Qwen3-VL-32B の 50 層（1 層 975,217,664 バイト）と、
+    # 埋め込み・出力（3,111,669,760）、ビジョン部（mmproj-F16。27 層 823,725,504 と、層以外 373,048,832）。
+    # DiT は 50 層で、層の大きさは 2 倍ほどばらつく（BF16 で 0.77〜1.54 GB。平均 0.81 GB）。層以外は 69,976,928。
+    # **作業領域と RAM の係数は、まだ測っていない仮の値**（qwen の実測の値に、TE・VAE の大きさの違いを足したもの）。#95 で実測して直す。
+    # サーバーは、プラグインが GGUF を読めるようになる（#90・#91）まで起動できない
+    "minimax": ModelType(
+        "minimax",
+        "MiniMax-H3-Image",
+        ("h3",),
+        "MiniMaxAI/MiniMax-H3-Image",
+        "5f90473023975e6271b0ed1dd84c4e88e4bbc6d3",
+        ("transformer/*.safetensors", "transformer_diffusers/*", "vae_diffusers/*", "assets/*", "examples/*"),
+        ("transformer/*.safetensors", "transformer_diffusers/*", "vae_diffusers/*", "assets/*", "examples/*",
+         "text_encoder/*.safetensors", "vae/*.safetensors"),
+        te_total=51_878_519_904 + 1_196_794_912,
+        te_layers=50 * 975_217_664 + 823_725_504,
+        te_gguf_bf16=51_878_519_904,
+        dit_nonblock=69_976_928,
+        dit_blocks=50,
+        dit_block_peak_ratio=1.92,
+        vae=2_336_964_672,
+        workspace=WORKSPACE,
+        ref_workspace=REF_WORKSPACE,
+        # qwen の 6.5 GiB（プロセスと、TE の層以外・VAE の共有メモリ）に、TE の層以外と VAE の差を足して切り上げた（仮）
+        ram_base=8 * GIB,
+        ram_full_layer_extra=RAM_FULL_LAYER_EXTRA,
+        ram_te_layer_extra=RAM_TE_LAYER_EXTRA,
+        ram_peak_by_te={},
+        ram_peak_by_dit={},
+        ram_peak_dit_bytes=21_536_029_632,
+        # #89 の評価（sd.cpp、BF16×BF16 を基準にした文字からの生成の PSNR、dB）。① DiT = Q8_0 固定
+        gen_psnr_by_te={
+            TE_BASE: 31.24, "BF16": 31.24, "Q8_0": 29.68, "Q6_K": 28.68, "Q5_K_M": 28.17, "Q4_K_M": 23.61,
+            "IQ4_XS": 26.69, "IQ3_S": 23.99, "IQ3_XXS": 22.89, "IQ2_S": 19.21, "IQ2_XS": 18.63,
+        },
+        # ② TE = Q8_0 固定
+        gen_psnr_by_dit={
+            "BF16": 31.34, "Q8_0": 29.68, "Q6_K": 26.69, "Q5_K_M": 23.00, "Q4_K_M": 21.29,
+            "IQ4_XS": 20.04, "IQ3_S": 17.30, "IQ3_XXS": 16.79, "IQ2_S": 14.68, "IQ2_XS": 14.09,
+        },
+        # H3 の TE（Qwen3-VL-32B を 50 層で切ったもの）は文章を生成できない
+        describe=False,
+        serve_note="MiniMax-H3-Image のサーバーは、vLLM-Omni の更新（#90）とプラグインの対応（#91）の後に起動できるようになります",
+    ),
+}
+DEFAULT_MODEL_TYPE = "qwen"
+ENV_MODEL_TYPE = "ATELIER_MODEL_TYPE"
 
 
 @dataclass
@@ -374,7 +593,7 @@ def local_quants(model: str | None = None) -> list[str]:
 
 def download_hint(quant: str, model: str | None = None) -> str:
     """量子化を取得するコマンドの案内を返す。"""
-    return f"QWEN_MODEL={get_model(model).key} QWEN_QUANT={quant} scripts/download.sh で取得してください"
+    return f"{env_hint(model)} QWEN_QUANT={quant} scripts/download.sh で取得してください"
 
 
 def te_quant_choice(model: str | None = None, te_quant: str | None = None) -> tuple[str, str, int] | None:
@@ -590,11 +809,15 @@ def quality(model: str, dit_quant: str, te_quant: str = TE_BASE) -> float:
     DiT と TE の誤差（MSE）は足し合わさるとみなし、doc/quant-gguf.md の①（DiT = Q8_0）と②（TE = Q8_0）から
     それぞれの誤差を求めて足す。③（同じ量子化の組）の実測より 0〜1.4 dB 低めに出る（Q6_K×Q6_K: 推定 30.3、実測 30.84。Q5_K_M×Q5_K_M: 26.4、27.80）。
     UC 版は測っていないので、DiT の精度の順位を負の数で返す（TE は BF16 で固定）。
+    表はモデル種別ごと（``ModelType.gen_psnr_by_*``）。MiniMax-H3-Image は #89 の sd.cpp での評価の値で、
+    ③ の実測との差は −1.8〜+2.1 dB（Q8_0×Q8_0: 推定 31.8、実測 29.7。Q4_K_M×Q4_K_M: 19.9、21.7）。順位は実測と同じ。
     """
-    if model != "turbo":
+    m = get_model(model)
+    if not m.measured_quality:
         return -float(QUANT_NAMES.index(dit_quant))
-    dit_err = _mse(GEN_PSNR_BY_DIT[dit_quant]) - _mse(GEN_PSNR_BY_DIT["BF16"])
-    te_err = _mse(GEN_PSNR_BY_TE[te_quant]) - _mse(GEN_PSNR_BY_TE[TE_BASE])
+    t = MODEL_TYPES[m.model_type]
+    dit_err = _mse(t.gen_psnr_by_dit[dit_quant]) - _mse(t.gen_psnr_by_dit["BF16"])
+    te_err = _mse(t.gen_psnr_by_te[te_quant]) - _mse(t.gen_psnr_by_te[TE_BASE])
     err = max(dit_err, 0.0) + max(te_err, 0.0)
     if err <= 0:
         return QUALITY_REFERENCE
@@ -606,24 +829,26 @@ def tier(dit_quant: str, te_quant: str = TE_BASE) -> int:
     return 0 if dit_quant in TIER_A_DIT and te_quant in TIER_A_TE else 1
 
 
-def _te_ram(te: tuple[str, str, int] | None) -> int:
+def _te_ram(te: tuple[str, str, int] | None, t: ModelType | None = None) -> int:
     """TE のうち、層単位で CPU に置く分の RAM。ファイルの大きさからの値と、実測から逆算した値の大きいほう。"""
+    t = t or MODEL_TYPES[DEFAULT_MODEL_TYPE]
     name = te[0] if te else TE_BASE
-    by_size = TE_LAYERS if te is None else TE_LAYERS * te[2] // TE_GGUF_BF16
-    peak = RAM_PEAK_BY_TE.get(name)
+    by_size = t.te_layers if te is None else t.te_layers * te[2] // t.te_gguf_bf16
+    peak = t.ram_peak_by_te.get(name)
     if peak is None:
         return by_size
-    measured = peak * MIB - (RAM_BASE + (_DIT_Q8_0 - DIT_NONBLOCK) + RAM_FULL_LAYER_EXTRA)
+    measured = peak * MIB - (t.ram_base + (t.ram_peak_dit_bytes - t.dit_nonblock) + t.ram_full_layer_extra)
     return max(by_size, measured)
 
 
-def _dit_ram(dit_bytes: int, dit_quant: str | None) -> int:
+def _dit_ram(dit_bytes: int, dit_quant: str | None, t: ModelType | None = None) -> int:
     """full-layer で CPU に置く DiT の層の RAM。ファイルの大きさからの値と、実測から逆算した値の大きいほう。"""
-    by_size = dit_bytes - DIT_NONBLOCK
-    peak = RAM_PEAK_BY_DIT.get(dit_quant or "")
+    t = t or MODEL_TYPES[DEFAULT_MODEL_TYPE]
+    by_size = dit_bytes - t.dit_nonblock
+    peak = t.ram_peak_by_dit.get(dit_quant or "")
     if peak is None:
         return by_size
-    measured = peak * MIB - (RAM_BASE + _te_ram(("Q8_0", "", 0)) + RAM_FULL_LAYER_EXTRA)
+    measured = peak * MIB - (t.ram_base + _te_ram(("Q8_0", "", 0), t) + t.ram_full_layer_extra)
     return max(by_size, measured)
 
 
@@ -633,6 +858,7 @@ def estimate(
     te: tuple[str, str, int] | None = None,
     *,
     dit_quant: str | None = None,
+    model_type: str | None = None,
 ) -> tuple[int, int]:
     """1 組の DiT・TE・オフロード方式に必要な VRAM と RAM（バイト）を見積もる。余裕は足さない。
 
@@ -641,6 +867,7 @@ def estimate(
         offload: ``OFFLOADS`` のいずれか。
         te: TE の GGUF（名前, ファイル名, バイト数）。None ならベースモデルの BF16（safetensors）。
         dit_quant: DiT の量子化の名前。実測の RAM を引くのに使う（None ならファイルの大きさだけで見積もる）。
+        model_type: 大きさと係数を使うモデル種別（None なら ``DEFAULT_MODEL_TYPE``）。
 
     Returns:
         tuple[int, int]: 必要な VRAM と RAM。
@@ -648,20 +875,21 @@ def estimate(
     Raises:
         ValueError: 未知のオフロード方式の場合。
     """
-    block = (dit_bytes - DIT_NONBLOCK) // DIT_BLOCKS
-    te_gpu = TE_TOTAL if te is None else te[2] + TE_REST  # none で TE を丸ごと GPU に置く分（GGUF は埋め込みを二重に数える）
-    te_ram = _te_ram(te)
+    t = MODEL_TYPES[model_type or DEFAULT_MODEL_TYPE]
+    block = (dit_bytes - t.dit_nonblock) // t.dit_blocks
+    te_gpu = t.te_total if te is None else te[2] + t.te_rest  # none で TE を丸ごと GPU に置く分（GGUF は埋め込みを二重に数える）
+    te_ram = _te_ram(te, t)
     if offload == "none":
-        vram = dit_bytes + te_gpu + VAE + WORKSPACE + REF_WORKSPACE
-        ram = RAM_BASE
+        vram = dit_bytes + te_gpu + t.vae + t.workspace + t.ref_workspace
+        ram = t.ram_base
     elif offload == "te-layer":
-        vram = dit_bytes + TE_REST + VAE + WORKSPACE + REF_WORKSPACE
-        ram = RAM_BASE + te_ram + RAM_TE_LAYER_EXTRA
+        vram = dit_bytes + t.te_rest + t.vae + t.workspace + t.ref_workspace
+        ram = t.ram_base + te_ram + t.ram_te_layer_extra
     elif offload == "full-layer":
         # 常駐するのは DiT の層以外と、転送中・次の層の 2 層分。Q8_0・1024×1024 の実測 VRAM ピークは 6,561 MiB で、
         # この式（作業領域は te-layer の値を流用）は約 1.4 GiB 大きめに出る。その分で参考画像の作業領域もまかなえる
-        vram = DIT_NONBLOCK + 2 * block + TE_REST + VAE + WORKSPACE
-        ram = RAM_BASE + te_ram + _dit_ram(dit_bytes, dit_quant) + RAM_FULL_LAYER_EXTRA
+        vram = t.dit_nonblock + int(2 * block * t.dit_block_peak_ratio) + t.te_rest + t.vae + t.workspace
+        ram = t.ram_base + te_ram + _dit_ram(dit_bytes, dit_quant, t) + t.ram_full_layer_extra
     else:
         raise ValueError(f"未知のオフロード方式: {offload}")
     return vram, ram
@@ -734,7 +962,7 @@ def candidates(
         for te in tes if tes is not None else [None]:
             te_quant = te[0] if te else TE_BASE
             for offload in OFFLOADS:
-                vram, ram = estimate(size, offload, te, dit_quant=quant)
+                vram, ram = estimate(size, offload, te, dit_quant=quant, model_type=m.model_type)
                 if machine.unified:
                     # CPU に逃がしても同じメモリを使うので、オフロードしても減らない。none だけを、合計で判定する
                     fits = offload == "none" and vram + ram <= ram_limit
@@ -829,7 +1057,7 @@ def _pool(
         if not have:
             sys.exit(
                 f"{m.label}の GGUF がキャッシュに 1 つもありません（{snap}）。"
-                f"QWEN_MODEL={m.key} scripts/download.sh で取得してください"
+                f"{env_hint(m.key)} scripts/download.sh で取得してください"
             )
         if te_name is not None and tes[0] and local_gguf(tes[0][1], m.key) is None:
             sys.exit(f"text encoder の {te_name} の GGUF がキャッシュにありません（{snap}）。"
@@ -956,18 +1184,26 @@ def detect_or_exit() -> Machine:
         sys.exit(f"エラー: {e}")
 
 
-BASE_REPO = "Qwen/Qwen-Image-2.1"
+# qwen のベースモデル（ほかのスクリプトとの互換のために残す。モデル種別ごとの値は ModelType.base_*）
+BASE_REPO = MODEL_TYPES["qwen"].base_repo
 # ベースモデルから取得しないもの（BF16 の DiT と画像）。UC 版は text encoder・VAE・設定類を取得する
-BASE_IGNORE = ["transformer/*.safetensors", "assets/*"]
+BASE_IGNORE = list(MODEL_TYPES["qwen"].base_ignore)
 # TE・VAE も GGUF のリポジトリから読むモデル（Turbo 版）は、重みを取らず設定類だけを取得する
-BASE_IGNORE_WEIGHTS = [*BASE_IGNORE, "text_encoder/*.safetensors", "vae/*.safetensors"]
+BASE_IGNORE_WEIGHTS = list(MODEL_TYPES["qwen"].base_ignore_weights)
 BASE_BYTES_FALLBACK = TE_TOTAL + VAE + 50 * MIB
 BASE_CONFIG_BYTES_FALLBACK = 50 * MIB
 
 
+def base_repo(model: str | None = None) -> tuple[str, str | None]:
+    """そのモデルのベースモデル（設定類を取るリポジトリ）と、固定するリビジョン（None なら main）。"""
+    t = model_type_of(model)
+    return t.base_repo, t.base_revision
+
+
 def base_ignore(model: str | None = None) -> list[str]:
     """ベースモデルから取得しないもの（``snapshot_download`` の ``ignore_patterns``）。"""
-    return BASE_IGNORE_WEIGHTS if get_model(model).shared_files else BASE_IGNORE
+    t = model_type_of(model)
+    return list(t.base_ignore_weights if get_model(model).shared_files else t.base_ignore)
 
 
 def base_snapshot(model: str | None = None) -> str:
@@ -978,7 +1214,13 @@ def base_snapshot(model: str | None = None) -> str:
     """
     from huggingface_hub import snapshot_download
 
-    return snapshot_download(BASE_REPO, ignore_patterns=base_ignore(model), local_files_only=True)
+    repo, revision = base_repo(model)
+    snap = snapshot_download(repo, revision=revision, ignore_patterns=base_ignore(model), local_files_only=True)
+    # リビジョンを固定すると、スナップショットのフォルダがあるだけで返る（一部のファイルしか無い場合も）。
+    # パイプラインの目印（model_index.json）が無ければ未取得とみなす
+    if not (Path(snap) / "model_index.json").is_file():
+        raise FileNotFoundError(f"{repo} のスナップショットに model_index.json がありません: {snap}")
+    return snap
 
 
 def base_is_local(model: str | None = None) -> bool:
@@ -995,17 +1237,18 @@ def base_bytes(model: str | None = None) -> int:
     import fnmatch
 
     ignore = base_ignore(model)
+    repo, revision = base_repo(model)
     try:
         from huggingface_hub import HfApi
 
-        info = HfApi().model_info(BASE_REPO, files_metadata=True, timeout=15)
+        info = HfApi().model_info(repo, revision=revision, files_metadata=True, timeout=15)
         return sum(
             f.size or 0
             for f in info.siblings or []
             if not any(fnmatch.fnmatch(f.rfilename, pat) for pat in ignore)
         )
     except Exception:  # noqa: BLE001  オフラインなど
-        return BASE_CONFIG_BYTES_FALLBACK if ignore is BASE_IGNORE_WEIGHTS else BASE_BYTES_FALLBACK
+        return BASE_CONFIG_BYTES_FALLBACK if get_model(model).shared_files else BASE_BYTES_FALLBACK
 
 
 def missing_shared(model: str | None = None) -> list[str]:
@@ -1038,12 +1281,12 @@ def pipeline_dir(model: str | None = None, transformer_dir: str | None = None, r
     try:
         base = Path(base_snapshot(m.key))
     except Exception:  # noqa: BLE001
-        sys.exit(f"ベースモデル（{BASE_REPO}）がキャッシュにありません。QWEN_MODEL={m.key} scripts/download.sh で取得してください")
+        sys.exit(f"ベースモデル（{base_repo(m.key)[0]}）がキャッシュにありません。{env_hint(m.key)} scripts/download.sh で取得してください")
     links = {e.name: e for e in base.iterdir()}
     if m.shared_files:
         if missing := missing_shared(m.key):
             sys.exit(f"{m.label}の TE・VAE のファイルがキャッシュにありません（{' '.join(missing)}）。"
-                     f"QWEN_MODEL={m.key} scripts/download.sh で取得してください")
+                     f"{env_hint(m.key)} scripts/download.sh で取得してください")
         links["vae"] = gguf_snapshot(m.key) / "vae"
     if transformer_dir:
         links["transformer"] = Path(transformer_dir).resolve()
@@ -1128,10 +1371,17 @@ def main() -> None:
     """
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument(
+        "--model-type",
+        default=None,
+        choices=list(MODEL_TYPES),
+        help=f"モデル種別（qwen: Qwen-Image-2.1、minimax: MiniMax-H3-Image。既定は {DEFAULT_MODEL_TYPE}。"
+        f"環境変数 {ENV_MODEL_TYPE} でも指定できる）",
+    )
+    p.add_argument(
         "--model",
-        default=os.environ.get("QWEN_MODEL") or DEFAULT_MODEL,
+        default=None,
         choices=list(MODELS),
-        help=f"モデル（既定は {DEFAULT_MODEL}。環境変数 QWEN_MODEL でも指定できる）",
+        help="モデル種別の中の版（qwen は turbo・uc。既定はモデル種別の既定の版。qwen では環境変数 QWEN_MODEL でも指定できる）",
     )
     p.add_argument(
         "--mode",
@@ -1152,6 +1402,7 @@ def main() -> None:
     g.add_argument("--env", action="store_true", help="シェルで eval できる形で出力する")
     g.add_argument("--plan", action="store_true", help="取得が要るもの・大きさ・空きディスクを、シェルで eval できる形で出力する")
     args = p.parse_args()
+    args.model = get_model(args.model, args.model_type).key
 
     machine = detect_or_exit()
     b = budget(machine, args.mode)
@@ -1168,6 +1419,7 @@ def main() -> None:
         pick = choose(machine, args.quant, args.offload, local_only=args.local, model=args.model, mode=b.mode,
                       te_quant=args.te_quant or "")
     model = MODELS[pick.model]
+    mt = MODEL_TYPES[model.model_type]
     path = local_gguf(pick.gguf_file, pick.model)
     te = pick_te(pick, model)
     te_path = local_gguf(te[1], model.key) if te else None
@@ -1182,7 +1434,15 @@ def main() -> None:
         return
     if args.env:
         print(f"RUN_MODE={b.mode}")
+        print(f"MODEL_TYPE={mt.key}")
         print(f"MODEL={model.key}")
+        print(f"MODEL_LABEL={shlex.quote(model.label)}")
+        print(f"STEPS={model.steps}")
+        print(f"CFG_SCALE={model.cfg_scale}")
+        print(f"DESCRIBE={int(mt.describe)}")
+        print(f"SERVE_NOTE={shlex.quote(mt.serve_note)}")
+        print(f"BASE_REPO={mt.base_repo}")
+        print(f"BASE_REVISION={mt.base_revision or ''}")
         print(f"GGUF_REPO={model.repo}")
         print(f"GGUF_REVISION={model.revision}")
         print(f"QUANT={pick.quant}")
@@ -1204,7 +1464,7 @@ def main() -> None:
         print(f"OFFLOAD_CONFIG='{json.dumps(cfg) if cfg else ''}'")
         return
     if args.json:
-        print(json.dumps({"machine": asdict(machine), "budget": asdict(b), "choice": asdict(pick),
+        print(json.dumps({"model_type": mt.key, "machine": asdict(machine), "budget": asdict(b), "choice": asdict(pick),
                           "gguf_path": str(path) if path else None, "te_gguf_path": str(te_path) if te_path else None,
                           "offload_config": MODE_OFFLOAD_CONFIG[pick.offload]}, ensure_ascii=False, indent=2))
         return
@@ -1218,7 +1478,12 @@ def main() -> None:
         # RTX 3060 12 GB×2・RAM 46.9 GiB では、どの並列化もロード中に RAM が足りなくなった（2026-11-10）
         print(f"      GPU は {n} 枚見えています。サーバーが使うのは 1 枚目だけで、上の見積もりも 1 枚分です"
               "（複数枚で並列化するときの注意は doc/setup.md「GPU が複数あるとき」）")
-    print(f"モデル: {model.label}（{model.repo}@{model.revision[:7]}、既定 {model.steps} ステップ・CFG {model.cfg_scale}）")
+    print(f"モデル: {model.label}（モデル種別 {mt.key}。{model.repo}@{model.revision[:7]}、"
+          f"既定 {model.steps} ステップ・CFG {model.cfg_scale}）")
+    if mt.serve_note:
+        print(f"      注意: {mt.serve_note}（見積もりと取得はできます）")
+    if mt.key != DEFAULT_MODEL_TYPE and not mt.ram_peak_by_te:
+        print("      見積もりの係数は実測前の仮の値です（#95 で実測して直します）")
     print(f"モード: {b.mode}（予算 {b.describe(machine)}）")
     print()
     have = set(local_quants(model.key))
@@ -1237,11 +1502,12 @@ def main() -> None:
     for c in shown:
         mark = "選択" if c == pick else ("収まる" if c.fits else "-")
         got = "○" if c.quant in have and (not c.te_file or local_gguf(c.te_file, model.key)) else "-"
-        q = "基準" if c.quality >= QUALITY_REFERENCE else (f"{c.quality:.1f}" if model.key == "turbo" else "-")
+        q = "基準" if c.quality >= QUALITY_REFERENCE else (f"{c.quality:.1f}" if model.measured_quality else "-")
         te_label = c.te_quant
         print(f"{c.quant:<8}{te_label:<18}{c.offload:<12}{'AB'[c.tier]:<3}{q:>7}{fmt(c.vram_bytes):>11}"
               f"{fmt(c.ram_bytes):>11}  {got:^6}  {mark}")
-    print("（画質は doc/quant-gguf.md から推定した文字からの生成の PSNR、dB。段 A = DiT が Q6_K 以上・TE が IQ4_XS 以上）")
+    src = "doc/quant-gguf.md" if mt.key == "qwen" else "#89 の sd.cpp での評価"
+    print(f"（画質は {src} から推定した文字からの生成の PSNR、dB。段 A = DiT が Q6_K 以上・TE が IQ4_XS 以上）")
     print()
     for q, why in UNSUPPORTED.items():
         print(f"× {q}: {why}")

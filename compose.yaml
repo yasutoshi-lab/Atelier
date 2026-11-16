@@ -54,6 +54,7 @@ services:
       HF_HUB_OFFLINE: "1"
       HF_HUB_CACHE: /hf/hub
       HOST: 0.0.0.0
+      ATELIER_MODEL_TYPE: ${ATELIER_MODEL_TYPE:-}
       QWEN_MODE: ${QWEN_MODE:-}
       QWEN_MODEL: ${QWEN_MODEL:-}
       QWEN_QUANT: ${QWEN_QUANT:-}

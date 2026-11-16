@@ -54,7 +54,7 @@ sys.path.insert(0, "scripts")
 import autoconfig as a
 m = a.get_model()
 hub = a.hf_hub_cache()
-base = hub / ("models--" + a.BASE_REPO.replace("/", "--")) / "snapshots"
+base = hub / ("models--" + a.base_repo(m.key)[0].replace("/", "--")) / "snapshots"
 print(json.dumps({
     "model": m.key, "label": m.label, "hub": str(hub),
     "quants": a.local_quants(m.key),
