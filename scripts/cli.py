@@ -124,6 +124,15 @@ def parse_args() -> argparse.Namespace:
     args.model = model.key
     args.steps = model.steps if args.steps is None else args.steps
     args.cfg_scale = model.cfg_scale if args.cfg_scale is None else args.cfg_scale
+    mt = autoconfig.MODEL_TYPES[model.model_type]
+    # サーバーのモデル名（serve.sh の --served-model-name）。MiniMax-H3-Image は CFG・ネガティブプロンプトを使わない（#92）
+    args.served_model = mt.base_repo
+    args.fixed_sampling = mt.key == "minimax"
+    if args.fixed_sampling:
+        if (args.steps, args.cfg_scale) != (model.steps, model.cfg_scale) or args.cfg_range:
+            p.error(f"MiniMax-H3-Image は {model.steps} ステップ・CFG なしだけで動きます（--steps・--cfg-scale・--cfg-range は使えません）")
+        if args.negative_prompt:
+            p.error("MiniMax-H3-Image はネガティブプロンプトを使えません")
     if args.size is None:
         args.size = AUTO_SIZE if args.image else DEFAULT_SIZE
     if args.size.lower() != AUTO_SIZE:
@@ -248,10 +257,11 @@ def run_batch(args: argparse.Namespace, prompt: str, out_dir: Path, state: dict)
                     size=size,
                     seed=seed,
                     steps=args.steps,
-                    cfg_scale=cfg,
+                    cfg_scale=None if args.fixed_sampling else cfg,
                     negative_prompt=args.negative_prompt,
                     timeout=args.timeout,
                     images=refs,
+                    model=args.served_model,
                 )
             except (urllib.error.URLError, OSError) as e:
                 print(f"  エラー: {describe_error(e)}")

@@ -34,8 +34,10 @@ UC 版は配布元に text encoder と VAE が無いので、どちらもベー�
   一般向けの GPU で測って直す（#95）
 - 画質の表は、#89 の sd.cpp での評価（DiT・TE とも BF16 の画像を基準にした PSNR）。同じ量子化のペアの実測との差は −1.8〜+2.1 dB で、順位は同じ
 - MiniMax-H3-Image の text encoder は文章を生成できないので、説明文と翻訳は使えない
-- プラグインは MiniMax-H3-Image の GGUF を読める（[下](#minimax-h3-image-の-gguf-を読むところ)、#91）が、`serve.sh` などの起動の対応（#92）までは、`serve.sh` は理由を出して止まり、
-  `setup.sh` は選択と取得まで行って止まる
+- MiniMax-H3-Image の DiT・TE は、プラグインが GGUF から読む（[下](#minimax-h3-image-の-gguf-を読むところ)、#91）。`serve.sh` は、Qwen-Image-2.1 だけの指定
+  （VAE のタイル分割・プレフィックスの KV キャッシュの型）を付けずに起動する（#92）
+- 起動したモデル種別は `logs/server.json` の `model_type` に書き、Web アプリの Backend がそれを読んで、受け付ける値と vLLM に送る値を切り替える
+  （[使い方](usage.md#minimax-h3-image-を動かしているとき)。#92）
 
 ## GGUF の取得元（リビジョン固定）
 
