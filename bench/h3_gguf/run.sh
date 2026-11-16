@@ -7,7 +7,7 @@
 # - TE の GGUF と同じディレクトリに mmproj-F16.gguf を置く（ビジョン部）
 # - DiT・TE に - を渡すと、ベースモデルの BF16（safetensors）を読む（片方だけ GGUF にして切り分ける用）
 # - オフロードの既定は、基準と同じ「DiT は常駐、TE だけ層単位で流す」
-# - GPU は CUDA_VISIBLE_DEVICES で選ぶ。ポートは PORT（既定 8095）
+# - GPU は CUDA_VISIBLE_DEVICES で選ぶ。ポートは PORT（既定 8095）。h3_ref.py に足す引数は H3_REF_ARGS（空白区切り）
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 DIT=${1:?DiT の GGUF}
@@ -34,4 +34,5 @@ until curl -sf -o /dev/null "http://127.0.0.1:$PORT/health"; do
   sleep 10
 done
 echo "READY after $((SECONDS - T0))s"
-.venv/bin/python bench/upgrade_compare/h3_ref.py --url "http://127.0.0.1:$PORT" --out "$OUT"
+read -r -a REF_ARGS <<<"${H3_REF_ARGS:-}"
+.venv/bin/python bench/upgrade_compare/h3_ref.py --url "http://127.0.0.1:$PORT" --out "$OUT" "${REF_ARGS[@]}"

@@ -36,7 +36,7 @@ def main() -> None:
     for arg in sys.argv[2:]:
         test = Path(arg)
         recs = load(test)
-        for cond in ("t2i", "edit"):
+        for cond in ("t2i", "edit", "edit2"):
             names = sorted(n for n, r in recs.items() if r["cond"] == cond and n in base)
             if not names:
                 continue
