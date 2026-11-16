@@ -120,6 +120,20 @@ def _gguf_float(t):
 
 def load_visual_from_mmproj(te, path: str, config) -> int:
     """mmproj からビジョン部の重みを入れる。入れたテンソルの数を返す。"""
+    shapes = {name: tuple(p.shape) for name, p in te.named_parameters() if name.startswith("model.visual.")}
+    n = 0
+    for name, value in visual_tensors_from_mmproj(path, config, shapes):
+        _set_tensor(te, name, value)
+        n += 1
+    return n
+
+
+def visual_tensors_from_mmproj(path: str, config, shapes: dict[str, tuple[int, ...]]):
+    """mmproj から、ビジョン部の各テンソル（HF の名前 → BF16）を順に返す。
+
+    ``shapes`` は HF の名前（``model.visual.`` から）→ 形。Qwen-Image-2.1 の TE（HF の実装）と
+    MiniMax-H3-Image の TE（vLLM-Omni の独自実装。``vision.`` 以下が HF の ``model.visual.`` 以下と同じ名前）で共通に使う。
+    """
     import gguf
     import torch
 
@@ -130,15 +144,10 @@ def load_visual_from_mmproj(te, path: str, config) -> int:
         raise ValueError(f"{ENV_TE_MMPROJ}: Qwen3-VL の mmproj ではない（{arch}・{proj.contents() if proj else None}）: {path}")
     tensors = {t.name: t for t in reader.tensors}
     deepstack = list(getattr(config.vision_config, "deepstack_visual_indexes", []) or [])
-    params = dict(te.named_parameters())
-    n = 0
-    for name, p in params.items():
-        if not name.startswith("model.visual."):
-            continue
+    for name, shape in shapes.items():
         g = mmproj_name(name, deepstack)
         if g is None:
             raise ValueError(f"{ENV_TE_MMPROJ}: mmproj の名前に対応しないビジョン部のテンソル: {name}")
-        shape = tuple(p.shape)
         if name == "model.visual.patch_embed.proj.weight":
             # (out, in, t, h, w)。mmproj は t ごとに (out, in, h, w) の 2 枚
             parts = [tensors.get(g), tensors.get(g + ".1")]
@@ -152,9 +161,7 @@ def load_visual_from_mmproj(te, path: str, config) -> int:
             value = _gguf_float(tensors[g])
         if value.size != int(np.prod(shape)):
             raise ValueError(f"{ENV_TE_MMPROJ}: 形が合わない {name}: {value.shape} vs {shape}")
-        _set_tensor(te, name, torch.from_numpy(np.ascontiguousarray(value).reshape(shape)).to(torch.bfloat16))
-        n += 1
-    return n
+        yield name, torch.from_numpy(np.ascontiguousarray(value).reshape(shape)).to(torch.bfloat16)
 
 
 def _hf_to_gguf_names(hf_names, n_layers: int) -> dict[str, str]:

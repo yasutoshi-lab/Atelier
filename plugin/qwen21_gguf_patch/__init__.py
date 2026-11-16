@@ -136,10 +136,11 @@ def register() -> None:
         _patch_iq3s_matmul()
     except ImportError:
         return
-    from . import describe, translate
+    from . import describe, h3_gguf, translate
 
     describe.register()
     translate.register()
+    h3_gguf.register()
 
 
 # 層単位オフロードで詰め直すときの、各テンソル先頭の境界（バイト）。CUDA の割り当て粒度に合わせる
