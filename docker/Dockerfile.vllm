@@ -1,15 +1,16 @@
 # vLLM-Omni（Qwen-Image-2.1 の OpenAI 互換サーバー）。build context はリポジトリのルート。
-#   docker build -f docker/Dockerfile.vllm -t atelier-vllm .                         # cu130（ドライバ 580 以上）
-#   docker build -f docker/Dockerfile.vllm --build-arg VARIANT=cu129 -t atelier-vllm .  # cu129（ドライバ 575 など）
+#   docker build -f docker/Dockerfile.vllm -t atelier-vllm .   # cu130（ドライバ 580 以上）
+#
+# vLLM 0.33.0 から CUDA 12.9 版のイメージ（-cu129）は配布されなくなった（vllm#62575）。ドライバ 575 などでは使えない（#90）。
 #
 # 土台の判断（2026-11-10。doc/design/app-implementation-plan.md の Phase 5 手順 2）:
 #   公式の vllm/vllm-openai を土台にする。Docker Hub の manifest と image config（pull はせず、registry API で
 #   config だけ読んだ）で次を確かめた。
 #     - v0.32.0       … CUDA 13.0.2・Python 3.12・vLLM は v0.32.0 タグのコミット 5df63a7（GitHub の refs/tags/v0.32.0 と一致）。
 #                       amd64 の層は合計 9.2 GB
-#     - v0.32.0-cu129 … CUDA 12.9.1・Python 3.12・同じコミット。11.2 GB
 #     - v0.32.0-cu130 と v0.32.1 は無い（cu130 は無印のタグ）
-#   scripts/setup.sh が入れる組み合わせ（vLLM 0.32.0。cu130 は PyPI の標準版、cu129 は +cu129 版）と同じなので、
+#   2026-11-16 に v0.33.0（CUDA 13.0 の無印のタグ）へ上げた（#90）。-cu129 のタグは 0.33.0 には無い。
+#   scripts/setup.sh が入れる組み合わせ（vLLM 0.33.0。cu130 は PyPI の標準版）と同じなので、
 #   nvidia/cuda ＋ setup.sh の手順で vLLM と PyTorch を入れ直すより取得も build も小さい。
 #   その上に、端末に依存しないもの（requirements.txt の vllm-omni・GGUF プラグイン・huggingface_hub・pillow-heif と、
 #   plugin/・packages/qwen_image_core の editable）を足す。vLLM と torch は土台の版に固定（constraints）して、入れ替わらないようにする。
@@ -18,14 +19,9 @@
 # nvidia-smi と /proc/meminfo から選ぶ。モデルはホストの HF キャッシュを読み取り専用でマウントして使い（HF_HUB_OFFLINE=1）、
 # コンテナの中では取得しない。先にホストで ./setup.sh --no-serve を流しておく。
 # serve.sh が書く logs/server.json はコンテナの中（/app/logs）に残るだけで、ホストの logs/ には書かない。
-ARG VARIANT=cu130
 ARG VLLM_VERSION=0.33.0
 
-FROM vllm/vllm-openai:v${VLLM_VERSION} AS base-cu130
-FROM vllm/vllm-openai:v${VLLM_VERSION}-cu129 AS base-cu129
-
-FROM base-${VARIANT}
-ARG VARIANT
+FROM vllm/vllm-openai:v${VLLM_VERSION}
 ARG VLLM_VERSION
 
 COPY --from=ghcr.io/astral-sh/uv:0.12.5 /uv /usr/local/bin/uv
@@ -48,6 +44,8 @@ COPY packages/qwen_image_core ./packages/qwen_image_core
 RUN --mount=type=cache,target=/root/.cache/uv \
     set -eux; \
     .venv/bin/python -c "import importlib.metadata as m; print('vllm==' + m.version('vllm')); print('torch==' + m.version('torch'))" > /tmp/constraints.txt; \
+    # vllm-omni は MiniMax-H3-Image に対応した main のコミットを git から入れる（#90）。土台に git が無ければ入れる
+    command -v git >/dev/null || { apt-get update && apt-get install -y --no-install-recommends git && rm -rf /var/lib/apt/lists/*; }; \
     uv pip install --system --constraint /tmp/constraints.txt -r requirements.txt; \
     .venv/bin/python -c "import vllm, vllm_omni, vllm_gguf_plugin, qwen21_gguf_patch, qwen_image_core; print('vllm_omni', vllm_omni.__version__)"
 

@@ -22,7 +22,7 @@
 #   ./setup.sh --model-type minimax  # モデル種別（qwen: Qwen-Image-2.1（既定）、minimax: MiniMax-H3-Image。#136）。
 #                               # 環境変数 ATELIER_MODEL_TYPE でも指定できる。minimax は、サーバーを起動できるようになる（#90・#91）まで、
 #                               # 選択と取得だけを行う
-#   ./setup.sh --recreate       # .venv を作り直す（scripts/setup.sh に渡す。--variant cu129 なども渡せる）
+#   ./setup.sh --recreate       # .venv を作り直す（scripts/setup.sh に渡す。--reinstall・--variant も渡せる）
 #
 # モデル・量子化・オフロード方式は、環境変数 QWEN_MODEL・QWEN_QUANT・QWEN_TE_QUANT・QWEN_OFFLOAD で固定できる（scripts/serve.sh と同じ）。
 # 選んだ構成（固定したものも含む）が --mode の予算に収まらないときは、エラーで止まる（#103）。
