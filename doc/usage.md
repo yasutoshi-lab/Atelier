@@ -61,7 +61,7 @@ open("out.png", "wb").write(base64.b64decode(r.data[0].b64_json))
 | `num_inference_steps` | ステップ数。増やすと時間がほぼ比例して伸びる |
 | `true_cfg_scale` | CFG（プロンプトへの従わせ方を強める仕組み）の強さ。1.0 で CFG を切ると速くなる |
 | `negative_prompt` | 避けたい内容 |
-| `response_format` | `b64_json` のみ。`url` は vLLM-Omni 0.32.0 では未実装 |
+| `response_format` | `b64_json` のみ。`url` は vLLM-Omni では未実装（0.32.0・fc308a7 で確認） |
 
 応答の `data[0].b64_json` が PNG（Base64）で、`metrics.peak_memory_mb` に GPU メモリのピークが入る。
 サーバーはリクエストを 1 件ずつ順に処理する（`--max-num-seqs 1`）。

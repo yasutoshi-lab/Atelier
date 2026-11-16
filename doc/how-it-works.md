@@ -162,7 +162,8 @@ VRAM が 8 GB を切る端末では、収まる組み合わせが無いとして
 
 ## vLLM-Omni へのパッチ
 
-vLLM-Omni 0.32.0 は Qwen-Image-2.1 の GGUF にも、te-layer・full-layer の構成にも対応していない。最初は vLLM-Omni 標準の、部品を丸ごと入れ替える
+vLLM-Omni（0.32.0。2026-11-16 からは MiniMax-H3-Image に対応した main の `fc308a7`。#90）は Qwen-Image-2.1 の GGUF にも、te-layer・full-layer の構成にも対応していない。
+`fc308a7` でも下の 8 点の状況は変わっておらず、パッチはどれもそのまま要る（パッチを当てる関数・クラスの名前と引数も変わっていない）。最初は vLLM-Omni 標準の、部品を丸ごと入れ替える
 オフロードを試したが、初期化の途中で GPU の 15.5 GB を使い切って止まった。`plugin/qwen21_gguf_patch` はそこを補う（vllm-gguf-plugin の不具合・未対応 3 点を含めて 7 点。ほかに、指定したときだけ働く 1 点）。
 site-packages は書き換えず、`vllm.general_plugins` のエントリポイントとして全プロセスで読み込ませている。
 
