@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # OpenAI 互換サーバー（/v1/images/generations）を起動する。
 # モデル種別は --model-type（環境変数 ATELIER_MODEL_TYPE）で選ぶ。qwen（Qwen-Image-2.1。既定）か minimax（MiniMax-H3-Image。#136）。
-# minimax は、vLLM-Omni の更新（#90）とプラグインの対応（#91）まで起動できないので、理由を出して止まる。
+# minimax は、プラグインでは GGUF を読めるようになった（#91）が、このスクリプトの対応（#92）まで起動できないので、理由を出して止まる。
 # qwen のモデル（DiT の GGUF）は既定で Turbo 版。UC 版にするときは環境変数 QWEN_MODEL=uc を設定する。
 # 量子化（DiT・TE）とオフロード方式は scripts/autoconfig.py が、環境変数 QWEN_MODE（accuracy / balance。既定 balance）の
 # 予算（RAM・VRAM の総容量の割合）に収まるものの中から、画質のもっとも高いものを選ぶ（#103）。収まるものが無ければ止まる。

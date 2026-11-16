@@ -34,7 +34,7 @@ UC 版は配布元に text encoder と VAE が無いので、どちらもベー�
   一般向けの GPU で測って直す（#95）
 - 画質の表は、#89 の sd.cpp での評価（DiT・TE とも BF16 の画像を基準にした PSNR）。同じ量子化のペアの実測との差は −1.8〜+2.1 dB で、順位は同じ
 - MiniMax-H3-Image の text encoder は文章を生成できないので、説明文と翻訳は使えない
-- MiniMax-H3-Image のサーバーは、vLLM-Omni の更新（#90）とプラグインの対応（#91）まで起動できない。`serve.sh` は理由を出して止まり、
+- プラグインは MiniMax-H3-Image の GGUF を読める（[下](#minimax-h3-image-の-gguf-を読むところ)、#91）が、`serve.sh` などの起動の対応（#92）までは、`serve.sh` は理由を出して止まり、
   `setup.sh` は選択と取得まで行って止まる
 
 ## GGUF の取得元（リビジョン固定）
@@ -216,6 +216,66 @@ site-packages は書き換えず、`vllm.general_plugins` のエントリポイ�
   画像なしの指示文（日本語↔英語の翻訳）で `generate` させる。文章を作る処理（`describe.generate_text`）と API の応答（`describe.rpc_response`）は説明文と共用（[使い方](usage.md#プロンプトを翻訳する日本語英語)）
 
 vLLM-Omni を上げるときは、上流で直っていないか確かめてからこのパッチを外す。
+
+## MiniMax-H3-Image の GGUF を読むところ
+
+`plugin/qwen21_gguf_patch/h3_gguf.py`（#91）。自作の GGUF（#89）の DiT と TE を、vLLM-Omni の H3-Image のパイプライン
+（`MiniMaxH3ImagePipeline`）で読む。Qwen-Image-2.1 の経路には触れない（H3-Image のクラスと、H3-Image で GGUF を指定したときだけ働く）。
+
+**DiT。** GGUF は stable-diffusion.cpp の形式で、上流の safetensors と次の 4 点が違うので、読み込みの手前で上流の形に戻す
+（vllm-gguf-plugin に H3-Image 用のアダプタを足す）。
+
+| 違い | 読み方 |
+|---|---|
+| テンソル名の先頭に `model.diffusion_model.` が付く | 外す |
+| `attn.qkv_proj` の行が q・k・v ごと（`[3, heads, head_dim]`）。公式はヘッドごと（`[heads, 3, head_dim]`） | 公式の並びに戻してから上流の `load_weights` に渡す（上流が q・k・v ごとに並べ替える）。量子化済みの重みも行単位で並べ替えられる |
+| AdaLN が「厳密な表」（#89）。時刻ごとの出力を並べた `[out, 8]` の F32 の表と、時刻の格子（`adaln_t_table`）。時刻の埋め込みの重みは無い | 時刻の埋め込みを「格子で補間した one-hot」に、各ブロックの AdaLN の射影を「表の列を取り出す」に置き換える |
+| 出力ヘッドが 6 本の PDD ヘッドの連結（ComfyUI 版の形） | 上流はベースモデルの `pdd_fused_heads.safetensors` でヘッドを差し替えるので、GGUF からはヘッド 0 だけを入れる |
+
+- AdaLN の表の値は、上流と同じ計算（F32 の時刻埋め込み → SiLU → BF16 の線形層）の結果なので、取り出した値は上流の BF16 の出力と同じになる
+  （RTX PRO 6000 で上流の計算と比べて、差は BF16 の 1 ulp 以内）。行列積にすると TF32 などで丸まるので、列を取り出す。
+  上流の BF16 の AdaLN は 1 ブロック 520 MB・計 26 GB あるが、表は計 155 MB で済む
+- 表が持つ時刻は、6 ステップの PDD のスケジュール（`pdd_config.json` の sigma）の 6 つと、参照画像の 0.999 だけ。ほかの時刻
+  （ステップ数やスケジュールを変えた要求）は one-hot にならないので、エラーにする
+- GGUF の形は、GGUFReader の `data` の形ではなく論理上の形（`shape`）で見る。BF16 のテンソルは `data` がバイト列（uint8）になり、
+  1 次元でも要素数の 2 倍に見える。最初はここから head_dim を取って 256 と誤り、qkv の並べ替えを誤って画像が模様だけになった
+- q・k・v と gate・up は 1 本のテンソルのまま量子化してあるので、融合層の中で量子化の型は混ざらない（#8 の問題は起きない）
+- DiT も層単位で流す構成（full-layer）でも動く（256 バイト境界のパッチが効く）。画像は DiT を常駐させたときと画素まで同じ
+
+**TE（Qwen3-VL-32B の先頭 50 層）。** 上流の H3 の TE（`MiniMaxH3Qwen3VLEncoder`）は HF の `from_pretrained` を使わない独自実装なので、
+Qwen-Image-2.1 の差し替え方式（`te_gguf.py`）は使えない。`QWEN_TE_GGUF` に llama.cpp 形式の GGUF が指定されたら、
+
+- 言語側の線形層を、vllm-gguf-plugin の GGUF の量子化方式で作る（量子化済みの重みのまま持ち、dequant → GEMM で計算する）
+- パイプラインの重みの取得元から `text_encoder/` の safetensors（BF16・約 66 GB）を外し、GGUF から入れる。attn_q・attn_k・attn_v は
+  `qkv_proj` の q・k・v、ffn_gate・ffn_up は `gate_up_proj` の 0・1 のシャードにする。q・k・v で型が混ざる層（Q4_K_M の attn_v だけ Q6_K など）は、
+  シャードごとに計算して最後の軸で連結する（上の「量子化方式が混在する q・k・v」のパッチ）
+- 埋め込みと norm は BF16 に戻して入れる。ビジョン部は mmproj（`mmproj-F16.gguf`）から入れる（Qwen-Image-2.1 と共通の処理）
+- GGUF の TE は TP 1 だけ対応する
+
+DiT を GGUF、TE を BF16（ベースモデルの safetensors）で読む組も動く。vllm-gguf-plugin は GGUF 以外の重みを「モデルのパラメータ名にあるもの」
+だけに絞るが、上流の H3 の TE は HF の名前（`model.language_model.*`）を受け取って自分で読み替えるので、全部が捨てられていた。
+モデルに H3 の TE があるときだけ、`text_encoder.` の重みを絞らずに渡す。
+
+### 上流の BF16 との比較（#91）
+
+RTX PRO 6000 Blackwell Max-Q 96 GB で、#90 で取った上流の BF16 の画像（`bench/upgrade_compare/h3_ref.py`）と同じプロンプト・シードで比べた
+（`bench/h3_gguf/run.sh` → `bench/h3_gguf/compare_ref.py`）。1024×1024、6 ステップ。オフロードは、記載が無ければ TE だけ層単位で流す。
+
+| DiT × TE | 生成 PSNR 中央値（最小）/ SSIM 中央値 | 編集 PSNR 中央値（最小）/ SSIM 中央値 | 1 枚の秒数（生成・編集） | VRAM ピーク |
+|---|---|---|---|---|
+| BF16 × Q8_0 | 24.1（20.3）/ 0.914 | 42.4（39.7）/ 0.994 | 5.2・8.4 | 46.8 GB |
+| Q8_0 × BF16 | 25.2（19.8）/ 0.949 | 46.8（42.9）/ 0.996 | 6.0・9.3 | 27.4 GB |
+| Q8_0 × Q8_0 | 27.6（20.1）/ 0.962 | 42.6（41.4）/ 0.994 | 5.6・8.8 | 27.1 GB |
+| Q4_K_M × Q4_K_M | 17.4（16.5）/ 0.770 | 33.3（29.7）/ 0.974 | 5.5・8.8 | 18.2 GB |
+| Q4_K_M × Q4_K_M・DiT も層単位 | 同上（画素まで同じ） | 同上 | 5.5・8.8 | 6.9 GB |
+
+- 上流の BF16 は、生成 5.6〜5.7 秒・編集 8.8〜8.9 秒、VRAM のピーク約 47〜48 GB
+- 生成は、TE の量子化で構図が少し変わるだけで PSNR が大きく下がる（BF16 × Q8_0 でも 24 dB）。見た目は Q8_0〜Q4_K_M とも同じ構図で、
+  Q4_K_M では細部や小物の配置が変わる。#89 の sd.cpp での評価（sd.cpp の BF16 を基準）とは、Q8_0 で生成 −2.1 dB・編集 −4.1 dB、
+  Q4_K_M で生成 −4.3 dB・編集 +1.8 dB の差（基準の実装が違う。推測だが、TE のビジョン部を mmproj から読む差も含む）
+- 参照画像 2 枚の編集（`--ref2`、1 プロンプト × 2 シード）は、Q8_0 × Q8_0 で PSNR 41.1 dB（BF16 × BF16 を基準）、Q8_0 × BF16 で 44.1 dB。
+  1 枚 12.3〜12.9 秒（上流の BF16 は 12.1 秒）
+- 一般向けの GPU での計測と、見積もりの係数（`autoconfig.py`）の実測での直しは #95
 
 ## full-layer が落ちた原因
 

@@ -29,6 +29,8 @@ MiniMax-H3-Image に対応した main の ``fc308a7``（vLLM 0.33.0。#90）で�
    DiT の ``torch.compile`` の中で起きると dynamo が扱えずに落ちる（オフロードなしで DiT が IQ 系・TE が IQ 系以外の組）。
    Triton 版を通る IQ 系の dequant は、compile の外で動かす。
 
+MiniMax-H3-Image の DiT・TE を自作の GGUF（#89）から読むためのパッチは ``h3_gguf.py``（#91）。H3-Image のクラスにだけ当てる。
+
 ``vllm.general_plugins`` のエントリポイントとして登録するので、エンジンのワーカープロセスでも読み込まれる。
 
 Patches vLLM-Omni (0.32.0 / main fc308a7) so Qwen-Image-2.1 runs with a GGUF transformer on 8-16 GB GPUs.
