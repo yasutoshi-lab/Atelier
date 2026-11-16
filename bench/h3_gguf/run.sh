@@ -5,6 +5,7 @@
 #
 # - ベースモデル（MiniMaxAI/MiniMax-H3-Image）のスナップショットは HF キャッシュから探す（tokenizer・processor・VAE・PDD のヘッド）
 # - TE の GGUF と同じディレクトリに mmproj-F16.gguf を置く（ビジョン部）
+# - DiT・TE に - を渡すと、ベースモデルの BF16（safetensors）を読む（片方だけ GGUF にして切り分ける用）
 # - オフロードの既定は、基準と同じ「DiT は常駐、TE だけ層単位で流す」
 # - GPU は CUDA_VISIBLE_DEVICES で選ぶ。ポートは PORT（既定 8095）
 set -euo pipefail
@@ -17,9 +18,11 @@ PORT=${PORT:-8095}
 SNAP=$(ls -d "${HF_HUB_CACHE:-$HOME/.cache/huggingface/hub}"/models--MiniMaxAI--MiniMax-H3-Image/snapshots/*/ | head -1)
 mkdir -p "$OUT"
 LOG=$OUT/serve.log
+QUANT=()
+[[ $DIT == - ]] || QUANT=(--diffusion-quantization-config "{\"method\":\"gguf\",\"gguf_model\":\"$DIT\"}")
+[[ $TE == - ]] && TE=""
 QWEN_TE_GGUF=$TE HF_HUB_OFFLINE=1 setsid .venv/bin/vllm serve "$SNAP" --omni --num-gpus 1 \
-  --served-model-name MiniMaxAI/MiniMax-H3-Image \
-  --diffusion-quantization-config "{\"method\":\"gguf\",\"gguf_model\":\"$DIT\"}" \
+  --served-model-name MiniMaxAI/MiniMax-H3-Image "${QUANT[@]}" \
   --diffusion-offload-config "$OFFLOAD" \
   --host 127.0.0.1 --port "$PORT" > "$LOG" 2>&1 < /dev/null &
 PID=$!
