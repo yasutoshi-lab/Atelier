@@ -275,6 +275,7 @@ RTX PRO 6000 Blackwell Max-Q 96 GB で、#90 で取った上流の BF16 の画�
   Q4_K_M で生成 −4.3 dB・編集 +1.8 dB の差（基準の実装が違う。推測だが、TE のビジョン部を mmproj から読む差も含む）
 - 参照画像 2 枚の編集（`--ref2`、1 プロンプト × 2 シード）は、Q8_0 × Q8_0 で PSNR 41.1 dB（BF16 × BF16 を基準）、Q8_0 × BF16 で 44.1 dB。
   1 枚 12.3〜12.9 秒（上流の BF16 は 12.1 秒）
+- Qwen-Image-2.1 への影響は無い。同じ GPU で Turbo DiT Q8_0 × TE Q8_0（none・te-layer）を `main` とこのパッチで流すと、画像は画素まで同じ、説明文・訳文も同じ文だった（`bench/upgrade_compare/gen.py`・`compare.py`）
 - 一般向けの GPU での計測と、見積もりの係数（`autoconfig.py`）の実測での直しは #95
 
 ## full-layer が落ちた原因
