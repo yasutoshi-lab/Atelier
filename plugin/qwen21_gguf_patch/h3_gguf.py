@@ -194,7 +194,8 @@ def _table_modules():
         def lookup(self, one_hot: torch.Tensor) -> torch.Tensor:
             # 行列積にすると TF32 などで値が丸まるので、列を取り出す（表の値は上流の BF16 の出力そのもの）
             idx = one_hot.argmax(dim=-1)
-            return (self.weight.index_select(1, idx).t() + self.bias).to(torch.bfloat16)
+            # 上流は結果を view で分けるので、連続した [M, out] にする
+            return (self.weight.index_select(1, idx).t().contiguous() + self.bias).to(torch.bfloat16)
 
         def extra_repr(self) -> str:
             return f"out_features={self.out_features}, k={ADALN_TABLE_K}"

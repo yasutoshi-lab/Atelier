@@ -97,6 +97,7 @@ def test_adaln_table_lookup():
     proj.weight.data[:, : len(TIMES)] = values.float()
     out = proj.lookup(w[[3, 0, 6]])
     assert out.dtype == torch.bfloat16
+    assert out.is_contiguous()  # 上流の MiniMaxH3AdalnProj.forward が view で分ける
     assert torch.equal(out, values.t()[[3, 0, 6]])
 
 
