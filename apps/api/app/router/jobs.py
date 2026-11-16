@@ -44,6 +44,7 @@ from app.service.edit import (
     check_method,
     edit_warnings,
     has_strokes,
+    model_edit_prompt,
     normalize_mark,
 )
 from app.service.images import get_own_image, get_own_images, save_mark, save_upload
@@ -62,8 +63,58 @@ from app.service.jobs import (
     load_queue,
     utcnow,
 )
-from app.service.server import current_model, model_defaults
+from app.service.server import (
+    ModelCapabilities,
+    capabilities,
+    model_defaults,
+    model_type_of,
+    read_info,
+)
 from app.worker.queue import wake_worker
+
+
+class _Running:
+    """受け付けた時点で動いているモデル（server.json。無ければ qwen の Turbo 版とみなす）。#92"""
+
+    def __init__(self, settings) -> None:
+        info = read_info(settings.VLLM_INFO_FILE, settings.VLLM_URL)
+        model = info.get("model") if info else None
+        self.model: str | None = model if isinstance(model, str) else None
+        self.model_type = model_type_of(info)
+        self.caps: ModelCapabilities = capabilities(self.model_type)
+        self.defaults = model_defaults(self.model)
+
+    def sampling(self, steps: int | None, cfg_scale: float | None) -> tuple[int, float]:
+        """ステップ数・CFG。省けばモデルの既定値。変えられないモデルで違う値なら 400。"""
+        if not self.caps.adjustable_sampling:
+            if steps is not None and steps != self.defaults.steps:
+                raise _invalid(
+                    "steps", f"{self.caps.name} のステップ数は {self.defaults.steps} で固定です"
+                )
+            if cfg_scale is not None and cfg_scale != self.defaults.cfg_scale:
+                raise _invalid(
+                    "cfg_scale",
+                    f"{self.caps.name} は CFG を使いません"
+                    f"（{self.defaults.cfg_scale:g} で固定です）",
+                )
+        return (
+            steps if steps is not None else self.defaults.steps,
+            cfg_scale if cfg_scale is not None else self.defaults.cfg_scale,
+        )
+
+    def params(self) -> dict[str, str | None]:
+        """ジョブに残すモデル（実行係がモデル名・送る値を決める。ライブラリにも残す）。"""
+        return {"model": self.model, "model_type": self.caps.model_type}
+
+    def require_text_generation(self) -> None:
+        if not self.caps.text_generation:
+            raise ApiError(
+                409,
+                "unsupported_by_model",
+                f"いま動いている {self.caps.name} では、説明文・翻訳は使えません"
+                "（文章を作れないモデルです）",
+            )
+
 
 router = APIRouter(prefix="/api/jobs", tags=["jobs"])
 
@@ -132,7 +183,9 @@ async def generate(
     - ファイルは images（kind=uploaded）に保存してからジョブを作る
     - `size` は `幅x高さ`（32 の倍数）か `auto`（参考画像があれば最後の 1 枚の縦横比で約 1024²、
       無ければ 1024x1024）
-    - `steps`・`cfg_scale` を省けば、動いているモデルの既定値（Turbo 8・1.0、UC 50・4.0）
+    - `steps`・`cfg_scale` を省けば、動いているモデルの既定値
+      （Turbo 8・1.0、UC 50・4.0、H3 6・1.0）。
+      MiniMax-H3-Image ではこの値で固定で、違う値やネガティブプロンプトは 400（#92）
     - `seed` を省けば 1 枚ごとにランダム。指定すれば i 枚目は seed+i
     """
     prompt = prompt.strip()
@@ -140,6 +193,11 @@ async def generate(
         raise _invalid("prompt", "プロンプトを入れてください")
     if len(prompt) > MAX_PROMPT:
         raise _invalid("prompt", f"プロンプトは {MAX_PROMPT} 文字までです")
+    running = _Running(settings)
+    negative_prompt = (negative_prompt or "").strip() or None
+    if negative_prompt and not running.caps.negative_prompt:
+        raise _invalid("negative_prompt", f"{running.caps.name} はネガティブプロンプトを使えません")
+    steps, cfg_scale = running.sampling(steps, cfg_scale)
     ids = list(ref_image_ids or [])
     files = [f for f in (ref_images or []) if f.filename or f.size]
     if len(ids) + len(files) > MAX_REF_IMAGES:
@@ -166,16 +224,16 @@ async def generate(
     if size == AUTO_SIZE:
         size = auto_size(refs) if refs else DEFAULT_SIZE  # type: ignore[arg-type]
 
-    defaults = model_defaults(current_model(settings.VLLM_INFO_FILE, settings.VLLM_URL))
     params = {
         "prompt": prompt,
         "prompt_ja": (prompt_ja or "").strip() or None,
         "negative_prompt": negative_prompt or None,
         "size": size,
         "n": n,
-        "steps": steps if steps is not None else defaults.steps,
-        "cfg_scale": cfg_scale if cfg_scale is not None else defaults.cfg_scale,
+        "steps": steps,
+        "cfg_scale": cfg_scale,
         "seed": seed,
+        **running.params(),
     }
     job = await create_job(
         db, user, kind=JobKind.GENERATE, params=params, ref_image_ids=[r.id for r in refs], total=n
@@ -222,6 +280,8 @@ async def edit(
         raise _edit_error(e) from None
     if len(instruction) > MAX_PROMPT:
         raise _invalid("instruction", f"指示は {MAX_PROMPT} 文字までです")
+    running = _Running(settings)
+    steps, cfg_scale = running.sampling(steps, cfg_scale)
 
     source = await get_own_image(db, user, source_image_id)
     if source.kind == ImageKind.MARK:
@@ -251,17 +311,17 @@ async def edit(
     elif mark_data is not None:
         ignored_mark = await asyncio.to_thread(has_strokes, mark_data, source_size)
 
-    defaults = model_defaults(current_model(settings.VLLM_INFO_FILE, settings.VLLM_URL))
     params = {
-        "prompt": build_prompt(method, instruction),
+        "prompt": model_edit_prompt(build_prompt(method, instruction), running.caps.model_type),
         "method": method,
         "instruction": instruction,
         "instruction_ja": (instruction_ja or "").strip() or None,
         "size": edit_size(*source_size),
         "n": 1,
-        "steps": steps if steps is not None else defaults.steps,
-        "cfg_scale": cfg_scale if cfg_scale is not None else defaults.cfg_scale,
+        "steps": steps,
+        "cfg_scale": cfg_scale,
         "seed": seed,
+        **running.params(),
     }
     job = await create_job(
         db,
@@ -303,6 +363,7 @@ async def describe(
       （渡した画像ごとに 1 行。同じ文）。`truncated` は usage.completion_tokens >= max_tokens
     - 送る画像は 1024×1024 相当まで縮める（vLLM 側と同じ）
     """
+    _Running(settings).require_text_generation()
     ids = list(image_ids or [])
     files = [f for f in (images or []) if f.filename or f.size]
     if not ids and not files:
@@ -337,6 +398,7 @@ async def translate(
     request: Request, body: TranslateIn, user: CurrentUser, db: DbSession, settings: AppSettings
 ) -> JobAccepted:
     """翻訳を受け付ける（JSON `{text, target: "en"|"ja"}`）。訳文はジョブの `result.text`。"""
+    _Running(settings).require_text_generation()
     text = body.text.strip()
     if not text:
         raise _invalid("text", "訳す文を入れてください")
@@ -355,6 +417,18 @@ async def retry(
     old = await get_own_job(db, user, job_id)
     if old.status not in (JobStatus.FAILED, JobStatus.CANCELLED):
         raise ApiError(409, "not_retryable", "失敗か取り消したジョブだけやり直せます")
+    running = _Running(settings)
+    old_type = (old.params or {}).get("model_type") or "qwen"
+    if old.kind in (JobKind.DESCRIBE, JobKind.TRANSLATE):
+        running.require_text_generation()
+    elif old_type != running.caps.model_type:
+        raise ApiError(
+            409,
+            "model_changed",
+            f"このジョブは {capabilities(old_type).name} で受け付けたものです。"
+            f"いまは {running.caps.name} が"
+            "動いているので、同じ条件ではやり直せません。作り直してください",
+        )
     await ensure_capacity(db, user, settings)
     refs = await get_own_images(db, user, list(old.ref_image_ids or []))
     if old.source_image_id is not None:

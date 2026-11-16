@@ -20,6 +20,7 @@ from app.db.base import new_id
 from app.db.enums import ImageKind
 from app.db.models import Image, User
 from app.files.store import FileStore, StoredImage, normalize_upload
+from app.service.server import model_display
 
 
 class ImageOut(BaseModel):
@@ -45,6 +46,10 @@ class ImageOut(BaseModel):
     # 編集の結果だけ（whole / mark と、利用者の指示。送ったプロンプトは prompt）
     edit_method: str | None = None
     edit_instruction: str | None = None
+    # 作ったモデル（#92 より前の画像とアップロード・印は null）。model_label は表示用の名前
+    model: str | None = None
+    model_type: str | None = None
+    model_label: str | None = None
     # 編集の元（系譜）
     parent_image_id: uuid.UUID | None
     favorite: bool
@@ -74,6 +79,9 @@ class ImageOut(BaseModel):
             cfg_scale=image.cfg_scale,
             edit_method=image.edit_method,
             edit_instruction=image.edit_instruction,
+            model=image.model,
+            model_type=image.model_type,
+            model_label=model_display(image.model, image.model_type),
             parent_image_id=image.parent_image_id,
             favorite=image.favorite,
             created_at=image.created_at,

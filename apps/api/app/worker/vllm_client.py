@@ -35,6 +35,8 @@ from qwen_image_core import RefImage
 
 from app.db.enums import JobErrorKind
 
+# 既定のモデル名（Qwen-Image-2.1）。MiniMax-H3-Image などは呼び出し側が渡す
+# （service/server.py の served_model）
 MODEL = "Qwen/Qwen-Image-2.1"
 
 IMAGE_TIMEOUT = 30 * 60.0
@@ -187,21 +189,27 @@ class VllmClient:
         size: str,
         seed: int,
         steps: int,
-        cfg_scale: float,
+        cfg_scale: float | None,
         negative_prompt: str | None,
+        model: str = MODEL,
     ) -> dict[str, Any]:
-        """generations / edits に送る値（imagegen.request_image と同じ）。"""
+        """generations / edits に送る値（imagegen.request_image と同じ）。
+
+        `cfg_scale` が None なら `true_cfg_scale` を送らない（MiniMax-H3-Image は CFG を蒸留済みで、
+        CFG の値を受け付けない）。
+        """
         body: dict[str, Any] = {
-            "model": MODEL,
+            "model": model,
             "prompt": prompt,
             "size": size,
             "n": 1,
             "seed": seed,
             "num_inference_steps": steps,
-            "true_cfg_scale": cfg_scale,
             "response_format": "b64_json",
             "output_format": "png",
         }
+        if cfg_scale is not None:
+            body["true_cfg_scale"] = cfg_scale
         if negative_prompt:
             body["negative_prompt"] = negative_prompt
         return body
@@ -230,9 +238,10 @@ class VllmClient:
         size: str,
         seed: int,
         steps: int,
-        cfg_scale: float,
+        cfg_scale: float | None,
         negative_prompt: str | None = None,
         images: Sequence[RefImage] | None = None,
+        model: str = MODEL,
     ) -> ImageResult:
         """1 枚作る。参考画像があれば edits、無ければ generations（imagegen.request_image）。"""
         body = self.image_body(
@@ -242,6 +251,7 @@ class VllmClient:
             steps=steps,
             cfg_scale=cfg_scale,
             negative_prompt=negative_prompt,
+            model=model,
         )
         if images:
             return await self.edits(body, images)

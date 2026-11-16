@@ -43,9 +43,15 @@ from app.db.enums import ImageKind, JobErrorKind, JobKind, JobStatus
 from app.db.models import Description, Image, ImageRef, Job, Translation
 from app.db.session import Database
 from app.files.store import FileStore, inspect_image, shrink_for_describe
-from app.service.edit import EditInputError, EditPayload, compose_edit
+from app.service.edit import EditInputError, EditPayload, compose_edit, model_edit_prompt
 from app.service.images import get_own_images_for, to_ref_images
 from app.service.jobs import broadcast, utcnow
+from app.service.server import (
+    DEFAULT_MODEL_TYPE,
+    ModelCapabilities,
+    capabilities,
+    current_model_type,
+)
 from app.worker.events import EventBus
 from app.worker.vllm_client import VllmClient, VllmError
 
@@ -261,8 +267,25 @@ class JobWorker:
 
     # ------------------------------------------------------------ generate
 
+    def _job_capabilities(self, job: Job) -> ModelCapabilities:
+        """ジョブを受け付けたときのモデル種別のできること（#92）。
+
+        受け付けた後にサーバーのモデル種別が替わっていたら、送っても受け付けられないので失敗にする
+        （server.json が無いコンテナ起動では確かめない）。
+        """
+        mt = (job.params or {}).get("model_type") or DEFAULT_MODEL_TYPE
+        now = current_model_type(self.settings.VLLM_INFO_FILE, self.settings.VLLM_URL)
+        if now is not None and now != mt:
+            raise VllmError(
+                JobErrorKind.INVALID,
+                f"受け付けた後に、サーバーのモデルが {capabilities(now).name} に替わりました。"
+                "もう一度作り直してください",
+            )
+        return capabilities(mt)
+
     async def _generate(self, job: Job) -> None:
         p: dict[str, Any] = job.params
+        caps = self._job_capabilities(job)
         try:
             async with self.database.session() as s:
                 refs_rows = await get_own_images_for(s, job.user_id, job.ref_image_ids or [])
@@ -283,9 +306,10 @@ class JobWorker:
                 size=p["size"],
                 seed=seed,
                 steps=p["steps"],
-                cfg_scale=p["cfg_scale"],
-                negative_prompt=p.get("negative_prompt"),
+                cfg_scale=p["cfg_scale"] if caps.adjustable_sampling else None,
+                negative_prompt=p.get("negative_prompt") if caps.negative_prompt else None,
                 images=refs,
+                model=caps.served_model,
             )
             vllm_seconds += res.seconds
             if isinstance(res.metrics.get("peak_memory_mb"), int | float):
@@ -340,6 +364,8 @@ class JobWorker:
                         "size": p.get("size"),
                         "steps": p.get("steps"),
                         "cfg_scale": p.get("cfg_scale"),
+                        "model": p.get("model"),
+                        "model_type": p.get("model_type") or DEFAULT_MODEL_TYPE,
                         # edit は送ったプロンプト・指示・元画像などで上書きする
                         **(fields or {}),
                     },
@@ -367,6 +393,7 @@ class JobWorker:
 
     async def _edit(self, job: Job) -> None:
         p: dict[str, Any] = job.params
+        caps = self._job_capabilities(job)
         if job.source_image_id is None:
             raise VllmError(JobErrorKind.INVALID, "編集の元画像がありません")
         ids = [job.source_image_id, *([job.mark_image_id] if job.mark_image_id else [])]
@@ -390,14 +417,16 @@ class JobWorker:
         if await self._is_cancel_requested(job.id):
             raise JobCancelled
         seed = pick_seed(p.get("seed"), 0)
+        prompt = model_edit_prompt(payload.prompt, caps.model_type)
         res = await self._client().generate_image(
-            payload.prompt,
+            prompt,
             size=payload.size,
             seed=seed,
             steps=p["steps"],
-            cfg_scale=p["cfg_scale"],
+            cfg_scale=p["cfg_scale"] if caps.adjustable_sampling else None,
             negative_prompt=None,
             images=[payload.ref()],
+            model=caps.served_model,
         )
         peak = res.metrics.get("peak_memory_mb")
         await self._save_generated(
@@ -410,7 +439,7 @@ class JobWorker:
             peak if isinstance(peak, int | float) else None,
             kind=ImageKind.EDITED,
             fields={
-                "prompt": payload.prompt,
+                "prompt": prompt,
                 "prompt_ja": p.get("instruction_ja"),
                 "size": payload.size,
                 "edit_method": p["method"],
