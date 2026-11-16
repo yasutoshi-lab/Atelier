@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # OpenAI 互換サーバー（/v1/images/generations）を起動する。
 # モデル種別は --model-type（環境変数 ATELIER_MODEL_TYPE）で選ぶ。qwen（Qwen-Image-2.1。既定）か minimax（MiniMax-H3-Image。#136）。
-# minimax は、プラグインでは GGUF を読めるようになった（#91）が、このスクリプトの対応（#92）まで起動できないので、理由を出して止まる。
+# minimax は DiT・TE とも GGUF で読む（プラグインの h3_gguf.py、#91）。6 ステップ固定で CFG・ネガティブプロンプトは使えない。
 # qwen のモデル（DiT の GGUF）は既定で Turbo 版。UC 版にするときは環境変数 QWEN_MODEL=uc を設定する。
 # 量子化（DiT・TE）とオフロード方式は scripts/autoconfig.py が、環境変数 QWEN_MODE（accuracy / balance。既定 balance）の
 # 予算（RAM・VRAM の総容量の割合）に収まるものの中から、画質のもっとも高いものを選ぶ（#103）。収まるものが無ければ止まる。
@@ -71,15 +71,20 @@ if [[ -n ${QWEN_TRANSFORMER_DIR:-} ]]; then
 else
   ARGS=(--host "$HOST" --port "$PORT"
     --diffusion-quantization-config "{\"method\":\"gguf\",\"gguf_model\":\"${GGUF}\"}"
-    --vae-use-tiling --max-num-seqs 1)
+    --max-num-seqs 1)
+  # VAE のタイル分割は Qwen-Image-2.1 の指定（MiniMax-H3-Image の VAE は自前でタイルに分けてデコードする）
+  [[ $MODEL_TYPE == qwen ]] && ARGS+=(--vae-use-tiling)
 fi
 [[ -n "$OFFLOAD_CONFIG" ]] && ARGS+=(--diffusion-offload-config "$OFFLOAD_CONFIG")
 # text と参考画像の K/V（プレフィックスの KV キャッシュ。全層ぶんを VRAM に置く）の持ち方。
 # auto=BF16、fp8_v=V だけ FP8、fp8=K と V を FP8。VRAM 16 GB・full-layer で収まる参考画像は auto 1 枚、fp8_v 2 枚、fp8 3 枚（2026-11-06）。
 # 既定は fp8_v（BF16 との差は PSNR 43 dB 前後で、見た目は変わらない）
-PREFIX_KV=${QWEN_PREFIX_KV:-fp8_v}
-[[ "$PREFIX_KV" != auto ]] && ARGS+=(--stage-overrides "{\"0\":{\"extras\":{\"prefix_kv_cache_dtype\":\"${PREFIX_KV}\"}}}")
-echo "[serve] prefix_kv=${PREFIX_KV}" >&2
+# Qwen-Image-2.1 の DiT の設定なので、MiniMax-H3-Image では付けない
+if [[ $MODEL_TYPE == qwen ]]; then
+  PREFIX_KV=${QWEN_PREFIX_KV:-fp8_v}
+  [[ "$PREFIX_KV" != auto ]] && ARGS+=(--stage-overrides "{\"0\":{\"extras\":{\"prefix_kv_cache_dtype\":\"${PREFIX_KV}\"}}}")
+  echo "[serve] prefix_kv=${PREFIX_KV}" >&2
+fi
 # vLLM に足す引数（空白区切り）。複数 GPU の並列化（doc/setup.md「GPU が複数あるとき」）などに使う。
 # 例: QWEN_SERVE_ARGS="--usp 2"。使う GPU は CUDA_VISIBLE_DEVICES で選ぶ
 if [[ -n ${QWEN_SERVE_ARGS:-} ]]; then

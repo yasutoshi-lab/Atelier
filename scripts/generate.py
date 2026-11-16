@@ -80,7 +80,7 @@ def parse_args() -> argparse.Namespace:
         help="オフロード方式。none=全部 GPU、te-layer=text encoder を層単位で CPU から流す、"
         "full-layer=DiT も層単位で流す（VRAM 8 GB 級向け。遅い）。既定は端末に合わせて自動",
     )
-    p.add_argument("--no-vae-tiling", action="store_true", help="VAE のタイル分割デコードを無効化する")
+    p.add_argument("--no-vae-tiling", action="store_true", help="VAE のタイル分割デコードを無効化する（qwen のみ）")
     p.add_argument("--enforce-eager", action="store_true", help="torch.compile と CUDA Graph を無効化する")
     p.add_argument("--run-name", default=None, help="出力ディレクトリ名に付ける任意のラベル")
     p.add_argument("--output-root", type=Path, default=PROJECT_ROOT / "outputs")
@@ -100,6 +100,14 @@ def parse_args() -> argparse.Namespace:
     args.base_model = args.base_model or mt.base_repo
     args.steps = model.steps if args.steps is None else args.steps
     args.cfg_scale = model.cfg_scale if args.cfg_scale is None else args.cfg_scale
+    if mt.key == "minimax":
+        # PDD（6 本の出力ヘッド）と CFG の蒸留のため、ステップ数・CFG・ネガティブプロンプト・枚数は変えられない
+        if (args.steps, args.cfg_scale) != (model.steps, model.cfg_scale):
+            sys.exit(f"MiniMax-H3-Image は {model.steps} ステップ・CFG なし（--cfg-scale 1.0）だけで動きます")
+        if args.negative_prompt:
+            sys.exit("MiniMax-H3-Image はネガティブプロンプトを使えません")
+        if args.num_images != 1:
+            sys.exit("MiniMax-H3-Image は 1 回に 1 枚だけ作ります（--num-images 1）")
     # 量子化（DiT・TE）とオフロード方式は、QWEN_MODE（既定 balance）の予算の中から選ぶ（#103）
     pick = autoconfig.choose(
         autoconfig.detect_or_exit(), args.quant, args.offload, local_only=args.gguf is None, model=args.model
@@ -183,8 +191,9 @@ def build_omni(args: argparse.Namespace) -> Any:
     kwargs: dict[str, Any] = {
         "model": resolve_base_model(args.base_model, args.model),
         "quantization_config": {"method": "gguf", "gguf_model": args.gguf},
-        "vae_use_tiling": not args.no_vae_tiling,
     }
+    if args.model_type == "qwen":
+        kwargs["vae_use_tiling"] = not args.no_vae_tiling
     offload_config = autoconfig.MODE_OFFLOAD_CONFIG[args.offload]
     if offload_config is not None:
         kwargs["diffusion_offload_config"] = offload_config

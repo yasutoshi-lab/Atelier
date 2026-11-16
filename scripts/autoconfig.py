@@ -9,7 +9,7 @@
 
 qwen の版は、環境変数 ``QWEN_MODEL``（``turbo`` / ``uc``）か ``--model`` で切り替えられる。
 見積もりに使う部品の大きさと係数、画質の表、ベースモデルはモデル種別ごとに持つ（``ModelType``）。
-MiniMax-H3-Image の係数は実測前の仮の値で、サーバーは起動スクリプトの対応（#92）まで起動できない。
+MiniMax-H3-Image の係数は実測前の仮の値（#95 で実測して直す）。
 
 DiT の量子化・text encoder（TE）の量子化・オフロード方式の組み合わせごとに、必要な VRAM と RAM を見積もり、
 ``--mode``（環境変数 ``QWEN_MODE``）の予算に収まるものの中から、画質のもっとも高いものを選ぶ（#103）。
@@ -447,7 +447,6 @@ MODEL_TYPES: dict[str, ModelType] = {
     # 埋め込み・出力（3,111,669,760）、ビジョン部（mmproj-F16。27 層 823,725,504 と、層以外 373,048,832）。
     # DiT は 50 層で、層の大きさは 2 倍ほどばらつく（BF16 で 0.77〜1.54 GB。平均 0.81 GB）。層以外は 69,976,928。
     # **作業領域と RAM の係数は、まだ測っていない仮の値**（qwen の実測の値に、TE・VAE の大きさの違いを足したもの）。#95 で実測して直す。
-    # プラグインは GGUF を読める（#91）が、serve.sh などの起動の対応（#92）まで、サーバーは起動できない
     "minimax": ModelType(
         "minimax",
         "MiniMax-H3-Image",
@@ -485,7 +484,6 @@ MODEL_TYPES: dict[str, ModelType] = {
         },
         # H3 の TE（Qwen3-VL-32B を 50 層で切ったもの）は文章を生成できない
         describe=False,
-        serve_note="MiniMax-H3-Image のサーバーは、起動スクリプトとアプリの対応（#92）の後に起動できるようになります（手動で試すときは bench/h3_gguf/run.sh）",
     ),
 }
 DEFAULT_MODEL_TYPE = "qwen"
