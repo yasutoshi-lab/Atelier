@@ -120,7 +120,7 @@ measure() {
     echo "== 計測 $plan（ユーザーのサービス $UNIT.service、MemoryHigh=$MEM_HIGH MemoryMax=$MEM_MAX MemorySwapMax=$MEM_SWAP_MAX）"
     trap 'echo; echo "止めるには systemctl --user stop $UNIT.service。再開は同じ --date で bench/run.sh"; exit 130' INT
     systemd-run --user --wait --pipe --quiet --unit="$UNIT" -p WorkingDirectory="$PWD" -p MemoryHigh="$MEM_HIGH" \
-      -p MemoryMax="$MEM_MAX" -p MemorySwapMax="$MEM_SWAP_MAX" "${envs[@]}" "${cmd[@]}" 2>&1 | tee -a "$RAW/measure.log" || true
+      -p MemoryMax="$MEM_MAX" -p MemorySwapMax="$MEM_SWAP_MAX" -p OOMPolicy=continue "${envs[@]}" "${cmd[@]}" 2>&1 | tee -a "$RAW/measure.log" || true
     trap - INT
   else
     systemctl is-active -q "$UNIT" && die "ユニット $UNIT がすでに動いています（止めるには sudo systemctl stop $UNIT）"
