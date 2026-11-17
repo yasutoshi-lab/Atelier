@@ -30,8 +30,10 @@ UC 版は配布元に text encoder と VAE が無いので、どちらもベー�
 - MiniMax-H3-Image の text encoder は Qwen3-VL-32B を 50 層で切ったもの（BF16 で 51.9 GB）で、DiT は 50 層（BF16 で 40.3 GB）。
   部品の大きさは、公開している GGUF のテンソル一覧から数えた。DiT の層は大きさが 2 倍ほどばらつくので、full-layer で GPU に置く 2 層分は
   大きい層で見積もる
-- **MiniMax-H3-Image の作業領域と RAM の係数は、まだ測っていない仮の値**（Qwen-Image-2.1 の実測の値に、text encoder・VAE の大きさの違いを足したもの）。
-  一般向けの GPU で測って直す（#95）
+- MiniMax-H3-Image の full-layer の RAM は、RTX 3060 12GB・RAM 48GB の実測に合わせた（#95）。ロード時のピークが積み上げより 3.0〜5.3 GiB 多く、
+  DiT・TE の大きさに比例しなかったので、最大の差を切り上げて固定の補正にした。VRAM の見積もりは実測より 1.8〜2.3 GiB 多い（安全側なので据え置き）。
+  作業領域と te-layer の RAM の係数は、まだ測っていない仮の値（Qwen-Image-2.1 の実測の値に、text encoder・VAE の大きさの違いを足したもの）
+- この係数では、RAM 48GB の端末は accuracy でしか MiniMax-H3-Image を動かせない（balance の予算 28.1 GiB に、いちばん小さい組も収まらない）
 - 画質の表は、#89 の sd.cpp での評価（DiT・TE とも BF16 の画像を基準にした PSNR）。同じ量子化のペアの実測との差は −1.8〜+2.1 dB で、順位は同じ
 - MiniMax-H3-Image の text encoder は文章を生成できないので、説明文と翻訳は使えない
 - MiniMax-H3-Image の DiT・TE は、プラグインが GGUF から読む（[下](#minimax-h3-image-の-gguf-を読むところ)、#91）。`serve.sh` は、Qwen-Image-2.1 だけの指定
@@ -165,8 +167,8 @@ VRAM が 8 GB を切る端末では、収まる組み合わせが無いとして
 ## vLLM-Omni へのパッチ
 
 vLLM-Omni（0.32.0。2026-11-16 からは MiniMax-H3-Image に対応した main の `fc308a7`。#90）は Qwen-Image-2.1 の GGUF にも、te-layer・full-layer の構成にも対応していない。
-`fc308a7` でも下の 8 点の状況は変わっておらず、パッチはどれもそのまま要る（パッチを当てる関数・クラスの名前と引数も変わっていない）。最初は vLLM-Omni 標準の、部品を丸ごと入れ替える
-オフロードを試したが、初期化の途中で GPU の 15.5 GB を使い切って止まった。`plugin/qwen21_gguf_patch` はそこを補う（vllm-gguf-plugin の不具合・未対応 3 点を含めて 7 点。ほかに、指定したときだけ働く 1 点）。
+`fc308a7` でも下の 9 点の状況は変わっておらず、パッチはどれもそのまま要る（パッチを当てる関数・クラスの名前と引数も変わっていない）。最初は vLLM-Omni 標準の、部品を丸ごと入れ替える
+オフロードを試したが、初期化の途中で GPU の 15.5 GB を使い切って止まった。`plugin/qwen21_gguf_patch` はそこを補う（vllm-gguf-plugin の不具合・未対応 3 点を含めて 8 点。ほかに、指定したときだけ働く 1 点）。
 site-packages は書き換えず、`vllm.general_plugins` のエントリポイントとして全プロセスで読み込ませている。
 
 - **初期化を CPU で行う。** 2.1 のパイプラインは、オフロードを指定しても text encoder と VAE を初期化の時点で GPU に載せるため、
@@ -177,6 +179,7 @@ site-packages は書き換えず、`vllm.general_plugins` のエントリポイ�
   この一覧に `gguf` が無い。そのままだと BF16 の text encoder に GGUF 用の重みの枠が作られ、
   `Following weights were not initialized from checkpoint` で失敗する
 - **層単位オフロードで重みの先頭を 256 バイト境界に揃える。** 下の「full-layer が落ちた原因」を参照
+- **層単位オフロードの CPU 側の領域を、大きさどおりに pin する。** 下の「層単位オフロードで RAM が膨らんだ原因」を参照
 - **量子化方式が混在する q・k・v の出力を正しい軸で連結する。** 下の「Q5_K_M・Q4_K_M が落ちた原因」を参照
 - **ComfyUI 形式の GGUF を読めるようにする。** テンソル名の `model.diffusion_model.` を外し、Q8_0 などに量子化された 1 次元の重み（RMSNorm）を
   BF16 に戻す。abenzerps の Turbo 版がこの形式。[UC 版と Turbo 版の比較](turbo-compare.md) を参照
@@ -294,6 +297,22 @@ te-layer では起きない。
 パッチは、詰めるときに各重みの開始位置を 256 バイト境界まで進める。環境変数 `QWEN21_LAYERWISE_ALIGN=0` で外せる。
 同じ条件（Q8_0・512×512・4 ステップ）で外すと落ち、付けると通ることを確かめた。full-layer の画像は te-layer の画像とほぼ一致する
 （512×512・20 ステップ・seed 42 で画素の平均差 0.90、PSNR 41.2 dB）。
+
+## 層単位オフロードで RAM が膨らんだ原因
+
+MiniMax-H3-Image を RTX 3060 12GB・RAM 48GB で測ったとき（#95）、full-layer の組が、DiT を層単位オフロードに移す途中で
+計測の RAM 上限（41 GiB）を超えて止まった。重みが計 21.5 GB の DiT IQ3_S × TE IQ3_S でも 41 GiB を超え、それより大きい
+DiT Q4_K_M × TE IQ3_S（25.5 GB）は上限の手前（40.4 GiB）で動くという、大きさと逆の結果だった。
+
+層単位オフロードは、1 層分の重みを詰める CPU 側の領域を `torch.empty(..., pin_memory=True)` で取る。PyTorch の pinned memory の割り当て
+（`CachingHostAllocator`）は、大きさを 2 の累乗に切り上げる。たとえば 130 MiB の層は 256 MiB を使う。層の大きさが 2 の累乗を少し
+超えるモデルほど、RAM を 2 倍近く使う。
+
+パッチは、普通に取った領域を `cudaHostRegister` で pin し、大きさどおりにする。PyTorch からも pinned として扱われ（`is_pinned()` が真）、
+GPU への非同期の転送もそのまま使える。登録した領域はサーバーが終わるまで使うので、登録は解除しない。環境変数 `QWEN21_PIN_REGISTER=0` で外せる。
+修正後は、DiT IQ3_S × TE IQ3_S が 34.7 GiB、DiT Q4_K_M × TE IQ3_S が 36.1 GiB（いずれもロード時のピーク）で動いた。
+Qwen-Image-2.1 の te-layer・full-layer も同じ処理を通るので、RAM は減る方向に変わるはず（測り直していないので推測）。見積もりの係数は
+修正前の実測のままなので、多めに見積もる。
 
 ## Q5_K_M・Q4_K_M が落ちた原因
 

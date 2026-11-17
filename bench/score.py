@@ -290,6 +290,9 @@ def main() -> None:
         # measure.py と同じく、H3 は H3 用の条件で測っている
         CONDITIONS.clear()
         CONDITIONS.update(H3_CONDITIONS)
+        # measure.py が実行時に入れる値（モデルのステップ数・CFG なし）
+        for cond in CONDITIONS.values():
+            cond["steps"], cond["cfg"] = autoconfig.get_model(MODEL).steps, None
     env = json.loads((a.out / "env.json").read_text())
     runs, skipped = [], list(plan["skipped"])
     for item in plan["runs"]:
