@@ -50,7 +50,8 @@ from app.service.server import (
     DEFAULT_MODEL_TYPE,
     ModelCapabilities,
     capabilities,
-    current_model_type,
+    model_type_of,
+    running_info,
 )
 from app.worker.events import EventBus
 from app.worker.vllm_client import VllmClient, VllmError
@@ -267,14 +268,18 @@ class JobWorker:
 
     # ------------------------------------------------------------ generate
 
-    def _job_capabilities(self, job: Job) -> ModelCapabilities:
+    async def _job_capabilities(self, job: Job) -> ModelCapabilities:
         """ジョブを受け付けたときのモデル種別のできること（#92）。
 
         受け付けた後にサーバーのモデル種別が替わっていたら、送っても受け付けられないので失敗にする
-        （server.json が無いコンテナ起動では確かめない）。
+        （動いているモデルが分からないときは確かめない）。
+        つなぎ先が別の端末の vLLM でも同じように読む（#141）。
         """
         mt = (job.params or {}).get("model_type") or DEFAULT_MODEL_TYPE
-        now = current_model_type(self.settings.VLLM_INFO_FILE, self.settings.VLLM_URL)
+        info = await running_info(
+            self._client(), self.settings.VLLM_INFO_FILE, self.settings.VLLM_URL
+        )
+        now = model_type_of(info)
         if now is not None and now != mt:
             raise VllmError(
                 JobErrorKind.INVALID,
@@ -285,7 +290,7 @@ class JobWorker:
 
     async def _generate(self, job: Job) -> None:
         p: dict[str, Any] = job.params
-        caps = self._job_capabilities(job)
+        caps = await self._job_capabilities(job)
         try:
             async with self.database.session() as s:
                 refs_rows = await get_own_images_for(s, job.user_id, job.ref_image_ids or [])
@@ -393,7 +398,7 @@ class JobWorker:
 
     async def _edit(self, job: Job) -> None:
         p: dict[str, Any] = job.params
-        caps = self._job_capabilities(job)
+        caps = await self._job_capabilities(job)
         if job.source_image_id is None:
             raise VllmError(JobErrorKind.INVALID, "編集の元画像がありません")
         ids = [job.source_image_id, *([job.mark_image_id] if job.mark_image_id else [])]

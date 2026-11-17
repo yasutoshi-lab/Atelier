@@ -45,9 +45,10 @@ async def test_status_minimax(client, user, mock_vllm: MockVllm, settings) -> No
 
 
 async def test_status_qwen_and_old_server_json(client, user, mock_vllm: MockVllm, settings) -> None:
-    # server.json が無ければ qwen とみなす（コンテナ起動）
+    # server.json が無ければ、/v1/models のモデル名から決める（コンテナ起動。#141）
     st = (await client.get("/api/server/status")).json()
-    assert st["model_type"] is None and st["capabilities"]["model_type"] == "qwen"
+    assert st["model_type"] == "qwen" and st["model"] is None
+    assert st["capabilities"]["model_type"] == "qwen"
     assert st["capabilities"]["text_generation"] is True
     # model_type の無い古い server.json は、版から決める
     write_info(settings, mock_vllm, "uc", None)
@@ -144,13 +145,13 @@ async def test_model_changed_after_accept(settings, mock_vllm: MockVllm, databas
         id=uuid.uuid4(), kind=JobKind.GENERATE, params={"model": "turbo", "model_type": "qwen"}
     )
     try:
-        worker._job_capabilities(job)
+        await worker._job_capabilities(job)
     except VllmError as e:
         assert "MiniMax-H3-Image に替わりました" in e.message
     else:
         raise AssertionError("VllmError にならなかった")
     job.params = {"model": "h3", "model_type": "minimax"}
-    assert worker._job_capabilities(job).served_model == "MiniMaxAI/MiniMax-H3-Image"
+    assert (await worker._job_capabilities(job)).served_model == "MiniMaxAI/MiniMax-H3-Image"
 
 
 async def test_retry_across_model_types(client, user, mock_vllm: MockVllm, settings, db) -> None:

@@ -31,6 +31,7 @@ from app.config import Settings
 from app.core.security import SESSION_COOKIE
 from app.db.models import Job, User
 from app.db.session import Database
+from app.service.server import clear_remote_info
 from app.worker.queue import JobWorker
 from tests.conftest import ORIGIN, TEST_SECRET
 from tests.mock_vllm import MockVllm
@@ -45,6 +46,8 @@ def mock_vllm_server() -> AsyncIterator[MockVllm]:
 @pytest.fixture
 def mock_vllm(mock_vllm_server: MockVllm) -> MockVllm:
     mock_vllm_server.state.reset()
+    # つなぎ先から読んだモデルの情報（5 秒使い回す）を、テストごとに捨てる（#141）
+    clear_remote_info()
     return mock_vllm_server
 
 

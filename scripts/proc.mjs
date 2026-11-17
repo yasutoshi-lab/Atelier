@@ -171,16 +171,30 @@ export function stopDb() {
 export async function noticeVllm(tag, url) {
   const state = await vllmState(url);
   if (state === "ready") {
-    log(tag, `vLLM（${url}）は ready です`);
+    const info = await vllmInfo(url);
+    const model = info ? ` · ${[info.model_type, info.model, info.quant, info.offload].filter(Boolean).join(" · ")}` : "";
+    log(tag, `vLLM（${url}）は ready です${model}`);
     return;
   }
   log(
     tag,
     [
       `vLLM（${url}）は${state === "stopped" ? "動いていません" : "読み込み中です"}。画面と DB は動きますが、生成のジョブは失敗します。`,
-      "起こすときは別の端末で ./setup.sh --background を実行してください（GPU を使います）。",
+      "この端末で動かすときは、別のターミナルで ./setup.sh --background を実行してください（GPU を使います）。",
+      "別の端末の vLLM につなぐときは、その端末で起動し、SSH のポートフォワードがつながっているかを確かめてください" +
+        "（doc/setup.md「vLLM を別の端末で動かす」）。",
     ].join("\n"),
   );
+}
+
+/** vLLM の起動の構成（プラグインの GET /v1/atelier/server。#141）。読めなければ null。 */
+export async function vllmInfo(url) {
+  try {
+    const res = await fetch(new URL("/v1/atelier/server", url), { signal: AbortSignal.timeout(2000) });
+    return res.ok ? await res.json() : null;
+  } catch {
+    return null;
+  }
 }
 
 /** 画面の URL（localhost と LAN）を出す。 */

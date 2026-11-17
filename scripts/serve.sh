@@ -103,5 +103,7 @@ info = {"pid": int(pid), "port": int(port), "model_type": model_type, "model": m
         "started": time.strftime("%Y-%m-%d %H:%M:%S")}
 json.dump(info, open("logs/server.json", "w"), ensure_ascii=False, indent=1)
 PY
+# 書いた構成は、vLLM 自身も GET /v1/atelier/server で返す（アプリを別の端末で動かすとき用。プラグインの server_info.py、#141）
+export ATELIER_SERVER_INFO="$PWD/logs/server.json"
 # 受け付けるモデル名は、モデル種別のベースモデルの名前（qwen は Qwen/Qwen-Image-2.1）
 exec .venv/bin/vllm serve "$BASE" --omni --served-model-name "$BASE_REPO" "${ARGS[@]}"

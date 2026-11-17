@@ -6,12 +6,23 @@
   PID が生きている）なら loading、そうでなければ stopped
 - コンテナ起動では server.json が無いので、`/health` と `/v1/models` だけで判定する
   （model・quant・offload・started は null）
+
+動いているモデル（モデル種別・版・量子化など）は、次の順で読む（`running_info`。#141）:
+
+1. この端末の `logs/server.json` が、つなぎ先のサーバーのもの（ポートが同じで PID が生きている）
+   なら、それ
+2. つなぎ先の `GET /v1/atelier/server`（プラグインが返す server.json の中身）。vLLM を別の端末で
+   動かし、SSH のポートフォワードなどでつないでいるときはこちら
+3. どちらも無ければ `GET /v1/models` のモデル名からモデル種別だけ（MiniMax-H3-Image なら版も h3）
+
+2・3 は HTTP なので、同じつなぎ先には REMOTE_INFO_TTL 秒の間、前の結果を使う。
 """
 
 from __future__ import annotations
 
 import json
 import os
+import time
 from pathlib import Path
 from typing import Any, Literal
 from urllib.parse import urlparse
@@ -158,6 +169,48 @@ def capabilities(model_type: str | None) -> ModelCapabilities:
     return MODEL_TYPE_CAPS.get(model_type or "", MODEL_TYPE_CAPS[DEFAULT_MODEL_TYPE])
 
 
+# つなぎ先から読んだモデルの情報を使い回す秒数
+# （状態は画面から 5 秒ごとに読まれ、ジョブの受付でも読む）
+REMOTE_INFO_TTL = 5.0
+_remote_info: dict[str, tuple[float, dict[str, Any] | None]] = {}
+
+
+def clear_remote_info() -> None:
+    """つなぎ先から読んだモデルの情報を捨てる（テスト用）。"""
+    _remote_info.clear()
+
+
+def model_type_from_served(models: list[str] | None) -> ModelType | None:
+    """`/v1/models` のモデル名（serve.sh の --served-model-name）からモデル種別を決める。"""
+    for caps in MODEL_TYPE_CAPS.values():
+        if models and caps.served_model in models:
+            return caps.model_type
+    return None
+
+
+async def running_info(
+    client: VllmClient, info_file: Path, url: str, *, served: list[str] | None = None
+) -> dict[str, Any] | None:
+    """動いているモデルの情報（server.json の形）。分からなければ None。
+
+    読む順はモジュールの説明のとおり。
+    """
+    info = read_info(info_file, url)
+    if info is not None:
+        return info
+    now = time.monotonic()
+    hit = _remote_info.get(url)
+    if hit is not None and now - hit[0] < REMOTE_INFO_TTL:
+        return hit[1]
+    remote = await client.server_info()
+    if remote is None:
+        t = model_type_from_served(served if served is not None else await client.models())
+        # MiniMax-H3-Image の版は h3 だけ。Qwen-Image-2.1 は Turbo 版か UC 版か分からない
+        remote = {"model_type": t, "model": "h3" if t == "minimax" else None} if t else None
+    _remote_info[url] = (now, remote)
+    return remote
+
+
 def model_display(model: str | None, model_type: str | None) -> str | None:
     """画面に出すモデルの名前（「Qwen-Image-2.1（Turbo 版）」「MiniMax-H3-Image」など）。
 
@@ -170,22 +223,21 @@ def model_display(model: str | None, model_type: str | None) -> str | None:
     return f"{name}（{label}）" if label and label != name else name
 
 
-def current_model_type(info_file: Path, url: str) -> ModelType | None:
-    return model_type_of(read_info(info_file, url))
-
-
 async def server_status(
     client: VllmClient, info_file: Path, url: str, *, queue_length: int
 ) -> ServerStatus:
     health = await client.health()
-    info = read_info(info_file, url)
+    local = read_info(info_file, url)
     if health == 200:
         state: ServerState = "ready"
-    elif health is not None or info is not None:
+    elif health is not None or local is not None:
         state = "loading"
     else:
         state = "stopped"
     served = await client.models() if state == "ready" else None
+    # 受付中なら、別の端末の vLLM でもつなぎ先から読む。
+    # 読み込み中・停止中はこの端末の server.json だけ
+    info = await running_info(client, info_file, url, served=served) if state == "ready" else local
     model = info.get("model") if info else None
     known = model if model in MODEL_DEFAULTS else None
     model_type = model_type_of(info)
