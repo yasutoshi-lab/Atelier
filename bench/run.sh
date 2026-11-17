@@ -116,11 +116,11 @@ measure() {
     # サービスはこのシェルの環境変数を引き継がないので、計測に関わるものだけを渡す
     systemctl --user reset-failed "$UNIT.service" 2>/dev/null || true
     local envs=(--setenv=HF_HUB_OFFLINE=1)
-    while IFS= read -r v; do envs+=(--setenv="$v"); done < <(env | grep -E '^(PATH|HOME|LANG|CUDA_[A-Z_]+|HF_[A-Z_]+|QWEN_[A-Z_]+|TRITON_[A-Z_]+)=')
+    while IFS= read -r v; do envs+=(--setenv="$v"); done < <(env | grep -E '^(PATH|HOME|LANG|ATELIER_MODEL_TYPE|H3_REF2|CUDA_[A-Z_]+|HF_[A-Z_]+|QWEN_[A-Z_]+|TRITON_[A-Z_]+)=')
     echo "== 計測 $plan（ユーザーのサービス $UNIT.service、MemoryHigh=$MEM_HIGH MemoryMax=$MEM_MAX MemorySwapMax=$MEM_SWAP_MAX）"
     trap 'echo; echo "止めるには systemctl --user stop $UNIT.service。再開は同じ --date で bench/run.sh"; exit 130' INT
     systemd-run --user --wait --pipe --quiet --unit="$UNIT" -p WorkingDirectory="$PWD" -p MemoryHigh="$MEM_HIGH" \
-      -p MemoryMax="$MEM_MAX" -p MemorySwapMax="$MEM_SWAP_MAX" "${envs[@]}" "${cmd[@]}" 2>&1 | tee -a "$RAW/measure.log" || true
+      -p MemoryMax="$MEM_MAX" -p MemorySwapMax="$MEM_SWAP_MAX" -p OOMPolicy=continue "${envs[@]}" "${cmd[@]}" 2>&1 | tee -a "$RAW/measure.log" || true
     trap - INT
   else
     systemctl is-active -q "$UNIT" && die "ユニット $UNIT がすでに動いています（止めるには sudo systemctl stop $UNIT）"

@@ -12,14 +12,17 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 NAME=$1; shift
 LOG="logs/${NAME}-$(date +%Y%m%d-%H%M%S).log"
+# OOMPolicy=continue: 上限に当たったとき、OOM killer が止めるのはいちばん大きいプロセス（vLLM）だけにし、
+# ユニットごとは止めない（計測では、親の measure.py が「RAM 不足で落ちた」と記録して次の組へ進める。#95）
 # 値に空白が入るもの（QWEN_SERVE_ARGS）もあるので、配列で組む
 PASS=()
-for k in ATELIER_MODEL_TYPE QWEN_MODE QWEN_OFFLOAD QWEN_QUANT QWEN_PREFIX_KV QWEN_MODEL QWEN_SERVE_ARGS QWEN_TE_GGUF QWEN_TE_QUANT CUDA_VISIBLE_DEVICES HF_HUB_CACHE HF_HOME; do
+for k in ATELIER_MODEL_TYPE H3_REF2 QWEN_MODE QWEN_OFFLOAD QWEN_QUANT QWEN_PREFIX_KV QWEN_MODEL QWEN_SERVE_ARGS QWEN_TE_GGUF QWEN_TE_QUANT CUDA_VISIBLE_DEVICES HF_HUB_CACHE HF_HOME; do
   [[ -n ${!k:-} ]] && PASS+=("--setenv=$k=${!k}")
 done
 sudo systemd-run --uid="$(id -u)" --gid="$(id -g)" --unit="$NAME" \
   -p MemoryHigh="${MEM_HIGH:-44G}" -p MemoryMax="${MEM_MAX:-48G}" -p MemorySwapMax="${MEM_SWAP_MAX:-infinity}" \
   -p WorkingDirectory="$PWD" \
+  -p OOMPolicy=continue \
   -p StandardOutput="append:$PWD/$LOG" -p StandardError="append:$PWD/$LOG" \
   --setenv=HOME="$HOME" --setenv=PATH="$PATH" --setenv=HF_HUB_OFFLINE=1 "${PASS[@]}" \
   "$@"

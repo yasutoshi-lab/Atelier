@@ -23,7 +23,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 
 import autoconfig  # noqa: E402
-from measure import CONDITIONS, SCHEMA, raw_name  # noqa: E402
+from measure import CONDITIONS, H3_CONDITIONS, SCHEMA, raw_name  # noqa: E402
 from plan import set_label, te_label  # noqa: E402
 
 THUMB = 256
@@ -208,7 +208,7 @@ def summary_md(res: dict, env: dict) -> str:
     ]
     for key, c in res["conditions"].items():
         size = next((x["scores"][key]["size"] for x in res["runs"] if key in x["scores"]), c["size"])
-        lines.append(f"| {c['label']} | {size} | {c['steps']} | {c['cfg']:g} | {len(c['prompts']) * len(c['seeds'])} |")
+        lines.append(f"| {c['label']} | {size} | {c['steps']} | {'-' if c['cfg'] is None else format(c['cfg'], 'g')} | {len(c['prompts']) * len(c['seeds'])} |")
     ref = res["reference"] or {}
     lines += ["", f"画質（PSNR・SSIM）の基準は **DiT {ref.get('quant')} × TE {te_label(ref.get('te_quant', ''))}・{ref.get('offload')}**"
               "（測った組のうち推定の画質が最も高い組）。同じプロンプト・シードの画像と比べた平均で、基準と同じ画像になったものは PSNR を出さない。",
@@ -286,6 +286,13 @@ def main() -> None:
     plan = json.loads((a.out / "plan.json").read_text())
     global MODEL
     MODEL = plan.get("model", MODEL)
+    if autoconfig.MODEL_TYPES[autoconfig.get_model(MODEL).model_type].key == "minimax":
+        # measure.py と同じく、H3 は H3 用の条件で測っている
+        CONDITIONS.clear()
+        CONDITIONS.update(H3_CONDITIONS)
+        # measure.py が実行時に入れる値（モデルのステップ数・CFG なし）
+        for cond in CONDITIONS.values():
+            cond["steps"], cond["cfg"] = autoconfig.get_model(MODEL).steps, None
     env = json.loads((a.out / "env.json").read_text())
     runs, skipped = [], list(plan["skipped"])
     for item in plan["runs"]:

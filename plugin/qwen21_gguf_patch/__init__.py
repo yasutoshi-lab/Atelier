@@ -28,6 +28,9 @@ MiniMax-H3-Image に対応した main の ``fc308a7``（vLLM 0.33.0。#90）で�
    dequant はすべて Triton 版になる。Triton 版の IQ 系は、最初の呼び出しで gguf-py の表を numpy で作る。これが
    DiT の ``torch.compile`` の中で起きると dynamo が扱えずに落ちる（オフロードなしで DiT が IQ 系・TE が IQ 系以外の組）。
    Triton 版を通る IQ 系の dequant は、compile の外で動かす。
+10. 層単位オフロードは 1 層分の詰め直し先を ``torch.empty(..., pin_memory=True)`` で取る。PyTorch の pinned memory の
+    割り当ては 2 の累乗に切り上げられるため、層の大きさによっては RAM を最大で 2 倍近く使う（#95。IQ3_S の DiT・TE で
+    重みは計 21.5GB なのに 41GB を超えた）。普通に取った領域を ``cudaHostRegister`` で pin し、大きさどおりにする。
 
 MiniMax-H3-Image の DiT・TE を自作の GGUF（#89）から読むためのパッチは ``h3_gguf.py``（#91）。H3-Image のクラスにだけ当てる。
 
@@ -159,7 +162,10 @@ def _patch_layerwise_alignment() -> None:
     交互に並ぶため、後続の ``qweight`` の先頭が 16 バイト境界からずれ、GGUF の Triton カーネルが
     ``misaligned address`` で落ちる。各テンソルの開始位置を境界まで詰め物で進めれば揃う。
 
-    環境変数 ``QWEN21_LAYERWISE_ALIGN=0`` で無効にできる（原因の切り分け用）。
+    詰め直し先は ``_pinned_empty`` で、切り上げずに pin する（問題 10）。
+
+    環境変数 ``QWEN21_LAYERWISE_ALIGN=0`` で境界合わせを、``QWEN21_PIN_REGISTER=0`` で切り上げない pin を無効にできる
+    （原因の切り分け用）。
 
     Raises:
         ImportError: 対象モジュールが無い場合（呼び出し側で握りつぶす）。
@@ -173,7 +179,25 @@ def _patch_layerwise_alignment() -> None:
     if getattr(hook_cls, "_qwen21_align_patched", False):
         return
     enabled = os.environ.get("QWEN21_LAYERWISE_ALIGN", "1") != "0"
+    register = os.environ.get("QWEN21_PIN_REGISTER", "1") != "0"
     logged = {"done": False}
+
+    def _pinned_empty(numel, dtype, pin_memory):
+        """CPU のテンソルを取る。pin するときは、PyTorch の割り当て（2 の累乗に切り上げ）を通さない。
+
+        登録した領域はサーバーが終わるまで使うので、登録は解除しない。登録に失敗したら PyTorch の割り当てに戻す。
+        """
+        if not pin_memory or not register:
+            return torch.empty(numel, dtype=dtype, device="cpu", pin_memory=pin_memory)
+        t = torch.empty(numel, dtype=dtype, device="cpu")
+        nbytes = t.numel() * t.element_size()
+        if nbytes == 0:
+            return t
+        err = torch.cuda.cudart().cudaHostRegister(t.data_ptr(), nbytes, 0)
+        if err != torch.cuda.cudart().cudaError.success:
+            logger.warning("qwen21_gguf_patch: cudaHostRegister failed (%s); falling back to pin_memory=True", err)
+            return torch.empty(numel, dtype=dtype, device="cpu", pin_memory=True)
+        return t
 
     def _to_cpu(params, bufs, pin_memory=True):
         dtype_cpu_flattened_weights = {}
@@ -193,7 +217,7 @@ def _patch_layerwise_alignment() -> None:
                 cursor = -(-cursor // align) * align
                 offsets.append(cursor)
                 cursor += spec.storage_numel
-            cpu_tensor = torch.empty(cursor, dtype=dtype, device="cpu", pin_memory=pin_memory)
+            cpu_tensor = _pinned_empty(cursor, dtype, pin_memory)
             for spec, offset in zip(specs, offsets):
                 flat = lb.flatten_physical_storage(spec.value, spec.storage_numel)
                 cpu_tensor[offset : offset + spec.storage_numel].copy_(flat)

@@ -164,18 +164,24 @@ def best_vram(machine: autoconfig.Machine, dit: str, te: tuple[str, str, int] | 
     return min(cs, key=lambda c: (not c.fits, autoconfig.rank_key(c))) if cs else None
 
 
-def parse_tries(text: str | None) -> list[tuple[str, str]]:
-    """``--try`` の値（``DIT:TE,...``）を [(DiT, TE)] にする。名前が不正なら ValueError。"""
+def parse_tries(text: str | None) -> list[tuple[str, str, str | None]]:
+    """``--try`` の値（``DIT:TE[:OFFLOAD],...``）を [(DiT, TE, オフロード方式か None)] にする。名前が不正なら ValueError。
+
+    オフロード方式を書くと、見積もりによらずその方式で測る（見積もりの係数がまだ仮の値のモデルで、方式ごとに測るため。#95）。
+    """
     m = autoconfig.get_model(MODEL)
     dits, tes = {q[0] for q in m.quants}, {t[0] for t in m.te_quants}
     out = []
     for item in (x.strip() for x in (text or "").split(",")):
         if not item:
             continue
-        dit, sep, te = item.partition(":")
-        if not sep or dit not in dits or te not in tes:
-            raise ValueError(f"--try の組が不正です: {item}（DIT:TE の形。DiT: {' / '.join(sorted(dits))}、TE: {' / '.join(sorted(tes))}）")
-        out.append((dit, te))
+        parts = item.split(":")
+        offload = parts[2] if len(parts) == 3 else None
+        if len(parts) not in (2, 3) or parts[0] not in dits or parts[1] not in tes or (
+                offload is not None and offload not in autoconfig.OFFLOADS):
+            raise ValueError(f"--try の組が不正です: {item}（DIT:TE か DIT:TE:OFFLOAD の形。DiT: {' / '.join(sorted(dits))}、"
+                             f"TE: {' / '.join(sorted(tes))}、オフロード方式: {' / '.join(autoconfig.OFFLOADS)}）")
+        out.append((parts[0], parts[1], offload))
     return out
 
 
@@ -189,7 +195,8 @@ def te_rank(name: str) -> int:
     return -1 if name == autoconfig.TE_BASE else autoconfig.QUANT_NAMES.index(name)
 
 
-def plan(machine: autoconfig.Machine, modes: list[str], same: bool = True, tries: list[tuple[str, str]] | None = None) -> dict:
+def plan(machine: autoconfig.Machine, modes: list[str], same: bool = True,
+         tries: list[tuple[str, str, str | None]] | None = None) -> dict:
     """測る組み合わせ（runs）、集合ごとの基準の組と予算（sets）、外した組（skipped）を返す。"""
     m = autoconfig.get_model(MODEL)
     sets: dict[str, dict] = {}
@@ -255,8 +262,12 @@ def plan(machine: autoconfig.Machine, modes: list[str], same: bool = True, tries
     if tries:
         # 試し測り（#128）: 指定した組を、予算に収まるかによらず測る
         sets["try"] = {"mode": TRY_MODE, "kind": "try", "budget": budget_info(TRY_MODE), "anchor": None, "members": []}
-        for dit, te_name in tries:
-            c = best_vram(machine, dit, te_tuple(te_name), TRY_MODE)
+        for dit, te_name, offload in tries:
+            if offload:
+                c = next((x for x in autoconfig.candidates(machine, MODEL, mode=TRY_MODE, tes=[te_tuple(te_name)])
+                          if x.quant == dit and x.offload == offload), None)
+            else:
+                c = best_vram(machine, dit, te_tuple(te_name), TRY_MODE)
             if c:
                 add(c, "try")
             else:
@@ -291,7 +302,8 @@ def main() -> None:
     p.add_argument("--modes", default="accuracy,balance", help="①②を測るモード（カンマ区切り）")
     p.add_argument("--no-same", action="store_true", help="③（同じ量子化の組）を測らない")
     p.add_argument("--try", dest="tries", default=None,
-                   help="予算によらず測る組（DIT:TE のカンマ区切り。例: IQ2_XS:IQ2_XS,IQ2_S:IQ2_S）。集合「試し」になる（#128）")
+                   help="予算によらず測る組（DIT:TE か DIT:TE:OFFLOAD のカンマ区切り。例: IQ2_XS:IQ2_XS,Q4_K_M:Q4_K_M:te-layer）。"
+                   "集合「試し」になる（#128・#95）")
     p.add_argument("--mem-high", default=None, help="計測のジョブの MemoryHigh（例: 43G）。予算の基準になる")
     p.add_argument("--mem-max", default=None, help="計測のジョブの MemoryMax（例: 44G）。予算の基準になる")
     p.add_argument("--json", action="store_true", help="JSON で出力する")

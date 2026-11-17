@@ -139,7 +139,26 @@ def test_minimax_quality_close_to_measured_pairs() -> None:
 
 def test_minimax_choice_on_64gib_16gb() -> None:
     c = a.choose(machine(62.5, 16), model="h3", mode="accuracy")
-    assert (c.model, c.quant, c.te_quant, c.offload) == ("h3", "Q8_0", "Q8_0", "full-layer")
+    assert (c.model, c.quant, c.te_quant, c.offload) == ("h3", "Q8_0", "Q6_K", "full-layer")
+
+
+def test_minimax_choice_on_48gb_12gb() -> None:
+    """#95 の計測端末（RTX 3060 12GB・RAM 48GB）。accuracy は full-layer で収まり、balance（RAM の 60%）では収まらない。"""
+    m = machine(46.9, 12)
+    c = a.choose(m, model="h3", mode="accuracy")
+    assert (c.quant, c.te_quant, c.offload) == ("Q6_K", "IQ3_S", "full-layer")
+    with pytest.raises(SystemExit, match="収まる組み合わせがありません"):
+        a.choose(m, model="h3", mode="balance")
+
+
+def test_minimax_full_layer_ram_covers_measured() -> None:
+    """#95 の full-layer の RAM の実測（ロード時のピーク、GiB）を、見積もりが下回らない。"""
+    m = a.get_model("h3")
+    dit = {q[0]: q[2] for q in m.quants}
+    te = {q[0]: q for q in m.te_quants}
+    for d, t, gib in (("Q4_K_M", "Q4_K_M", 40.1), ("Q4_K_M", "IQ3_S", 36.1), ("IQ3_S", "IQ3_S", 34.7)):
+        _, ram = a.estimate(dit[d], "full-layer", te[t], dit_quant=d, model_type="minimax")
+        assert gib * a.GIB <= ram <= (gib + 3) * a.GIB, (d, t)
 
 
 def test_minimax_choice_follows_env(monkeypatch: pytest.MonkeyPatch) -> None:

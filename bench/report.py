@@ -15,6 +15,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "bench"))
 sys.path.insert(0, str(ROOT / "scripts"))
 
+import autoconfig  # noqa: E402
 from plan import set_label, te_label  # noqa: E402
 
 RESULTS = ROOT / "bench/results"
@@ -94,11 +95,17 @@ def cells(a: dict, run: dict, key: str, is_ref: bool) -> str:
             f"{fmt(a['vram_peak_smi_mib'])} MiB | {fmt(a['ram_peak_mib'])} MiB | {psnr} | {ssim} | {a['failed']}/{a['n']} |")
 
 
-def render_v2(items: list[tuple[Path, dict, dict]]) -> list[str]:
-    """schema 2（#106）: --mode の予算で選んだ DiT × TE。行ごとに、入っていた集合を出す。"""
-    lines = ["## 端末", "", *terminal_rows(items), "", "## 基準の組", "",
-             "①②の固定する側（setup.sh がそのモードで選ぶ組）。予算は計測のジョブのメモリ上限を総容量の代わりにして決める。", "",
-             "| 端末 | モード | 予算 | 基準の組 |", "|---|---|---|---|"]
+def model_type(res: dict) -> str:
+    """結果のモデル種別（qwen・minimax）。古い結果（model なし）は既定のモデル。"""
+    return autoconfig.get_model(res.get("model")).model_type
+
+
+def render_v2(items: list[tuple[Path, dict, dict]], h: str = "##") -> list[str]:
+    """schema 2（#106）: --mode の予算で選んだ DiT × TE。行ごとに、入っていた集合を出す。
+
+    ``h`` は節の見出しの記号。モデル種別ごとに節を分けるときは 1 段下げる（条件の名前が同じでも、ステップ数などが違う）。
+    """
+    base_rows = []
     for _, res, _ in items:
         seen = set()
         for st in res["sets"].values():
@@ -107,9 +114,15 @@ def render_v2(items: list[tuple[Path, dict, dict]]) -> list[str]:
             seen.add(st["mode"])
             an = st.get("anchor")
             base = f"DiT {an['dit']} × TE {te_label(an['te'])}・{an['offload']}" if an else f"測らない（{st.get('error')}）"
-            lines.append(f"| {res['name']} | {st['mode']} | {st['budget']['describe']} | {base} |")
+            base_rows.append(f"| {res['name']} | {st['mode']} | {st['budget']['describe']} | {base} |")
+    lines = [f"{h} 端末", "", *terminal_rows(items)]
+    if base_rows:
+        lines += ["", f"{h} 基準の組", "",
+                  "①②の固定する側（setup.sh がそのモードで選ぶ組）。予算は計測のジョブのメモリ上限を総容量の代わりにして決める。", "",
+                  "| 端末 | モード | 予算 | 基準の組 |", "|---|---|---|---|", *base_rows]
     for key, c in conditions(items).items():
-        lines += ["", f"## {c['label']}（{c['steps']} ステップ・CFG {c['cfg']:g}）", "",
+        cfg = "CFG なし" if c["cfg"] is None else f"CFG {c['cfg']:g}"
+        lines += ["", f"{h} {c['label']}（{c['steps']} ステップ・{cfg}）", "",
                   "集合: ① は TE を基準の組に固定して DiT を替えたもの、② は DiT を固定して TE を替えたもの（モードごと）、"
                   "③ は DiT と TE が同じ量子化の組、試しは予算によらず指定した組（予算外の試し測り）。PSNR・SSIM は、端末ごとに推定の画質が最も高い組（「基準」。BF16 × BF16 が測れればそれ）"
                   "と比べた値で、端末をまたいでは比べない。", "",
@@ -142,7 +155,16 @@ def render(items: list[tuple[Path, dict, dict]]) -> str:
         "[新しい端末でベンチマークを測る](benchmark-guide.md) にある。測ったら `bench/report.py` でこの文書を作り直す。",
         "",
     ]
-    lines += render_v2(v2) if v2 else ["今の仕様（#106）で測った結果はまだ無い。", ""]
+    qwen = [x for x in v2 if model_type(x[1]) == "qwen"]
+    lines += render_v2(qwen) if qwen else ["今の仕様（#106）で測った結果はまだ無い。", ""]
+    for key, t in autoconfig.MODEL_TYPES.items():
+        others = [x for x in v2 if key != "qwen" and model_type(x[1]) == key]
+        if not others:
+            continue
+        lines += ["", f"## {t.label}", "",
+                  f"`bench/run.sh --model-type {key}` で測った結果。PSNR・SSIM は端末の中の基準の組と比べた値で、"
+                  "上流の BF16 と比べた値は各端末の所見にある。", ""]
+        lines += render_v2(others, "###")
     return "\n".join(lines)
 
 
