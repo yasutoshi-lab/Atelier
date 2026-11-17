@@ -23,7 +23,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 
 import autoconfig  # noqa: E402
-from measure import CONDITIONS, SCHEMA, raw_name  # noqa: E402
+from measure import CONDITIONS, H3_CONDITIONS, SCHEMA, raw_name  # noqa: E402
 from plan import set_label, te_label  # noqa: E402
 
 THUMB = 256
@@ -286,6 +286,10 @@ def main() -> None:
     plan = json.loads((a.out / "plan.json").read_text())
     global MODEL
     MODEL = plan.get("model", MODEL)
+    if autoconfig.MODEL_TYPES[autoconfig.get_model(MODEL).model_type].key == "minimax":
+        # measure.py と同じく、H3 は H3 用の条件で測っている
+        CONDITIONS.clear()
+        CONDITIONS.update(H3_CONDITIONS)
     env = json.loads((a.out / "env.json").read_text())
     runs, skipped = [], list(plan["skipped"])
     for item in plan["runs"]:
