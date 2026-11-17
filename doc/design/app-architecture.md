@@ -94,6 +94,7 @@ issue の案に沿う。既存の `scripts/`・`plugin/`・`bench/`・`doc/` は
 - Next.js 16（App Router）・React 19・TypeScript・pnpm。UI ライブラリは入れず、[mocks/README.md](mocks/README.md) の CSS 変数と部品をそのまま CSS Modules に起こす（会話型にしない・減らして上質に・主役は画像、という方針も同じ）
 - フォントは `mocks/fonts/`（Montserrat・BIZ UDPゴシック・JetBrains Mono。OFL 1.1）を `apps/web/src/font/` に置いて `next/font/local` で配信する。ビルド時も実行時も外へ出ない
 - 状態は小さく持つ。サーバーの状態・待ち行列・ジョブは **SWR で取得し、ジョブの進み具合は SSE**（`GET /api/jobs/events`）で受ける。SSE が切れたら 5 秒ごとのポーリングに落とす
+- 画面に戻ったとき（`visibilitychange`・`pageshow`・`online`）は SSE をつなぎ直し、手元で待ち・実行中のジョブを 1 件ずつ読み直す。スマートフォンはバックグラウンドの間に通信を止め、戻っても SSE が切れたことに気づかないことがあり、接続時に送るのは待ち・実行中のジョブだけなので、離れている間に終わったジョブを取りこぼすため（#145）。ライブラリと履歴の一覧は、開き直したとき・ジョブが終わったとき・画面に戻ったときに読み直す。モバイルのヘッダーには手で読み直すボタンを置く（ホーム画面に追加したアプリには再読み込みが無い）
 - 入力中のプロンプト・参考画像の一覧・条件は `localStorage` に残す（#33 の 4.5 節）。参考画像の実体は IndexedDB に置く（`localStorage` は 5 MB で足りない）
 - アクセシビリティは #33 の 6.3 節（WCAG 2.2 AA、`role="status"` / `role="alert"`、色だけで伝えない）
 

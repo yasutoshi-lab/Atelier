@@ -70,6 +70,7 @@ const QUEUE: QueueState = {
 describe("JobEventsClient", () => {
   let fetchJson: ReturnType<typeof vi.fn>;
   let client: JobEventsClient;
+  let resumeListeners: Array<() => void>;
 
   beforeEach(() => {
     vi.useFakeTimers();
@@ -78,9 +79,16 @@ describe("JobEventsClient", () => {
       if (path === QUEUE_URL) return QUEUE;
       return { items: [job("j1", { progress: { done: 1, total: 2 } })], next_cursor: null } satisfies JobList;
     });
+    resumeListeners = [];
     client = new JobEventsClient({
       createEventSource: (url) => new FakeEventSource(url),
       fetchJson: fetchJson as never,
+      onResume: (fn) => {
+        resumeListeners.push(fn);
+        return () => {
+          resumeListeners = resumeListeners.filter((f) => f !== fn);
+        };
+      },
     });
   });
 
@@ -202,6 +210,53 @@ describe("JobEventsClient", () => {
     await vi.advanceTimersByTimeAsync(2000);
     expect(es.closed).toBe(true);
     expect(client.getSnapshot().mode).toBe("idle");
+  });
+
+  it("待ち・実行中のジョブが終わったら revision が増える（終わったジョブの上書きでは増えない）", () => {
+    client.upsertJob(job("j1"));
+    expect(client.getSnapshot().revision).toBe(0);
+    client.upsertJob(job("j1", { status: "done" }));
+    expect(client.getSnapshot().revision).toBe(1);
+    client.upsertJob(job("j1", { status: "done" }));
+    client.upsertJob(job("j2", { status: "done" }));
+    expect(client.getSnapshot().revision).toBe(1);
+  });
+
+  it("画面に戻ったら SSE をつなぎ直し、手元で実行中のジョブを読み直す（#145）", async () => {
+    const release = client.retain();
+    const first = FakeEventSource.instances[0];
+    first.open();
+    first.emit("queue", QUEUE);
+    first.emit("job", job("j9"));
+    await vi.advanceTimersByTimeAsync(0);
+    // バックグラウンドの間に j9 が終わった。SSE はつなぎ直しても実行中のジョブしか送らない
+    fetchJson.mockImplementation(async (path: string) => {
+      if (path === QUEUE_URL) return { length: 0, eta_seconds: 0, items: [] } satisfies QueueState;
+      if (path === "/api/jobs/j9") return { job: job("j9", { status: "done", images: [] }) };
+      return { items: [], next_cursor: null } satisfies JobList;
+    });
+    const before = client.getSnapshot().revision;
+    expect(resumeListeners).toHaveLength(1);
+    resumeListeners[0]();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(first.closed).toBe(true);
+    expect(FakeEventSource.instances).toHaveLength(2);
+    expect(fetchJson).toHaveBeenCalledWith("/api/jobs/j9");
+    const snap = client.getSnapshot();
+    expect(snap.jobs.j9.status).toBe("done");
+    expect(snap.revision).toBeGreaterThan(before);
+    release();
+  });
+
+  it("使っていなければ戻っても何もせず、止めたら見張りを外す", async () => {
+    const release = client.retain();
+    release();
+    vi.advanceTimersByTime(1000);
+    expect(resumeListeners).toHaveLength(0);
+    const n = fetchJson.mock.calls.length;
+    await client.resume();
+    expect(fetchJson.mock.calls.length).toBe(n);
+    expect(FakeEventSource.instances).toHaveLength(1);
   });
 
   it("upsertJob は項目ごとに上書きする", () => {

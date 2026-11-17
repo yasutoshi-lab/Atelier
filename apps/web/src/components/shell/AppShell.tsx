@@ -7,6 +7,7 @@ import { useModel } from "@/lib/model";
 import { usePathname } from "next/navigation";
 import { useState } from "react";
 import { QueueIndicator } from "@/components/header/QueueIndicator";
+import { RefreshButton } from "@/components/header/RefreshButton";
 import { ServerStatus } from "@/components/header/ServerStatus";
 import { SessionNotice } from "@/components/header/SessionNotice";
 import styles from "./AppShell.module.css";
@@ -41,6 +42,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               </span>
               <span className={styles.mobileOnly}>
                 <ServerStatus compact />
+                <RefreshButton />
               </span>
             </div>
           </header>

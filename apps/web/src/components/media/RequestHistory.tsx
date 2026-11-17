@@ -11,6 +11,7 @@ import useSWRInfinite from "swr/infinite";
 import { Badge, Button, cx, Notice, Spinner } from "@/components/ui";
 import { api } from "@/lib/api";
 import { describeError } from "@/lib/errors";
+import { useRevalidateOnJobChanges } from "@/lib/events";
 import { STATUS_LABEL, STATUS_TONE, thumbUrl } from "@/lib/jobs";
 import type { Job, JobDeleted, JobList } from "@/lib/types";
 import { ConfirmDelete, requestDeleteText } from "./ConfirmDelete";
@@ -75,6 +76,8 @@ function HistoryList({
     (i, prev: JobList | null) => (i === 0 ? historyUrl(kind) : prev?.next_cursor ? historyUrl(kind, prev.next_cursor) : null),
     { revalidateFirstPage: true, revalidateOnFocus: false },
   );
+  // ジョブが終わったとき・画面に戻ったときに読み直す（開いたときは revalidateFirstPage で読む。#145）
+  useRevalidateOnJobChanges(mutate, false);
   const jobs = (data ?? []).flatMap((p) => p.items ?? []);
   const hasMore = !!data?.[data.length - 1]?.next_cursor;
   if (isLoading) return <Spinner label="読み込み中" />;
