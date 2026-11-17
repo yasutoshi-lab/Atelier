@@ -446,7 +446,8 @@ MODEL_TYPES: dict[str, ModelType] = {
     # 大きさは公開している GGUF のテンソル一覧から数えた（2026-11-16）。TE は Qwen3-VL-32B の 50 層（1 層 975,217,664 バイト）と、
     # 埋め込み・出力（3,111,669,760）、ビジョン部（mmproj-F16。27 層 823,725,504 と、層以外 373,048,832）。
     # DiT は 50 層で、層の大きさは 2 倍ほどばらつく（BF16 で 0.77〜1.54 GB。平均 0.81 GB）。層以外は 69,976,928。
-    # **作業領域と RAM の係数は、まだ測っていない仮の値**（qwen の実測の値に、TE・VAE の大きさの違いを足したもの）。#95 で実測して直す。
+    # 作業領域と te-layer の RAM の係数は、まだ測っていない仮の値（qwen の実測の値に、TE・VAE の大きさの違いを足したもの）。
+    # full-layer の RAM は #95 の実測（RTX 3060 12GB・RAM 48GB）に合わせた。VRAM の見積もりは実測より 1.8〜2.3 GiB 多い（安全側）。
     "minimax": ModelType(
         "minimax",
         "MiniMax-H3-Image",
@@ -467,7 +468,9 @@ MODEL_TYPES: dict[str, ModelType] = {
         ref_workspace=REF_WORKSPACE,
         # qwen の 6.5 GiB（プロセスと、TE の層以外・VAE の共有メモリ）に、TE の層以外と VAE の差を足して切り上げた（仮）
         ram_base=8 * GIB,
-        ram_full_layer_extra=RAM_FULL_LAYER_EXTRA,
+        # full-layer の RAM のロード時のピークが、積み上げ（補正 3 GiB）より 3.0〜5.3 GiB 多かった（#95。Q4_K_M×Q4_K_M 40.1、
+        # Q4_K_M×IQ3_S 36.1、IQ3_S×IQ3_S 34.7 GiB）。DiT・TE の大きさに比例しないので、最大の差を切り上げて足す
+        ram_full_layer_extra=int(8.5 * GIB),
         ram_te_layer_extra=RAM_TE_LAYER_EXTRA,
         ram_peak_by_te={},
         ram_peak_by_dit={},
