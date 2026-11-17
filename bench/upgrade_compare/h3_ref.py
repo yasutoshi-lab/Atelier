@@ -1,7 +1,7 @@
 """上流の vLLM-Omni で MiniMax-H3-Image を動かし、画質と速度の基準（BF16）を取る（#90）。
 
 使い方: h3_ref.py --url http://127.0.0.1:8093 --out <出力先> [--model MiniMaxAI/MiniMax-H3-Image]
-                 [--ref2 <2 枚目の参照画像>] [--only t2i,edit,edit2]
+                 [--ref2 <2 枚目の参照画像>] [--only t2i,edit,edit2] [--extra JSON]
 
 サーバーは先に起動しておく（量子化なし。例: 1 GPU で DiT を常駐させ、text encoder を層単位で流す）::
 
@@ -55,9 +55,12 @@ def _post(req: urllib.request.Request, timeout: float) -> tuple[bytes, float, di
     return base64.b64decode(resp["data"][0]["b64_json"]), sec, resp.get("metrics") or {}
 
 
+EXTRA: dict = {}
+
+
 def t2i(url: str, model: str, prompt: str, seed: int, timeout: float) -> tuple[bytes, float, dict]:
     body = {"model": model, "prompt": prompt, "size": SIZE, "n": 1, "seed": seed, "num_inference_steps": STEPS,
-            "generator_device": "cpu", "response_format": "b64_json", "output_format": "png"}
+            "generator_device": "cpu", "response_format": "b64_json", "output_format": "png", **EXTRA}
     req = urllib.request.Request(f"{url}/v1/images/generations", data=json.dumps(body).encode(),
                                  headers={"Content-Type": "application/json"})
     return _post(req, timeout)
@@ -66,7 +69,7 @@ def t2i(url: str, model: str, prompt: str, seed: int, timeout: float) -> tuple[b
 def edit(url: str, model: str, prompt: str, seed: int, image: Path | list[Path], timeout: float) -> tuple[bytes, float, dict]:
     fields = {"model": model, "prompt": prompt, "size": SIZE, "n": "1", "seed": str(seed),
               "num_inference_steps": str(STEPS), "generator_device": "cpu", "response_format": "b64_json",
-              "output_format": "png"}
+              "output_format": "png", **{k: str(v) for k, v in EXTRA.items()}}
     boundary = uuid.uuid4().hex
     parts = []
     for k, v in fields.items():
@@ -89,7 +92,10 @@ def main() -> None:
     p.add_argument("--timeout", type=float, default=1200)
     p.add_argument("--ref2", type=Path, help="2 枚目の参照画像（参照画像 2 枚の編集を作る）")
     p.add_argument("--only", default="", help="作る条件（t2i,edit,edit2 のカンマ区切り。既定はすべて）")
+    p.add_argument("--extra", default="", help='要求に足す値（JSON。例: {"min_generation_area": 1024}。#95）')
     a = p.parse_args()
+    if a.extra:
+        EXTRA.update(json.loads(a.extra))
     a.out.mkdir(parents=True, exist_ok=True)
     ref = ROOT / "bench/assets/ref_apple.jpg"
     records = []

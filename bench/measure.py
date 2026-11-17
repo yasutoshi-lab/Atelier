@@ -66,6 +66,23 @@ CONDITIONS = {
         "seeds": [1, 2],
     },
 }
+# MiniMax-H3-Image（#95）の条件。プロンプト・シード・サイズは BF16 の基準（bench/upgrade_compare/h3_ref.py）と同じにして、
+# 画像を比べられるようにする。乱数は CPU で作る（generator_device=cpu。GPU が違っても同じ初期ノイズ）。
+# H3 は既定で 2048×2048 以上のキャンバスで作ってから縮めるので、1024² と 2048² の生成は計算量が同じ。
+# 代わりに、要求サイズのまま作る条件（min_generation_area=1024）を足す
+H3_EDIT = "Edit <Picture 1>. "
+H3_CONDITIONS = {
+    "t2i": {**CONDITIONS["t2i"], "size": "1024x1024"},
+    "t2i_native": {**CONDITIONS["t2i"], "label": "text-to-image（要求サイズのまま。min_generation_area=1024）", "size": "1024x1024",
+                   "extra": {"min_generation_area": 1024}},
+    "ref": {**CONDITIONS["ref"], "size": "1024x1024", "prompts": [H3_EDIT + x for x in CONDITIONS["ref"]["prompts"]]},
+    # 参考画像 2 枚。2 枚目は環境変数 H3_REF2 の画像（BF16 の基準と同じもの。リポジトリには置かない）
+    "ref2": {"label": "参考画像 2 枚", "size": "1024x1024", "steps": 6, "cfg": None,
+             "refs": ["bench/assets/ref_apple.jpg", os.environ.get("H3_REF2", "")],
+             "prompts": ["Edit <Picture 2>. Put the red apple from <Picture 1> on the wooden table in <Picture 2>. "
+                         "Keep everything else unchanged."],
+             "seeds": [1, 2]},
+}
 TQDM_DONE = re.compile(r"(\d+)/(\d+) \[(\d+):(\d+)<00:00,\s*([\d.]+)(s/it|it/s)\]")
 OMNI_TIMING = re.compile(r"\[OmniTiming\] req=\S+ total=([\d.]+)s")
 
@@ -231,7 +248,8 @@ class Runner:
             try:
                 box["png"], box["sec"] = request_image(
                     self.url, prompt, size=size, seed=seed, steps=cond["steps"], cfg_scale=cond["cfg"],
-                    negative_prompt=NEG, timeout=self.args.hard_timeout, images=refs, metrics=box["metrics"])
+                    negative_prompt=self.args.negative, timeout=self.args.hard_timeout, images=refs, metrics=box["metrics"],
+                    model=self.args.served_model, extra={**self.args.request_extra, **cond.get("extra", {})})
             except Exception as e:  # noqa: BLE001
                 box["error"] = describe_error(e)
 
@@ -320,7 +338,8 @@ def main() -> None:
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--plan", type=Path, required=True)
     p.add_argument("--raw", type=Path, required=True, help="生データ（画像・ログ・組み合わせごとの JSON）の出力先")
-    p.add_argument("--conditions", default="t2i,ref", help="測る条件（カンマ区切り）: " + ", ".join(CONDITIONS))
+    p.add_argument("--conditions", default="t2i,ref",
+                   help="測る条件（カンマ区切り）: " + ", ".join(CONDITIONS) + "。MiniMax-H3-Image は " + ", ".join(H3_CONDITIONS))
     p.add_argument("--port", type=int, default=8091)
     p.add_argument("--stall-sec", type=float, default=90)
     p.add_argument("--hard-timeout", type=float, default=1200)
@@ -328,17 +347,28 @@ def main() -> None:
     p.add_argument("--settle-sec", type=float, default=120, help="組の間で、直前の組のメモリの解放を待つ最大の秒数")
     p.add_argument("--settle-mib", type=int, default=1024, help="計測を始めたときの RAM からの、解放されたとみなす差")
     args = p.parse_args()
-    args.conditions = [c.strip() for c in args.conditions.split(",") if c.strip()]
-    unknown = [c for c in args.conditions if c not in CONDITIONS]
-    if unknown:
-        p.error(f"未知の条件: {', '.join(unknown)}")
-    args.raw = args.raw.resolve()
-    args.raw.mkdir(parents=True, exist_ok=True)
     plan = json.loads(args.plan.read_text())
     # ステップ数と CFG は、測るモデルの既定（Turbo 版は 8・1.0。#136）
     model = autoconfig.get_model(plan["model"])
+    mt = autoconfig.MODEL_TYPES[model.model_type]
+    args.served_model = mt.base_repo
+    if mt.key == "minimax":
+        # H3 は CFG を蒸留済みで、CFG とネガティブプロンプトを受け付けない。乱数は CPU で作る（#95）
+        CONDITIONS.clear()
+        CONDITIONS.update(H3_CONDITIONS)
+        args.negative, args.request_extra, cfg = None, {"generator_device": "cpu"}, None
+    else:
+        args.negative, args.request_extra, cfg = NEG, {}, model.cfg_scale
     for cond in CONDITIONS.values():
-        cond["steps"], cond["cfg"] = model.steps, model.cfg_scale
+        cond["steps"], cond["cfg"] = model.steps, cfg
+    args.conditions = [c.strip() for c in args.conditions.split(",") if c.strip()]
+    unknown = [c for c in args.conditions if c not in CONDITIONS]
+    if unknown:
+        p.error(f"未知の条件: {', '.join(unknown)}（{mt.key} は {', '.join(CONDITIONS)}）")
+    if "ref2" in args.conditions and not Path(os.environ.get("H3_REF2", "")).is_file():
+        p.error("ref2 には、2 枚目の参考画像を環境変数 H3_REF2 で渡してください")
+    args.raw = args.raw.resolve()
+    args.raw.mkdir(parents=True, exist_ok=True)
     sampler = Sampler()
     args.idle_ram_mib = sampler.ram_now()
     print(f"RAM の測り方: {sampler.ram_source}（計測を始めたとき {args.idle_ram_mib:,} MiB）", flush=True)
