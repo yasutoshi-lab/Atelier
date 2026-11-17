@@ -18,6 +18,7 @@ import { Fullscreen } from "@/components/media/Fullscreen";
 import { useIsMobile } from "@/components/media/useIsMobile";
 import { api } from "@/lib/api";
 import { describeError } from "@/lib/errors";
+import { useRevalidateOnJobChanges } from "@/lib/events";
 import { fileUrl, thumbUrl } from "@/lib/jobs";
 import type { ImageList, LibraryImage, LibraryListItem, SettingsEnvelope } from "@/lib/types";
 import { parseSettings, SETTINGS_KEY } from "../../settings/_lib/settings";
@@ -60,6 +61,8 @@ export function LibraryScreen() {
     },
     { revalidateFirstPage: false, revalidateOnFocus: false },
   );
+  // 開き直したとき・ジョブが終わったとき・画面に戻ったときに読み直す（#145）
+  useRevalidateOnJobChanges(mutate, !!data && !showRequests);
   const items = useMemo(() => (data ?? []).flatMap((p) => p.items ?? []), [data]);
   const hasMore = !!data?.[data.length - 1]?.next_cursor;
   const loadingMore = isValidating && size > (data?.length ?? 0);

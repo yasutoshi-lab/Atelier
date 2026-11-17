@@ -11,6 +11,7 @@ import { TrashIcon } from "@/components/media/RequestHistory";
 import { Button, ButtonLink, cx, EmptyState, Notice, Spinner } from "@/components/ui";
 import { api } from "@/lib/api";
 import { describeError } from "@/lib/errors";
+import { useRevalidateOnJobChanges } from "@/lib/events";
 import { KIND_LABEL } from "@/lib/jobs";
 import type { JobDeleted, LibraryRequest, LibraryRequestList } from "@/lib/types";
 import { buildRequestsQuery, hasFilters, type LibraryFilters } from "../_lib/query";
@@ -53,6 +54,8 @@ export function Requests({
       i === 0 ? buildRequestsQuery(filters) : prev?.next_cursor ? buildRequestsQuery(filters, prev.next_cursor) : null,
     { revalidateFirstPage: false, revalidateOnFocus: false },
   );
+  // 開き直したとき・ジョブが終わったとき・画面に戻ったときに読み直す（#145）
+  useRevalidateOnJobChanges(mutate, !!data);
   const items = (data ?? []).flatMap((p) => p.items ?? []);
   const hasMore = !!data?.[data.length - 1]?.next_cursor;
   const loadingMore = isValidating && size > (data?.length ?? 0);

@@ -13,8 +13,15 @@
 //
 // 接続は使う画面があるあいだだけ（retain の数で数える）。ヘッダーの待ち行列が常に使うので、
 // (app) の画面にいるあいだは 1 本つながっている。
+//
+// 画面に戻ったとき（#145）: スマートフォンはバックグラウンドの間に通信を止め、戻っても EventSource が
+// 切れたことに気づかない（onerror が来ない）ことがある。SSE はつないだ直後に待ち・実行中のジョブしか送らないので、
+// 離れている間に終わったジョブは手元で「実行中」のまま残る。そこで、画面が見えるようになったとき
+// （visibilitychange・pageshow の persisted・online）に SSE をつなぎ直し、手元で待ち・実行中のジョブを 1 件ずつ読み直す。
+// - `revision` は「サーバー側の一覧が変わったかもしれない」ときに増える数（ジョブが終わった・画面に戻った）。
+//   ライブラリなど、ジョブの結果を一覧で出す画面はこれを見て読み直す（useRevalidateOnJobChanges）
 
-import { useEffect, useSyncExternalStore } from "react";
+import { useEffect, useRef, useSyncExternalStore } from "react";
 import { api } from "./api";
 import type { Job, JobList, QueueState } from "./types";
 
@@ -36,6 +43,8 @@ export type JobEventsSnapshot = {
   jobs: Readonly<Record<string, Job>>;
   /** 書いている途中の説明文（ジョブの id → 途中の全文）。SSE の `partial` だけが入れる（ポーリングでは出ない） */
   partials: Readonly<Record<string, string>>;
+  /** ジョブが終わったか、画面に戻ったときに増える（一覧の読み直しの合図。#145） */
+  revision: number;
 };
 
 /** EventSource のうち使う部分（テストで差し替える） */
@@ -54,7 +63,28 @@ export type JobEventsDeps = {
   clearTimeout: (id: unknown) => void;
   setInterval: (fn: () => void, ms: number) => unknown;
   clearInterval: (id: unknown) => void;
+  /** 画面が見えるようになったら fn を呼ぶ。戻り値で外す */
+  onResume: (fn: () => void) => () => void;
 };
+
+/** 画面が見えるようになった（タブ・アプリに戻った、bfcache から戻った、通信が戻った） */
+function listenResume(fn: () => void): () => void {
+  if (typeof window === "undefined" || typeof document === "undefined") return () => {};
+  const onVisible = () => {
+    if (document.visibilityState === "visible") fn();
+  };
+  const onShow = (e: PageTransitionEvent) => {
+    if (e.persisted) fn();
+  };
+  document.addEventListener("visibilitychange", onVisible);
+  window.addEventListener("pageshow", onShow);
+  window.addEventListener("online", fn);
+  return () => {
+    document.removeEventListener("visibilitychange", onVisible);
+    window.removeEventListener("pageshow", onShow);
+    window.removeEventListener("online", fn);
+  };
+}
 
 function defaultDeps(): JobEventsDeps {
   return {
@@ -64,6 +94,7 @@ function defaultDeps(): JobEventsDeps {
     clearTimeout: (id) => window.clearTimeout(id as number),
     setInterval: (fn, ms) => window.setInterval(fn, ms),
     clearInterval: (id) => window.clearInterval(id as number),
+    onResume: listenResume,
   };
 }
 
@@ -106,16 +137,20 @@ export function queueFromEvent(data: unknown): QueueState | null {
   return null;
 }
 
+const FINAL_STATUSES = new Set(["done", "failed", "cancelled"]);
+
 export class JobEventsClient {
   private deps: JobEventsDeps;
   private listeners = new Set<() => void>();
-  private snapshot: JobEventsSnapshot = { mode: "idle", queue: null, jobs: {}, partials: {} };
+  private snapshot: JobEventsSnapshot = { mode: "idle", queue: null, jobs: {}, partials: {}, revision: 0 };
   private refs = 0;
   private es: EventSourceLike | null = null;
   private pollTimer: unknown = null;
   private retryTimer: unknown = null;
   private stopTimer: unknown = null;
   private silenceTimer: unknown = null;
+  private unlistenResume: (() => void) | null = null;
+  private resuming = false;
 
   constructor(deps: Partial<JobEventsDeps> = {}) {
     this.deps = { ...defaultDeps(), ...deps };
@@ -137,18 +172,20 @@ export class JobEventsClient {
 
   /** ジョブを入れる（既にあれば項目ごとに上書き）。 */
   upsertJob(job: Job): void {
-    const old = this.snapshot.jobs[job.id];
-    this.set({ jobs: { ...this.snapshot.jobs, [job.id]: old ? { ...old, ...job } : job } });
+    this.upsertJobs([job]);
   }
 
   private upsertJobs(jobs: Job[]): void {
     if (jobs.length === 0) return;
     const next = { ...this.snapshot.jobs };
+    let finished = false;
     for (const job of jobs) {
       const old = next[job.id];
+      // 手元で待ち・実行中だったジョブが終わった（一覧の読み直しの合図）
+      if (old && !FINAL_STATUSES.has(old.status) && FINAL_STATUSES.has(job.status)) finished = true;
       next[job.id] = old ? { ...old, ...job } : job;
     }
-    this.set({ jobs: next });
+    this.set(finished ? { jobs: next, revision: this.snapshot.revision + 1 } : { jobs: next });
   }
 
   // ── 接続 ──
@@ -164,6 +201,7 @@ export class JobEventsClient {
       // SSE の最初のイベントを待たずに、いまの行列と自分のジョブを 1 度読んでおく
       void this.refresh().catch(() => {});
       this.connect();
+      this.unlistenResume ??= this.deps.onResume(() => void this.resume());
     }
     let released = false;
     return () => {
@@ -192,6 +230,31 @@ export class JobEventsClient {
     }
     if (list.status === "fulfilled" && Array.isArray(list.value?.items)) {
       this.upsertJobs(list.value.items);
+    }
+  }
+
+  /**
+   * 画面に戻ったとき（#145）。SSE をつなぎ直し、行列・自分のジョブと、手元で待ち・実行中のジョブを読み直す。
+   * visibilitychange と pageshow が続けて来ることがあるので、読み直しの途中なら何もしない。
+   */
+  async resume(): Promise<void> {
+    if (this.refs === 0 || this.resuming) return;
+    this.resuming = true;
+    try {
+      this.stopPolling();
+      this.connect();
+      const active = Object.values(this.snapshot.jobs).filter((j) => !FINAL_STATUSES.has(j.status));
+      const [, ...fetched] = await Promise.allSettled([
+        this.refresh(),
+        ...active.map((j) => this.deps.fetchJson<Job | { job: Job }>(`${JOBS_URL}/${encodeURIComponent(j.id)}`)),
+      ]);
+      const jobs = fetched
+        .map((r) => (r.status === "fulfilled" ? jobFromEvent(r.value) : null))
+        .filter((j): j is Job => j !== null);
+      this.upsertJobs(jobs);
+      this.set({ revision: this.snapshot.revision + 1 });
+    } finally {
+      this.resuming = false;
     }
   }
 
@@ -302,6 +365,8 @@ export class JobEventsClient {
 
   /** 接続とタイマーを止める（ジョブの控えは残す）。 */
   stop(): void {
+    this.unlistenResume?.();
+    this.unlistenResume = null;
     this.closeSource();
     this.stopPolling();
     this.clearRetry();
@@ -317,7 +382,7 @@ export function jobEvents(): JobEventsClient {
   return shared;
 }
 
-const SERVER_SNAPSHOT: JobEventsSnapshot = { mode: "idle", queue: null, jobs: {}, partials: {} };
+const SERVER_SNAPSHOT: JobEventsSnapshot = { mode: "idle", queue: null, jobs: {}, partials: {}, revision: 0 };
 
 /** 待ち行列と自分のジョブ（SSE か、切れていればポーリング）。 */
 export function useJobEvents(): JobEventsSnapshot {
@@ -337,8 +402,6 @@ function noopSubscribe() {
 function getServerSnapshot() {
   return SERVER_SNAPSHOT;
 }
-
-const FINAL_STATUSES = new Set(["done", "failed", "cancelled"]);
 
 /**
  * ジョブが終わる（done・failed・cancelled）まで待つ。SSE の job を見つつ、念のため
@@ -379,4 +442,25 @@ export function waitForJob(
     }, intervalMs);
     check(client.getSnapshot().jobs[id]);
   });
+}
+
+/**
+ * ジョブが終わったときと画面に戻ったときに、一覧を読み直す（#145）。
+ *
+ * useSWRInfinite は `revalidateFirstPage: false` だと、手元に値があるときは開き直しても読み直さない。
+ * そこで、開いたとき（`hasData` が真のとき）と `revision` が増えたときに `revalidate` を呼ぶ。
+ */
+export function useRevalidateOnJobChanges(revalidate: () => unknown, hasData: boolean): void {
+  const { revision } = useJobEvents();
+  const latest = useRef({ revalidate, hasData });
+  useEffect(() => {
+    latest.current = { revalidate, hasData };
+  });
+  const seen = useRef<number | null>(null);
+  useEffect(() => {
+    const first = seen.current === null;
+    seen.current = revision;
+    if (first && !latest.current.hasData) return;
+    void latest.current.revalidate();
+  }, [revision]);
 }

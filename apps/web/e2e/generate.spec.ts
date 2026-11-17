@@ -90,6 +90,70 @@ test("生成 2 枚が 1 枚ずつ進み、結果とジョブ画面に出る", as
   }
 });
 
+// スマートフォンでアプリを一度バックグラウンドにすると、SSE が切れたことに気づかないまま（onerror も来ない）
+// 止まることがある。EventSource を包んで「黙って止まった」状態を作り、その間に終わったジョブが、
+// 画面に戻ったとき（visibilitychange）に結果とライブラリへ出ることを確かめる（#145）
+test("バックグラウンドの間に終わったジョブを、画面に戻ったら出す（#145）", async ({ page, context, baseURL }) => {
+  await login(context, baseURL!);
+  await page.addInitScript(() => {
+    const Orig = window.EventSource;
+    const all: Array<{ muted: boolean }> = [];
+    // アプリは関数の listener だけを使う。黙らせた接続のイベントは捨てる
+    function Muteable(url: string | URL, init?: EventSourceInit) {
+      const es = new Orig(url, init);
+      const state = { muted: false };
+      all.push(state);
+      const add = es.addEventListener.bind(es) as (type: string, fn: (ev: Event) => void) => void;
+      (es as unknown as { addEventListener: unknown }).addEventListener = (type: string, fn: (ev: Event) => void) =>
+        add(type, (ev) => {
+          if (!state.muted) fn(ev);
+        });
+      return es;
+    }
+    window.EventSource = Muteable as unknown as typeof EventSource;
+    (window as unknown as { __muteSse: () => void }).__muteSse = () => {
+      for (const s of all) s.muted = true;
+    };
+  });
+
+  // ライブラリを先に開いて、一覧を手元に持っておく（開き直しで読み直すことを確かめる）
+  await page.goto("/library");
+  const items = page.getByTestId("library-item");
+  await page.waitForLoadState("networkidle");
+  const before = await items.count();
+
+  await page.getByRole("navigation", { name: "メイン" }).first().getByRole("link", { name: "生成" }).click();
+  await expect(page).toHaveURL(/\/$/);
+  await expect(page.getByTestId("server-status").first()).toContainText("受付中");
+  await page.getByRole("textbox", { name: "プロンプト" }).fill(`e2e: resume after background ${Date.now()}`);
+  await page.getByRole("group", { name: "枚数" }).getByRole("button", { name: "1" }).click();
+  await page.getByRole("button", { name: /生成する/ }).click();
+  const progress = page.getByTestId("job-progress");
+  await expect(progress).toBeVisible({ timeout: 30_000 });
+  const jobId = await currentJobId(page);
+
+  // バックグラウンドに回した: SSE は黙って止まる
+  await page.evaluate(() => (window as unknown as { __muteSse: () => void }).__muteSse());
+  const status = async () => {
+    const body = await (await page.request.get(`/api/jobs/${jobId}`)).json();
+    return (body.job ?? body).status as string;
+  };
+  await expect.poll(status, { timeout: 60_000 }).toBe("done");
+  // 戻る前は、まだ実行中のまま
+  await expect(progress).toBeVisible();
+  await expect(page.getByTestId("result-image")).toHaveCount(0);
+
+  // 画面に戻った
+  await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+  await expect(page.getByTestId("result-image")).toHaveCount(1, { timeout: 15_000 });
+  await expect(progress).toHaveCount(0);
+
+  // ライブラリを開き直すと、新しい画像が出る（再読み込みしない）
+  await page.getByRole("navigation", { name: "メイン" }).first().getByRole("link", { name: "ライブラリ" }).click();
+  await expect(page).toHaveURL(/\/library/);
+  await expect(items).toHaveCount(before + 1, { timeout: 15_000 });
+});
+
 test("画面の撮影（PC 1440・モバイル 390）", async ({ browser, baseURL }) => {
   test.skip(!SHOTS, "E2E_SCREENSHOTS が無い");
   for (const [name, viewport, isMobile] of [
