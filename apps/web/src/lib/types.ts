@@ -269,10 +269,29 @@ export type QueueState = {
 
 export type ServerState = "ready" | "loading" | "stopped";
 
+/** モデル種別ごとにできること（#92。正本は apps/api/app/service/server.py の ModelCapabilities） */
+export type ModelCapabilities = {
+  model_type: "qwen" | "minimax";
+  /** モデル種別の名前（Qwen-Image-2.1・MiniMax-H3-Image） */
+  name: string;
+  served_model: string;
+  /** 説明文・翻訳（text encoder に文章を作らせる）。MiniMax-H3-Image は false */
+  text_generation: boolean;
+  negative_prompt: boolean;
+  /** ステップ数・CFG を変えられるか。MiniMax-H3-Image は 6 ステップ・CFG なしで固定 */
+  adjustable_sampling: boolean;
+  /** プロンプトで参考画像を指す書き方。ordinal: the first image、picture: <Picture 1> */
+  ref_style: "ordinal" | "picture";
+  license_name: string;
+  license_url: string;
+};
+
 /** GET /api/server/status */
 export type ServerStatus = {
   state: ServerState;
-  /** turbo / uc（server.json が無ければ null） */
+  /** qwen / minimax（server.json が無ければ null） */
+  model_type: "qwen" | "minimax" | null;
+  /** turbo / uc / h3（server.json が無ければ null） */
   model: string | null;
   /** 「Turbo 版」など */
   model_label: string | null;
@@ -283,6 +302,8 @@ export type ServerStatus = {
   queue_length: number;
   /** 生成の既定値（モデルが分からなければ Turbo の値） */
   defaults: { steps: number; cfg_scale: number };
+  /** 動いているモデル種別のできること（モデルが分からなければ Qwen-Image-2.1） */
+  capabilities: ModelCapabilities;
 };
 
 // ── Phase 4: 編集・説明・ライブラリ・設定（設計 7 節）。正本は apps/api/app/router/images.py・jobs.py・me.py、
@@ -320,6 +341,10 @@ export type LibraryImage = ImageOut & {
   edit_instruction?: string | null;
   /** 編集の元（系譜） */
   parent_image_id?: string | null;
+  /** 作ったモデル（#92 より前の画像とアップロードは null）。model_label は表示用の名前 */
+  model?: string | null;
+  model_type?: "qwen" | "minimax" | null;
+  model_label?: string | null;
   favorite?: boolean;
   /** 生成に渡した参考画像（渡した順） */
   ref_image_ids?: string[];

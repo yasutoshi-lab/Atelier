@@ -35,10 +35,12 @@ import type {
   Lineage,
   TranslateTarget,
 } from "@/lib/types";
+import { useModel } from "@/lib/model";
 import {
   buildEditBody,
   buildEditPrompt,
   loadEditForm,
+  H3_EDIT_PREFIX,
   MARK_SUFFIX,
   needsMarkHint,
   saveEditForm,
@@ -143,7 +145,8 @@ function EditForm() {
   const marked = hasStrokes(strokes);
   const busy = submitting || translating != null;
   const hint = needsMarkHint(form.method, form.instruction);
-  const sendPrompt = buildEditPrompt(form.method, form.instruction);
+  const { caps } = useModel();
+  const sendPrompt = buildEditPrompt(form.method, form.instruction, caps.model_type);
 
   /** 履歴から選んだリクエスト: 元画像・指示・方法を戻し、その結果を出す */
   function openRequest(picked: Job) {
@@ -406,6 +409,8 @@ function EditForm() {
                   if (errors.instruction) setErrors((er) => ({ ...er, instruction: undefined }));
                 }}
               />
+              {/* 翻訳は文章を作れないモデル（MiniMax-H3-Image）では出さない（#92） */}
+              {caps.text_generation ? (
               <div className={styles.promptTools}>
                 <Button variant="ghost" size="sm" disabled={busy} onClick={() => onTranslate("en")}>
                   日本語 → 英語
@@ -423,6 +428,7 @@ function EditForm() {
                 </Button>
                 {translating ? <Spinner label="翻訳中" showLabel className={styles.translating} /> : null}
               </div>
+              ) : null}
             </div>
             {errors.instruction ? (
               <p id={`${instructionId}-error`} className={styles.errorText}>
@@ -446,12 +452,13 @@ function EditForm() {
           <div className={styles.block}>
             <div className={styles.labelRow}>
               <span>送るプロンプト</span>
-              {form.method === "mark" ? <span className="muted">定型文つき</span> : null}
+              {form.method === "mark" || caps.model_type === "minimax" ? <span className="muted">定型文つき</span> : null}
             </div>
             <p className={cx("mono", styles.sendPrompt)} data-testid="send-prompt">
               {form.instruction.trim() ? (
                 form.method === "mark" ? (
                   <>
+                    {caps.model_type === "minimax" ? <span className={styles.suffix}>{H3_EDIT_PREFIX}</span> : null}
                     {form.instruction.trim()} <span className={styles.suffix}>{MARK_SUFFIX}</span>
                   </>
                 ) : (
@@ -612,9 +619,11 @@ function EditForm() {
             <ButtonLink size="sm" href={`/library?image=${encodeURIComponent((compared ?? result).id)}`}>
               ライブラリで開く
             </ButtonLink>
-            <ButtonLink size="sm" href={`/describe?image=${encodeURIComponent((compared ?? result).id)}`}>
-              説明文を作る
-            </ButtonLink>
+            {caps.text_generation ? (
+              <ButtonLink size="sm" href={`/describe?image=${encodeURIComponent((compared ?? result).id)}`}>
+                説明文を作る
+              </ButtonLink>
+            ) : null}
             {!compared ? (
               <Button size="sm" variant="danger" className={styles.pushRight} onClick={() => setDeleteOpen(true)}>
                 この結果を削除

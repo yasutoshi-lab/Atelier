@@ -15,6 +15,7 @@ import { api, ApiError } from "@/lib/api";
 import { describeError } from "@/lib/errors";
 import { jobEvents, jobFromEvent } from "@/lib/events";
 import { fileUrl, formatSeconds, thumbUrl } from "@/lib/jobs";
+import { useModel } from "@/lib/model";
 import type { Job, JobAccepted, LibraryImage, LibraryListItem, Lineage } from "@/lib/types";
 import styles from "./library.module.css";
 
@@ -62,6 +63,7 @@ function CopyButton({ text, label }: { text: string; label: string }) {
 }
 
 export function Detail({ id, item, onSelect, onFavorite, onDeleted, nav, onFullscreen }: DetailProps) {
+  const { caps } = useModel();
   const router = useRouter();
   const key = `/api/images/${encodeURIComponent(id)}`;
   const { data, error } = useSWR<LibraryImage>(key, { revalidateOnFocus: false });
@@ -96,9 +98,10 @@ export function Detail({ id, item, onSelect, onFavorite, onDeleted, nav, onFulls
       if (p.prompt_ja) fd.set("prompt_ja", String(p.prompt_ja));
       fd.set("size", String(p.size ?? img?.size ?? "auto"));
       fd.set("n", "1");
-      if (p.steps != null) fd.set("steps", String(p.steps));
-      if (p.cfg_scale != null) fd.set("cfg_scale", String(p.cfg_scale));
-      if (p.negative_prompt) fd.set("negative_prompt", String(p.negative_prompt));
+      // ステップ数・CFG・ネガティブプロンプトは、いまのモデルが使えるときだけ送る（#92）
+      if (caps.adjustable_sampling && p.steps != null) fd.set("steps", String(p.steps));
+      if (caps.adjustable_sampling && p.cfg_scale != null) fd.set("cfg_scale", String(p.cfg_scale));
+      if (caps.negative_prompt && p.negative_prompt) fd.set("negative_prompt", String(p.negative_prompt));
       for (const r of job.ref_image_ids ?? []) fd.append("ref_image_ids[]", r);
       const res = await api<JobAccepted>("/api/jobs/generate", { method: "POST", body: fd });
       jobEvents().upsertJob(res.job);
@@ -211,6 +214,12 @@ export function Detail({ id, item, onSelect, onFavorite, onDeleted, nav, onFulls
         <dd className="mono">
           {base.width} × {base.height}
         </dd>
+        {img?.model_label ? (
+          <>
+            <dt>モデル</dt>
+            <dd>{img.model_label}</dd>
+          </>
+        ) : null}
         {steps != null || cfg != null ? (
           <>
             <dt>steps · cfg</dt>
@@ -308,7 +317,7 @@ export function Detail({ id, item, onSelect, onFavorite, onDeleted, nav, onFulls
             </Button>
           ) : null}
           <ButtonLink href={`/edit?image=${encodeURIComponent(id)}`}>編集</ButtonLink>
-          <ButtonLink href={`/describe?image=${encodeURIComponent(id)}`}>説明文</ButtonLink>
+          {caps.text_generation ? <ButtonLink href={`/describe?image=${encodeURIComponent(id)}`}>説明文</ButtonLink> : null}
         </div>
       </div>
       <div className={styles.detailFoot}>

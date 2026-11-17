@@ -5,6 +5,7 @@
 //   node apps/web/e2e/run-generate.mjs                 # 起こして流して止める
 //   node apps/web/e2e/run-generate.mjs -- --headed     # -- の後ろは playwright test に渡す
 //   E2E_SCREENSHOTS=/tmp/shots node apps/web/e2e/run-generate.mjs   # 画面も撮る
+//   E2E_VLLM_INFO_FILE=<server.json> …   # そのモデル（port はモックの 8199）が動いている扱いにする
 //
 // 起こすもの（ポートは環境変数で変えられる）:
 //   db        docker compose --profile db（DB_PORT=55434。compose のプロジェクト名は E2E_COMPOSE_PROJECT、
@@ -188,7 +189,8 @@ async function main() {
     DATABASE_URL,
     SESSION_SECRET: env.SESSION_SECRET ?? "e2e-secret-0123456789abcdef0123456789abcdef",
     VLLM_URL,
-    VLLM_INFO_FILE: path.join(work, "none.json"),
+    // E2E_VLLM_INFO_FILE で server.json を渡すと、そのモデルが動いている扱いになる（MiniMax-H3-Image の画面の確認など。#92）
+    VLLM_INFO_FILE: env.E2E_VLLM_INFO_FILE ?? path.join(work, "none.json"),
     DATA_DIR: dataDir,
     ALLOWED_ORIGINS: WEB_ORIGIN,
     COOKIE_SECURE: "0",

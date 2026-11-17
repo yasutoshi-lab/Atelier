@@ -30,7 +30,7 @@
   RAM が 6〜12 GiB ほど減る代わりに画質は少し下がり、K-quant（Q8_0〜Q4_K_M）では参考画像ありの編集が遅くなる（[計測](quant-gguf.md)）
 - `--model-type` はモデル種別（`qwen`: Qwen-Image-2.1（既定）、`minimax`: MiniMax-H3-Image。#136）。環境変数 `ATELIER_MODEL_TYPE` でも指定でき、
   `download.sh`・`serve.sh`・`scripts/service.sh`・`scripts/run_job.sh`・`compose.yaml` もこの値で選ぶ。
-  `minimax` は、サーバーの起動に対応する（#92）まで、選択と取得だけを行って止まる（[モデル種別](how-it-works.md#モデル種別)）
+  `minimax` のときにできることと使えないことは [使い方](usage.md#minimax-h3-image-を動かしているとき)（[モデル種別](how-it-works.md#モデル種別)）
 - モデル・量子化・オフロード方式は、環境変数 `QWEN_MODEL`・`QWEN_QUANT`（DiT）・`QWEN_TE_QUANT`（TE。`BF16` も GGUF）・`QWEN_OFFLOAD` で固定できる（`serve.sh` と同じ）。
   固定していない部分だけを選ぶ。手元の GGUF を直接使うときは `QWEN_TE_GGUF` にパスを指定する（[仕組み](how-it-works.md#vllm-omni-へのパッチ)。見積もりには入らない）
 - **予算に収まる組み合わせが無いとき（固定した組み合わせが収まらないときも）は、エラーで止まる。**

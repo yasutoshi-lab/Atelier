@@ -43,6 +43,13 @@ echo "[download] mode=${RUN_MODE} model_type=${MODEL_TYPE} model=${MODEL} quant=
 
 # GGUF を配布元の SHA256SUMS と照合する
 SNAP=$("$HF" download "$GGUF_REPO" SHA256SUMS --revision "$GGUF_REV" --quiet | xargs dirname)
+# 重み（.gguf・.safetensors）は必ず照合する。SHA256SUMS に無い設定ファイル（MiniMax-H3-Image の vae/config.json）は飛ばす
 for f in "${FILES[@]}"; do
+  if ! grep -q " ${f}\$" "$SNAP/SHA256SUMS"; then
+    case $f in
+      *.gguf|*.safetensors) echo "[download] SHA256SUMS に ${f} がありません" >&2; exit 1 ;;
+      *) echo "[download] ${f} は SHA256SUMS に無いので照合しません（設定ファイル）" >&2; continue ;;
+    esac
+  fi
   ( cd "$SNAP" && grep " ${f}\$" SHA256SUMS | sha256sum -c - )
 done

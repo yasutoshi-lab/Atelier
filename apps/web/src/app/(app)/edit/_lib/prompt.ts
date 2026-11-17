@@ -8,9 +8,13 @@ export const MARK_SUFFIX = "Remove the red circle. Keep everything else unchange
 
 export const EDIT_METHODS: readonly EditMethod[] = ["whole", "mark"];
 
-export function buildEditPrompt(method: EditMethod, instruction: string): string {
+/** MiniMax-H3-Image の編集で指示の前に置く文（API の app/service/edit.py の H3_EDIT_PREFIX。#92） */
+export const H3_EDIT_PREFIX = "Edit <Picture 1>. ";
+
+export function buildEditPrompt(method: EditMethod, instruction: string, modelType: "qwen" | "minimax" = "qwen"): string {
   const text = instruction.trim();
-  return method === "mark" ? `${text} ${MARK_SUFFIX}`.trim() : text;
+  const prompt = method === "mark" ? `${text} ${MARK_SUFFIX}`.trim() : text;
+  return modelType === "minimax" && prompt ? H3_EDIT_PREFIX + prompt : prompt;
 }
 
 /** 英語で円を指す語（qwen_image_core.MARK_WORDS）と、日本語で印を指す語 */

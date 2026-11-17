@@ -14,6 +14,7 @@ import a from "@/app/(app)/account/_components/Account.module.css";
 import { api } from "@/lib/api";
 import { describeError } from "@/lib/errors";
 import { modelDefaults } from "@/lib/jobs";
+import { capabilitiesOf } from "@/lib/model";
 import type { ServerStatus, SettingsEnvelope } from "@/lib/types";
 import {
   cacheSettings,
@@ -113,6 +114,7 @@ export function SettingsView() {
   }
 
   const defaults = modelDefaults(server);
+  const caps = capabilitiesOf(server);
   const ready = !!data;
 
   return (
@@ -202,6 +204,8 @@ export function SettingsView() {
                 options={[1, 2, 3, 4].map((v) => ({ value: v, label: String(v) }))}
               />
             </Row>
+            {/* 翻訳は文章を作れないモデル（MiniMax-H3-Image）では使えないので出さない（#92） */}
+            {caps.text_generation ? (
             <Row label="翻訳の既定の向き" labelId="set-dir">
               <Segmented
                 fit
@@ -214,6 +218,7 @@ export function SettingsView() {
                 ]}
               />
             </Row>
+            ) : null}
             <Row label="ステップ数 · CFG" labelId="set-steps">
               <div className={styles.checks}>
                 <Checkbox
@@ -222,7 +227,8 @@ export function SettingsView() {
                 >
                   サーバーのモデルの推奨値を使う{" "}
                   <span className="muted mono">
-                    （いまは {defaults.steps} · {defaults.cfg_scale.toFixed(1)}）
+                    （いまは {caps.name} の {defaults.steps} · {defaults.cfg_scale.toFixed(1)}
+                    {caps.adjustable_sampling ? "" : "。固定"}）
                   </span>
                 </Checkbox>
                 <Checkbox

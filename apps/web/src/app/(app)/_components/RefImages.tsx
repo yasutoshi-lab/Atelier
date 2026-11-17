@@ -3,16 +3,17 @@
 // 参考画像（最大 4 枚。mocks/pc/01 の「参考画像」、mobile/01 の 1 行）。
 // - 追加: ファイル選択（モバイルはカメラと写真）・ドラッグ＆ドロップ・貼り付け（貼り付けは画面全体で受ける）
 // - 並べ替え: 押したまま動かす（マウスは押してすぐ、タッチは長押し 0.35 秒）。キーボードは ← →
-// - 番号と、プロンプトでの呼び方（the first image など）を添える。最後の 1 枚が縦横比を決める
+// - 番号と、プロンプトでの呼び方（Qwen-Image-2.1 は the first image、MiniMax-H3-Image は <Picture 1>。#92）を添える。
+//   最後の 1 枚が縦横比を決める
 
 import { useId, useRef, useState } from "react";
 import { Fullscreen, FullscreenButton } from "@/components/media/Fullscreen";
 import { cx } from "@/components/ui";
+import { refName, useModel } from "@/lib/model";
 import { MAX_REF_IMAGES, ratioLabel } from "./form";
 import styles from "./generate.module.css";
 import type { RefImage } from "./useRefImages";
 
-const ORDINALS = ["the first image", "the second image", "the third image", "the fourth image"];
 const LONG_PRESS_MS = 350;
 
 export type RefImagesProps = {
@@ -37,6 +38,7 @@ export function RefImages({ items, onAdd, onRemove, onMove, compact, disabled, l
   const [dropActive, setDropActive] = useState(false);
   const press = useRef<{ index: number; timer: ReturnType<typeof setTimeout> | null; active: boolean; pointerId: number } | null>(null);
   const [live, setLive] = useState("");
+  const { caps } = useModel();
 
   function indexAt(x: number, y: number): number | null {
     const el = document.elementFromPoint(x, y)?.closest<HTMLElement>("[data-ref-index]");
@@ -161,7 +163,7 @@ export function RefImages({ items, onAdd, onRemove, onMove, compact, disabled, l
             data-ref-index={i}
             tabIndex={0}
             role="img"
-            aria-label={`参考画像 ${i + 1}（プロンプトでは ${ORDINALS[i]}）${last ? "、縦横比を決める" : ""}`}
+            aria-label={`参考画像 ${i + 1}（プロンプトでは ${refName(i, caps.ref_style)}）${last ? "、縦横比を決める" : ""}`}
             aria-roledescription="並べ替えできる画像"
             aria-describedby={`${inputId}-howto`}
             className={cx(
@@ -184,7 +186,7 @@ export function RefImages({ items, onAdd, onRemove, onMove, compact, disabled, l
             <img src={item.url} alt="" draggable={false} className={styles.refImg} />
             {compact ? null : (
               <>
-                <span className={cx("mono", styles.refNum)} title={ORDINALS[i]}>
+                <span className={cx("mono", styles.refNum)} title={refName(i, caps.ref_style)}>
                   {String(i + 1).padStart(2, "0")}
                 </span>
                 {ratio ? <span className={cx("mono", styles.refRatio)}>{ratio}</span> : null}

@@ -23,7 +23,8 @@ import {
   type GenerateFormState,
   type RecentImage,
 } from "@/lib/persist";
-import type { Job, JobAccepted, ServerStatus, TranslateTarget } from "@/lib/types";
+import { useModel } from "@/lib/model";
+import type { Job, JobAccepted, TranslateTarget } from "@/lib/types";
 import {
   buildGenerateBody,
   MAX_REF_IMAGES,
@@ -44,7 +45,6 @@ import { ResultPane } from "./ResultPane";
 import { useRefImages } from "./useRefImages";
 import { generateDefaults, isFirstGenerate } from "../settings/_lib/settings";
 
-const SERVER_STATUS_KEY = "/api/server/status";
 
 function subscribeNothing() {
   return () => {};
@@ -131,7 +131,7 @@ function GenerateForm() {
   const onIdsChange = useCallback((refIds: string[]) => patch({ refIds }), [patch]);
   const refs = useRefImages(form.refIds, onIdsChange);
 
-  const { data: server } = useSWR<ServerStatus>(SERVER_STATUS_KEY, { refreshInterval: 5000 });
+  const { status: server, caps } = useModel();
   const defaults = modelDefaults(server);
   const perImage = DEFAULT_SECONDS_PER_IMAGE;
 
@@ -309,7 +309,7 @@ function GenerateForm() {
   const startIn = events.queue ? events.queue.eta_seconds : null;
   const currentStartIn = currentJob?.status === "queued" ? jobStartIn(currentJob, queueItems) : null;
   const cfgValue = form.cfg.trim() ? Number(form.cfg) : defaults.cfg_scale;
-  const refWarn = refs.items.length > refLimitHint(cfgValue);
+  const refWarn = caps.adjustable_sampling && refs.items.length > refLimitHint(cfgValue);
   const busy = submitting || translating != null;
 
   async function addFiles(files: File[]) {
@@ -320,7 +320,7 @@ function GenerateForm() {
   async function submit(override?: Partial<GenerateFormState>) {
     if (busy) return;
     const f = { ...form, ...override };
-    const errs = validateForm(f, refs.items.length);
+    const errs = validateForm(f, refs.items.length, caps);
     setErrors(errs);
     if (Object.keys(errs).length) {
       if (errs.prompt) promptRef.current?.focus();
@@ -330,7 +330,7 @@ function GenerateForm() {
     setSubmitting(true);
     setNotice(null);
     try {
-      const body = buildGenerateBody(f, size, refs.items);
+      const body = buildGenerateBody(f, size, refs.items, caps);
       const res = await api<JobAccepted>("/api/jobs/generate", { method: "POST", body });
       const job: Job = { ...res.job, queue: res.job.queue ?? res.queue ?? null };
       jobEvents().upsertJob(job);
@@ -359,9 +359,10 @@ function GenerateForm() {
       if (p.prompt_ja) fd.set("prompt_ja", String(p.prompt_ja));
       fd.set("size", String(p.size ?? size));
       fd.set("n", "1");
-      if (p.steps != null) fd.set("steps", String(p.steps));
-      if (p.cfg_scale != null) fd.set("cfg_scale", String(p.cfg_scale));
-      if (p.negative_prompt) fd.set("negative_prompt", String(p.negative_prompt));
+      // ステップ数・CFG・ネガティブプロンプトは、いまのモデルが使えるときだけ（#92）
+      if (caps.adjustable_sampling && p.steps != null) fd.set("steps", String(p.steps));
+      if (caps.adjustable_sampling && p.cfg_scale != null) fd.set("cfg_scale", String(p.cfg_scale));
+      if (caps.negative_prompt && p.negative_prompt) fd.set("negative_prompt", String(p.negative_prompt));
       if (seed != null) fd.set("seed", String(seed));
       for (const id of job.ref_image_ids ?? []) fd.append("ref_image_ids[]", id);
       const res = await api<JobAccepted>("/api/jobs/generate", { method: "POST", body: fd });
@@ -535,13 +536,16 @@ function GenerateForm() {
                   if (errors.prompt) setErrors((er) => ({ ...er, prompt: undefined }));
                 }}
               />
-              <div className={styles.promptTools}>
-                {translateButtons}
-                <Button variant="ghost" size="sm" disabled={busy || form.undoPrompt == null} onClick={undoTranslate}>
-                  戻す
-                </Button>
-                {translating ? <Spinner label="翻訳中" showLabel className={styles.translating} /> : null}
-              </div>
+              {/* 翻訳は text encoder に文章を作らせるので、作れないモデル（MiniMax-H3-Image）では出さない（#92） */}
+              {caps.text_generation ? (
+                <div className={styles.promptTools}>
+                  {translateButtons}
+                  <Button variant="ghost" size="sm" disabled={busy || form.undoPrompt == null} onClick={undoTranslate}>
+                    戻す
+                  </Button>
+                  {translating ? <Spinner label="翻訳中" showLabel className={styles.translating} /> : null}
+                </div>
+              ) : null}
 
               {/* モバイル: カードの中に参考画像と条件の行 */}
               <div className={styles.mobileRows}>
@@ -593,11 +597,17 @@ function GenerateForm() {
               labelledBy={refsLabelId}
             />
             {errors.refs ? <p className={styles.errorText}>{errors.refs}</p> : null}
-            <p className={cx(styles.hint, refWarn && styles.warnText)}>
-              最後の画像が縦横比を決めます · CFG {cfgValue > 1 ? cfgValue.toFixed(1) : "1.0"} では{" "}
-              {refLimitHint(cfgValue)} 枚までが目安
-              {refWarn ? "（VRAM が足りなくなるかもしれません）" : ""}
-            </p>
+            {caps.adjustable_sampling ? (
+              <p className={cx(styles.hint, refWarn && styles.warnText)}>
+                最後の画像が縦横比を決めます · CFG {cfgValue > 1 ? cfgValue.toFixed(1) : "1.0"} では{" "}
+                {refLimitHint(cfgValue)} 枚までが目安
+                {refWarn ? "（VRAM が足りなくなるかもしれません）" : ""}
+              </p>
+            ) : (
+              <p className={styles.hint}>
+                最後の画像が縦横比を決めます · プロンプトでは並べた順に {"<Picture 1>"}、{"<Picture 2>"} … と書いて指します
+              </p>
+            )}
           </div>
 
           {/* PC: 条件 */}

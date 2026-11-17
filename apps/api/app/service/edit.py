@@ -198,3 +198,15 @@ def compose_edit(
     flat = Image.new("RGB", base.size, (255, 255, 255))
     flat.paste(marked, mask=marked.getchannel("A"))
     return EditPayload(_png(flat), prompt, size, "marked.png")
+
+
+# MiniMax-H3-Image は参考画像を <Picture 1> と呼ぶ（公式の README）。編集では指示の前にこれを置き、
+# どの画像を直すかを示す（#89・#91 の計測と同じ書き方。#92）
+H3_EDIT_PREFIX = "Edit <Picture 1>. "
+
+
+def model_edit_prompt(prompt: str, model_type: str | None) -> str:
+    """編集で送るプロンプトを、モデル種別の書き方にする（qwen はそのまま）。"""
+    if model_type == "minimax" and not prompt.startswith(H3_EDIT_PREFIX):
+        return H3_EDIT_PREFIX + prompt
+    return prompt

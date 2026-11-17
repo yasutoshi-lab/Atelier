@@ -16,13 +16,15 @@ export type NavItem = {
   href: string;
   label: string;
   Icon: (p: { size?: number }) => React.ReactElement;
+  /** 文章を作れるモデル（説明文）のときだけ出す（MiniMax-H3-Image では出さない。#92） */
+  textGeneration?: boolean;
 };
 
 /** PC のアイコン列（上から） */
 export const RAIL_ITEMS: NavItem[] = [
   { href: "/", label: "生成", Icon: GenerateIcon },
   { href: "/edit", label: "編集", Icon: EditIcon },
-  { href: "/describe", label: "説明", Icon: DescribeIcon },
+  { href: "/describe", label: "説明", Icon: DescribeIcon, textGeneration: true },
   { href: "/jobs", label: "ジョブ", Icon: JobsIcon },
   { href: "/library", label: "ライブラリ", Icon: LibraryIcon },
 ];
@@ -40,11 +42,16 @@ export const SETTINGS_ITEM: NavItem = { href: "/settings", label: "設定", Icon
 export const TAB_ITEMS: Array<NavItem & { match: string[] }> = [
   { href: "/", label: "生成", Icon: GenerateIcon, match: [] },
   { href: "/edit", label: "編集", Icon: EditIcon, match: [] },
-  { href: "/describe", label: "説明", Icon: DescribeIcon, match: [] },
+  { href: "/describe", label: "説明", Icon: DescribeIcon, match: [], textGeneration: true },
   { href: "/jobs", label: "ジョブ", Icon: JobsIcon, match: [] },
   { href: "/library", label: "ライブラリ", Icon: LibraryIcon, match: [] },
   { href: "/account", label: "アカウント", Icon: AccountIcon, match: ["/settings", "/admin"] },
 ];
+
+/** 動いているモデルで使える画面だけにする */
+export function availableItems<T extends NavItem>(items: readonly T[], textGeneration: boolean): T[] {
+  return items.filter((i) => textGeneration || !i.textGeneration);
+}
 
 /** `href` の画面にいるか。`/` は完全一致、ほかは配下も含む。 */
 export function isActive(pathname: string, href: string): boolean {

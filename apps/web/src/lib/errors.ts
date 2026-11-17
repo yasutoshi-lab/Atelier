@@ -39,6 +39,8 @@ export const ERROR_MESSAGES = {
   not_editable: "直せるのは、書き終わった説明文だけです。",
   job_active: "待ち・実行中のリクエストは消せません。先に取り消してください。",
   not_retryable: "やり直せるのは、失敗したか取り消したジョブだけです。",
+  unsupported_by_model: "いま動いているモデル（MiniMax-H3-Image）では、説明文と翻訳は使えません。",
+  model_changed: "このジョブを受け付けた後に、サーバーのモデルが替わりました。同じ条件ではやり直せないので、作り直してください。",
   invalid_image: "画像を読めませんでした。PNG・JPEG・WEBP・HEIC の画像を選んでください。",
   too_many_images: "画像は 4 枚までです。",
   empty_mark: "印で指定するときは、編集したい場所を赤い印で囲んでください。",

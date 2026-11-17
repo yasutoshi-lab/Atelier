@@ -92,11 +92,12 @@ def request_image(
     size: str,
     seed: int,
     steps: int,
-    cfg_scale: float,
+    cfg_scale: float | None,
     negative_prompt: str | None,
     timeout: float,
     images: list[RefImage] | None = None,
     metrics: dict | None = None,
+    model: str = MODEL,
 ) -> tuple[bytes, float]:
     """1 枚生成して PNG のバイト列を返す。
 
@@ -108,11 +109,12 @@ def request_image(
         size: ``幅x高さ``。
         seed: 乱数シード。
         steps: ステップ数。
-        cfg_scale: true_cfg_scale。
+        cfg_scale: true_cfg_scale。None なら送らない（MiniMax-H3-Image は CFG を受け付けない。#92）。
         negative_prompt: ネガティブプロンプト。空や None なら送らない。
         timeout: 1 リクエストのタイムアウト秒数。
         images: 参考画像（最大 ``MAX_REF_IMAGES`` 枚）。None や空なら text-to-image。
         metrics: 渡すと、サーバーが返す ``metrics``（``peak_memory_mb`` など）をこの dict に書き込む。
+        model: サーバーのモデル名（``serve.sh`` の ``--served-model-name``。モデル種別のベースモデルの名前）。
 
     Returns:
         tuple[bytes, float]: PNG データと所要秒数。
@@ -123,16 +125,17 @@ def request_image(
         TimeoutError: 応答が ``timeout`` 秒以内に返らなかった場合。
     """
     body = {
-        "model": MODEL,
+        "model": model,
         "prompt": prompt,
         "size": size,
         "n": 1,
         "seed": seed,
         "num_inference_steps": steps,
-        "true_cfg_scale": cfg_scale,
         "response_format": "b64_json",
         "output_format": "png",
     }
+    if cfg_scale is not None:
+        body["true_cfg_scale"] = cfg_scale
     if negative_prompt:
         body["negative_prompt"] = negative_prompt
     if images:

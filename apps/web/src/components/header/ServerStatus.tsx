@@ -47,7 +47,11 @@ export function ServerStatus({ compact = false }: { compact?: boolean }) {
     );
   }
 
-  const model = state === "ready" ? [data?.model_label ?? data?.model, data?.quant].filter(Boolean).join(" · ") : "";
+  // モデル種別の名前と版・量子化（「MiniMax-H3-Image · Q4_K_M」「Qwen-Image-2.1 Turbo 版 · Q8_0」。#92）
+  const name = data?.capabilities?.name;
+  const label = data?.model_label && data.model_label !== name ? data.model_label : null;
+  const model =
+    state === "ready" ? [[name, label ?? (name ? null : data?.model)].filter(Boolean).join(" "), data?.quant].filter(Boolean).join(" · ") : "";
   return (
     <span className={styles.status} data-testid="server-status">
       <Badge tone={view.tone}>{view.label}</Badge>

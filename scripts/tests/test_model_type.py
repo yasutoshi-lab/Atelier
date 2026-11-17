@@ -160,7 +160,8 @@ def test_minimax_base_model_and_capabilities() -> None:
     for pat in ("transformer/*.safetensors", "text_encoder/*.safetensors", "vae/*.safetensors"):
         assert pat in ignore
     assert t.describe is False
-    assert t.serve_note
+    # プラグインの対応（#91）と起動スクリプトの対応（#92）で、どちらも起動できる
+    assert t.serve_note == ""
     assert a.MODEL_TYPES["qwen"].serve_note == ""
     assert (a.MODELS["h3"].steps, a.MODELS["h3"].cfg_scale) == (6, 1.0)
 
