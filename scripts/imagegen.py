@@ -116,7 +116,7 @@ def request_image(
         images: 参考画像（最大 ``MAX_REF_IMAGES`` 枚）。None や空なら text-to-image。
         metrics: 渡すと、サーバーが返す ``metrics``（``peak_memory_mb`` など）をこの dict に書き込む。
         model: サーバーのモデル名（``serve.sh`` の ``--served-model-name``。モデル種別のベースモデルの名前）。
-        extra: 本文に足す値（MiniMax-H3-Image の ``generator_device``・``min_generation_area`` など。#95）。
+        extra: 本文に足す値（MiniMax-H3-Image の ``generator_device`` など。``min_generation_area`` のようなモデル固有の値は ``{"extra_params": {...}}`` で渡す。#95）。
 
     Returns:
         tuple[bytes, float]: PNG データと所要秒数。

@@ -74,7 +74,8 @@ H3_EDIT = "Edit <Picture 1>. "
 H3_CONDITIONS = {
     "t2i": {**CONDITIONS["t2i"], "size": "1024x1024"},
     "t2i_native": {**CONDITIONS["t2i"], "label": "text-to-image（要求サイズのまま。min_generation_area=1024）", "size": "1024x1024",
-                   "extra": {"min_generation_area": 1024}},
+                   # モデル固有の値は extra_params の中に入れる（本文の直下に置くと黙って捨てられる）
+                   "extra": {"extra_params": {"min_generation_area": 1024}}},
     "ref": {**CONDITIONS["ref"], "size": "1024x1024", "prompts": [H3_EDIT + x for x in CONDITIONS["ref"]["prompts"]]},
     # 参考画像 2 枚。2 枚目は環境変数 H3_REF2 の画像（BF16 の基準と同じもの。リポジトリには置かない）
     "ref2": {"label": "参考画像 2 枚", "size": "1024x1024", "steps": 6, "cfg": None,

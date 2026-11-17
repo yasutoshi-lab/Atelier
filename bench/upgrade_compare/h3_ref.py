@@ -55,12 +55,16 @@ def _post(req: urllib.request.Request, timeout: float) -> tuple[bytes, float, di
     return base64.b64decode(resp["data"][0]["b64_json"]), sec, resp.get("metrics") or {}
 
 
+# モデル固有の値（min_generation_area など）。vLLM-Omni は本文の ``extra_params`` の中だけを読み、本文の直下に置くと
+# 黙って捨てる。/v1/images/edits（multipart）には渡す欄が無いので、t2i にだけ付ける（#95）
 EXTRA: dict = {}
 
 
 def t2i(url: str, model: str, prompt: str, seed: int, timeout: float) -> tuple[bytes, float, dict]:
     body = {"model": model, "prompt": prompt, "size": SIZE, "n": 1, "seed": seed, "num_inference_steps": STEPS,
-            "generator_device": "cpu", "response_format": "b64_json", "output_format": "png", **EXTRA}
+            "generator_device": "cpu", "response_format": "b64_json", "output_format": "png"}
+    if EXTRA:
+        body["extra_params"] = EXTRA
     req = urllib.request.Request(f"{url}/v1/images/generations", data=json.dumps(body).encode(),
                                  headers={"Content-Type": "application/json"})
     return _post(req, timeout)
@@ -69,7 +73,7 @@ def t2i(url: str, model: str, prompt: str, seed: int, timeout: float) -> tuple[b
 def edit(url: str, model: str, prompt: str, seed: int, image: Path | list[Path], timeout: float) -> tuple[bytes, float, dict]:
     fields = {"model": model, "prompt": prompt, "size": SIZE, "n": "1", "seed": str(seed),
               "num_inference_steps": str(STEPS), "generator_device": "cpu", "response_format": "b64_json",
-              "output_format": "png", **{k: str(v) for k, v in EXTRA.items()}}
+              "output_format": "png"}
     boundary = uuid.uuid4().hex
     parts = []
     for k, v in fields.items():
@@ -92,7 +96,7 @@ def main() -> None:
     p.add_argument("--timeout", type=float, default=1200)
     p.add_argument("--ref2", type=Path, help="2 枚目の参照画像（参照画像 2 枚の編集を作る）")
     p.add_argument("--only", default="", help="作る条件（t2i,edit,edit2 のカンマ区切り。既定はすべて）")
-    p.add_argument("--extra", default="", help='要求に足す値（JSON。例: {"min_generation_area": 1024}。#95）')
+    p.add_argument("--extra", default="", help='t2i の要求の extra_params に入れる値（JSON。例: {"min_generation_area": 1024}。#95）')
     a = p.parse_args()
     if a.extra:
         EXTRA.update(json.loads(a.extra))
