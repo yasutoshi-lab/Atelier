@@ -138,10 +138,11 @@ def register() -> None:
         _patch_iq3s_matmul()
     except ImportError:
         return
-    from . import describe, h3_gguf, translate
+    from . import describe, h3_gguf, server_info, translate
 
     describe.register()
     translate.register()
+    server_info.register()
     h3_gguf.register()
 
 

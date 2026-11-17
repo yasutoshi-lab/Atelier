@@ -222,6 +222,40 @@ container でホストに出すのは画面だけなので、変えるのは `FR
 
 ログは `docker compose --profile all logs -f vllm`（`api`・`web`・`db` も同じ）で見る。ホストの `logs/` には書かない。
 
+### vLLM を別の端末で動かす
+
+アプリ（画面・Backend）と DB は 1 台で動かし、vLLM だけを GPU の大きい別の端末で動かせる（#141）。GPU・RAM の小さい端末では動かせない大きいモデル
+（MiniMax-H3-Image など）を使うときの構成。vLLM には認証が無いので、LAN には出さず、SSH のポートフォワードでつなぐ。
+
+| 端末 | 動かすもの | 用意 |
+|---|---|---|
+| GPU の端末 | vLLM（`serve.sh`） | `./setup.sh --no-serve`（`.venv` とモデル）。待ち受けは既定の `127.0.0.1` のまま |
+| アプリの端末 | 画面・Backend・DB | [Web アプリを導入する](#web-アプリを導入する) と同じ。`.venv`・モデル・GPU は要らない |
+
+```bash
+# GPU の端末: vLLM を起こす（例: MiniMax-H3-Image。ポートは既定の 8091）
+./setup.sh --background --model-type minimax
+
+# アプリの端末: GPU の端末の 127.0.0.1:8091 を、この端末の 127.0.0.1:8091 に転送する（つないでいる間だけ使える）
+ssh -N -o ServerAliveInterval=30 -o ExitOnForwardFailure=yes -L 8091:127.0.0.1:8091 <GPU の端末>
+#   Azure Arc の端末なら: az ssh arc --resource-group <RG> --name <端末> -- -N -L 8091:127.0.0.1:8091
+
+# アプリの端末: .env につなぎ先を書いて起こす（転送先を別のポートにしたら、そのポート）
+echo 'VLLM_URL=http://127.0.0.1:8091' >> .env
+pnpm start:local
+```
+
+- アプリは、動いているモデル（モデル種別・版・量子化・オフロード方式）を、vLLM の `GET /v1/atelier/server`（プラグインが `logs/server.json` の中身を返す）から読む。
+  同じ端末で動かすときは、これまでどおり `logs/server.json` を直接読む。プラグインが古くてこのエンドポイントが無いときは、`/v1/models` のモデル名から
+  モデル種別だけを決める（ヘッダーに量子化が出ない）
+- 起動のときに、つなぎ先の状態と動いているモデルを出す（`vLLM（http://127.0.0.1:8091）は ready です · minimax · h3 · Q8_0 · te-layer`）
+- 転送が切れると、ヘッダーの状態は「停止中」になり、送ったジョブは失敗する（ジョブの画面の「やり直す」で送り直せる）。長く使うときは、
+  `autossh` か systemd のサービスで転送をつなぎ直す
+- 画像は Backend が vLLM から受け取り、アプリの端末（`DATA_DIR`）に保存する。GPU の端末には残らない
+- 両方を systemd のサービスにするときは、GPU の端末で `scripts/service.sh install vllm --now`、アプリの端末で
+  `VLLM_URL=http://127.0.0.1:8091 scripts/service.sh install web --now`（[起動時に自動で起動する](#起動時に自動で起動する)）
+- 外部の画像生成の API（SaaS）にはつなげない。説明文・翻訳・起動の構成は、このリポジトリのプラグインが vLLM に足すエンドポイントを使う
+
 ### 起動方法ごとのデータ
 
 DB と画像の置き場所は、起動方法ごとに分かれている。

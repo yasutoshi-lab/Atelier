@@ -361,6 +361,22 @@ class VllmClient:
             return None
         return res.status_code
 
+    async def server_info(self) -> dict[str, Any] | None:
+        """`GET /v1/atelier/server`（プラグインが返す起動の構成。#141）。
+
+        無い・つながらなければ None。
+        """
+        try:
+            res = await self._http.get(
+                "/v1/atelier/server", timeout=self._timeout(self.health_timeout)
+            )
+            if res.status_code != 200:
+                return None
+            data = res.json()
+        except (httpx.HTTPError, ValueError):
+            return None
+        return data if isinstance(data, dict) else None
+
     async def models(self) -> list[str] | None:
         """`GET /v1/models` のモデル名。つながらない・読めなければ None。"""
         try:

@@ -68,21 +68,29 @@ from app.service.server import (
     capabilities,
     model_defaults,
     model_type_of,
-    read_info,
+    running_info,
 )
 from app.worker.queue import wake_worker
+from app.worker.vllm_client import VllmClient
 
 
 class _Running:
-    """受け付けた時点で動いているモデル（server.json。無ければ qwen の Turbo 版とみなす）。#92"""
+    """受け付けた時点で動いているモデル（無ければ qwen の Turbo 版とみなす）。#92
 
-    def __init__(self, settings) -> None:
-        info = read_info(settings.VLLM_INFO_FILE, settings.VLLM_URL)
+    読み方は `service.server.running_info`（この端末の server.json か、つなぎ先の vLLM。#141）。
+    """
+
+    def __init__(self, info: dict | None) -> None:
         model = info.get("model") if info else None
         self.model: str | None = model if isinstance(model, str) else None
         self.model_type = model_type_of(info)
         self.caps: ModelCapabilities = capabilities(self.model_type)
         self.defaults = model_defaults(self.model)
+
+    @classmethod
+    async def load(cls, settings) -> "_Running":
+        async with VllmClient(settings.VLLM_URL) as client:
+            return cls(await running_info(client, settings.VLLM_INFO_FILE, settings.VLLM_URL))
 
     def sampling(self, steps: int | None, cfg_scale: float | None) -> tuple[int, float]:
         """ステップ数・CFG。省けばモデルの既定値。変えられないモデルで違う値なら 400。"""
@@ -193,7 +201,7 @@ async def generate(
         raise _invalid("prompt", "プロンプトを入れてください")
     if len(prompt) > MAX_PROMPT:
         raise _invalid("prompt", f"プロンプトは {MAX_PROMPT} 文字までです")
-    running = _Running(settings)
+    running = await _Running.load(settings)
     negative_prompt = (negative_prompt or "").strip() or None
     if negative_prompt and not running.caps.negative_prompt:
         raise _invalid("negative_prompt", f"{running.caps.name} はネガティブプロンプトを使えません")
@@ -280,7 +288,7 @@ async def edit(
         raise _edit_error(e) from None
     if len(instruction) > MAX_PROMPT:
         raise _invalid("instruction", f"指示は {MAX_PROMPT} 文字までです")
-    running = _Running(settings)
+    running = await _Running.load(settings)
     steps, cfg_scale = running.sampling(steps, cfg_scale)
 
     source = await get_own_image(db, user, source_image_id)
@@ -363,7 +371,7 @@ async def describe(
       （渡した画像ごとに 1 行。同じ文）。`truncated` は usage.completion_tokens >= max_tokens
     - 送る画像は 1024×1024 相当まで縮める（vLLM 側と同じ）
     """
-    _Running(settings).require_text_generation()
+    (await _Running.load(settings)).require_text_generation()
     ids = list(image_ids or [])
     files = [f for f in (images or []) if f.filename or f.size]
     if not ids and not files:
@@ -398,7 +406,7 @@ async def translate(
     request: Request, body: TranslateIn, user: CurrentUser, db: DbSession, settings: AppSettings
 ) -> JobAccepted:
     """翻訳を受け付ける（JSON `{text, target: "en"|"ja"}`）。訳文はジョブの `result.text`。"""
-    _Running(settings).require_text_generation()
+    (await _Running.load(settings)).require_text_generation()
     text = body.text.strip()
     if not text:
         raise _invalid("text", "訳す文を入れてください")
@@ -417,7 +425,7 @@ async def retry(
     old = await get_own_job(db, user, job_id)
     if old.status not in (JobStatus.FAILED, JobStatus.CANCELLED):
         raise ApiError(409, "not_retryable", "失敗か取り消したジョブだけやり直せます")
-    running = _Running(settings)
+    running = await _Running.load(settings)
     old_type = (old.params or {}).get("model_type") or "qwen"
     if old.kind in (JobKind.DESCRIBE, JobKind.TRANSLATE):
         running.require_text_generation()

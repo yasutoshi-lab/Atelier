@@ -78,6 +78,10 @@ class MockState:
     describe_tokens: int | None = None
     # stream のとき、partial を送る間隔（秒）
     stream_step: float = 0.02
+    # GET /v1/atelier/server の応答（None なら 404。プラグインの server_info.py の代わり。#141）と
+    # /v1/models のモデル名
+    server_info: dict[str, Any] | None = None
+    model_id: str = MODEL_ID
     requests: list[dict[str, Any]] = field(default_factory=list)
     # 受けた image[] の中身（sha256 → bytes）
     blobs: dict[str, bytes] = field(default_factory=dict)
@@ -112,6 +116,8 @@ class MockState:
             self.describe_text = None
             self.describe_tokens = None
             self.stream_step = 0.02
+            self.server_info = None
+            self.model_id = MODEL_ID
             self.requests.clear()
             self.blobs.clear()
             self.in_flight = 0
@@ -219,7 +225,12 @@ def create_mock_app(state: MockState | None = None) -> Starlette:
         return Response(status_code=state.health_status)
 
     async def models(_: Request) -> JSONResponse:
-        return JSONResponse({"object": "list", "data": [{"id": MODEL_ID, "object": "model"}]})
+        return JSONResponse({"object": "list", "data": [{"id": state.model_id, "object": "model"}]})
+
+    async def atelier_server(_: Request) -> JSONResponse:
+        if state.server_info is None:
+            return JSONResponse({"error": {"message": "server.json がありません"}}, status_code=404)
+        return JSONResponse(state.server_info)
 
     async def generations(request: Request) -> Response:
         body = await request.json()
@@ -296,6 +307,10 @@ def create_mock_app(state: MockState | None = None) -> Starlette:
                 state.describe_tokens = int(v) if v is not None else None
             if "stream_step" in body:
                 state.stream_step = float(body["stream_step"] or 0)
+            if "server_info" in body:
+                state.server_info = body["server_info"] or None
+            if "model_id" in body:
+                state.model_id = body["model_id"] or MODEL_ID
             return JSONResponse(
                 {
                     "delay": state.delay,
@@ -311,6 +326,7 @@ def create_mock_app(state: MockState | None = None) -> Starlette:
         routes=[
             Route("/health", health),
             Route("/v1/models", models),
+            Route("/v1/atelier/server", atelier_server),
             Route("/v1/images/generations", generations, methods=["POST"]),
             Route("/v1/images/edits", edits, methods=["POST"]),
             Route("/v1/images/describe", describe, methods=["POST"]),
