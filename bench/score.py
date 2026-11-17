@@ -208,7 +208,7 @@ def summary_md(res: dict, env: dict) -> str:
     ]
     for key, c in res["conditions"].items():
         size = next((x["scores"][key]["size"] for x in res["runs"] if key in x["scores"]), c["size"])
-        lines.append(f"| {c['label']} | {size} | {c['steps']} | {c['cfg']:g} | {len(c['prompts']) * len(c['seeds'])} |")
+        lines.append(f"| {c['label']} | {size} | {c['steps']} | {'-' if c['cfg'] is None else format(c['cfg'], 'g')} | {len(c['prompts']) * len(c['seeds'])} |")
     ref = res["reference"] or {}
     lines += ["", f"画質（PSNR・SSIM）の基準は **DiT {ref.get('quant')} × TE {te_label(ref.get('te_quant', ''))}・{ref.get('offload')}**"
               "（測った組のうち推定の画質が最も高い組）。同じプロンプト・シードの画像と比べた平均で、基準と同じ画像になったものは PSNR を出さない。",
