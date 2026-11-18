@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # HuggingFace のキャッシュ（既定 ~/.cache/huggingface/hub）へ必要なファイルを取得する。
-# モデル種別は --model-type（環境変数 ATELIER_MODEL_TYPE）で選ぶ。qwen（Qwen-Image-2.1。既定）か minimax（MiniMax-H3-Image。#136）。
+# モデル種別は --model-type（環境変数 ATELIER_MODEL_TYPE）で選ぶ。qwen（Qwen-Image-2.1。既定）・minimax（MiniMax-H3-Image。#136）・minimax-video（MiniMax-H3。#160）。
 #  - GGUF（DiT）: scripts/autoconfig.py が端末の VRAM・RAM に合わせて選んだ量子化を 1 つ。
 #    既定は Turbo 版（yasutoshi-lab/Qwen-Image-2.1-Turbo-GGUF のリビジョン 90c6664 の transformer/DiT-*.gguf。#81）。
 #    QWEN_MODEL=uc で UC 版（abenzerps/Qwen-Image-2.1-Uncensored-Quantized のリビジョン 7959e65）。
@@ -14,16 +14,19 @@
 #    Turbo 版は重みを GGUF のリポジトリで完結させるので、ここからは設定類（約 16 MB）だけを取得する。
 #    UC 版は TE の GGUF と VAE が無いので、text encoder（BF16）と VAE もここから取得する。
 #    どちらもベースの BF16 の DiT（約 14GB）は GGUF で置き換えるため取得しない
+#  - minimax-video（MiniMax-H3。#160）は、GGUF を yasutoshi-lab/MiniMax-H3-GGUF（リビジョン abf0cfd）から、動画の VAE の重み
+#    （vae/source/model.safetensors、10.4 GB）も含めて取る。MiniMaxAI/MiniMax-H3（リビジョン 0919fb6）からは FL2VA/ の設定類・
+#    同梱の VAE のコード・音声の VAE（0.6 GB）だけを取る。同梱のコードはサーバーが読み込んで実行する（--trust-remote-code）
 # 量子化を固定したいときは QWEN_QUANT=Q4_K_M のように指定する。
 # HF_HUB_DISABLE_XET=1 を付けると xet を使わず HTTP で取得する（xet で止まる回線向け）。
-# 使い方: scripts/download.sh [--model-type qwen|minimax]
+# 使い方: scripts/download.sh [--model-type qwen|minimax|minimax-video]
 set -euo pipefail
 cd "$(dirname "$0")/.."
 case "${1:-}" in
   --model-type) export ATELIER_MODEL_TYPE=${2:-} ;;
   --model-type=*) export ATELIER_MODEL_TYPE=${1#--model-type=} ;;
   "") ;;
-  *) echo "不明な引数: $1（使い方: scripts/download.sh [--model-type qwen|minimax]）" >&2; exit 2 ;;
+  *) echo "不明な引数: $1（使い方: scripts/download.sh [--model-type qwen|minimax|minimax-video]）" >&2; exit 2 ;;
 esac
 HF=.venv/bin/hf
 CFG=$(.venv/bin/python scripts/autoconfig.py --env)   # 検出・選択に失敗したらここで止まる

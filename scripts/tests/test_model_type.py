@@ -323,3 +323,92 @@ def test_minimax_te_layer_ram_covers_measured() -> None:
         t = a.te_quant_choice("h3", te)
         _, ram = a.estimate(_size("h3", dit), "te-layer", t, dit_quant=dit, model_type="minimax")
         assert ram >= measured_gib * GIB, (dit, te, ram / GIB)
+
+
+# --- minimax-video（MiniMax-H3。動画＋音声。#160） --------------------------------
+
+
+def _h3v(d: str, t: str, offload: str = "full-layer") -> tuple[int, int]:
+    m = a.get_model("h3v")
+    te = next(x for x in m.te_quants if x[0] == t)
+    return a.estimate(_size("h3v", d), offload, te, dit_quant=d, model_type="minimax-video")
+
+
+def test_minimax_video_full_layer_covers_measured() -> None:
+    """#158 の RTX 4090 Laptop（full-layer、864×480・107 フレーム）の実測を、見積もりが下回らない（上回りすぎない）。"""
+    for q, ram_gib, vram_mib in (("IQ3_S", 41.0, 15_306), ("IQ2_XS", 33.7, 15_102)):
+        vram, ram = _h3v(q, q)
+        assert ram_gib * GIB <= ram <= (ram_gib + 2) * GIB, q
+        assert vram_mib * a.MIB <= vram <= (vram_mib + 512) * a.MIB, q
+
+
+def test_minimax_video_q4_does_not_fit_48g() -> None:
+    """DiT Q4_K_M × TE Q4_K_M は、メモリ上限 48G（MemoryHigh 47G）で起動しなかった（#158）。"""
+    _, ram = _h3v("Q4_K_M", "Q4_K_M")
+    assert ram > 47 * GIB
+
+
+def test_minimax_video_choice_on_laptop() -> None:
+    """RAM 64GB・VRAM 16GB は full-layer。balance（RAM の 60%）には、自動で選ぶ TE で収まる組が無い。"""
+    m = machine(62.5, 16)
+    c = a.choose(m, model="h3v", mode="accuracy")
+    assert (c.model, c.offload) == ("h3v", "full-layer")
+    with pytest.raises(SystemExit, match="収まる組み合わせがありません"):
+        a.choose(m, model="h3v", mode="balance")
+    # 量子化を固定すれば、#158 で動かした組を選べる
+    c = a.choose(m, "IQ3_S", model="h3v", mode="accuracy", te_quant="IQ3_S")
+    assert (c.quant, c.te_quant, c.offload) == ("IQ3_S", "IQ3_S", "full-layer")
+
+
+def test_minimax_video_base_model() -> None:
+    t = a.MODEL_TYPES["minimax-video"]
+    assert a.get_model(model_type="minimax-video").key == "h3v"
+    assert a.base_repo("h3v") == ("MiniMaxAI/MiniMax-H3", "0919fb684102ef115126612f3fbb84d1027e7317")
+    assert (t.base_subdir, t.output, t.describe) == ("FL2VA", "video", False)
+    assert "--trust-remote-code" in t.serve_args
+    import fnmatch
+
+    ignore = a.base_ignore("h3v")
+
+    def kept(f: str) -> bool:
+        return not any(fnmatch.fnmatch(f, p) for p in ignore)
+
+    # FL2VA の設定類・同梱のコード・音声の VAE は取り、DiT・TE・動画の VAE の重み、Ref2VA、直下の重みは取らない
+    for f in ("FL2VA/model_index.json", "FL2VA/video_vae/klvae.py", "FL2VA/video_vae/source/config.json",
+              "FL2VA/audio_vae/model.safetensors", "FL2VA/text_encoder/config.json", "FL2VA/processor/tokenizer.json"):
+        assert kept(f), f
+    for f in ("FL2VA/transformer/model-00001-of-00013.safetensors", "FL2VA/text_encoder/model-00001-of-00014.safetensors",
+              "FL2VA/video_vae/source/model.safetensors", "Ref2VA/model_index.json", "transformer/x.safetensors",
+              "vae/source/model.safetensors", "audio_vae/model.safetensors"):
+        assert not kept(f), f
+    assert (a.MODELS["h3v"].steps, a.MODELS["h3v"].cfg_scale) == (20, 1.0)
+    # TE と mmproj は画像版と同じファイル
+    assert a.MODELS["h3v"].te_quants == a.MODELS["h3"].te_quants
+
+
+def test_minimax_video_pipeline_dir(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    """FL2VA の形に並べ、動画の VAE の重みだけ GGUF のリポジトリにリンクする。名前は FL2VA（vLLM-Omni が名前で決める）。"""
+    base = tmp_path / "base" / "FL2VA"
+    for f in ("model_index.json", "transformer/config.json", "text_encoder/config.json", "audio_vae/model.safetensors",
+              "video_vae/config.json", "video_vae/klvae.py", "video_vae/source/config.json"):
+        (base / f).parent.mkdir(parents=True, exist_ok=True)
+        (base / f).write_text("x")
+    snap = tmp_path / "gguf"
+    for f, _ in a.get_model("h3v").shared_files:
+        (snap / f).parent.mkdir(parents=True, exist_ok=True)
+        (snap / f).write_text("x")
+    monkeypatch.setattr(a, "base_snapshot", lambda model=None: str(base))
+    monkeypatch.setattr(a, "gguf_snapshot", lambda model=None: snap)
+    monkeypatch.setattr(a, "local_gguf", lambda f, model=None: snap / f if (snap / f).is_file() else None)
+    root = tmp_path / "pipelines"
+    d = a.pipeline_dir("h3v", root=root)
+    assert d == root / "h3v" / "FL2VA"
+    assert (d / "transformer").resolve() == (base / "transformer").resolve()
+    assert not (d / "video_vae").is_symlink()
+    assert (d / "video_vae" / "klvae.py").resolve() == (base / "video_vae" / "klvae.py").resolve()
+    assert (d / "video_vae" / "source" / "config.json").resolve() == (base / "video_vae" / "source" / "config.json").resolve()
+    assert (d / "video_vae" / "source" / "model.safetensors").resolve() == (snap / a.VIDEO_VAE_FILE).resolve()
+    # 同じ内容ならそのまま使う
+    inode = d.stat().st_ino
+    assert a.pipeline_dir("h3v", root=root).stat().st_ino == inode
+    assert sorted(e.name for e in (root / "h3v").iterdir()) == ["FL2VA"]

@@ -6,6 +6,7 @@
 |---|---|---|
 | ``qwen``（既定） | Qwen-Image-2.1 | ``turbo``（既定。``yasutoshi-lab/Qwen-Image-2.1-Turbo-GGUF``）・``uc`` |
 | ``minimax`` | MiniMax-H3-Image | ``h3``（``yasutoshi-lab/MiniMax-H3-Image-GGUF``） |
+| ``minimax-video`` | MiniMax-H3（動画＋音声） | ``h3v``（``yasutoshi-lab/MiniMax-H3-GGUF``。#160） |
 
 qwen の版は、環境変数 ``QWEN_MODEL``（``turbo`` / ``uc``）か ``--model`` で切り替えられる。
 見積もりに使う部品の大きさと係数、画質の表、ベースモデルはモデル種別ごとに持つ（``ModelType``）。
@@ -110,6 +111,8 @@ class Model:
 
 # TE のビジョン部（llama.cpp の mmproj。F16）。plugin の te_gguf.py が TE の GGUF と同じディレクトリから読む
 MMPROJ_FILE = "text_encoder/mmproj-F16.gguf"
+# MiniMax-H3（動画）の動画の VAE の重み（F32）。パイプラインの video_vae/source/model.safetensors にリンクする（#160）
+VIDEO_VAE_FILE = "vae/source/model.safetensors"
 
 MODELS: dict[str, Model] = {
     # 少ないステップ向けに調整（蒸留）された版。8 ステップ・CFG 1.0 で仕上がる（doc/turbo-compare.md）。
@@ -226,6 +229,47 @@ MODELS: dict[str, Model] = {
             ("IQ2_S", "text_encoder_tail/TE-IQ2_S-tail.gguf", 2_076_450_144),
             ("IQ2_XS", "text_encoder_tail/TE-IQ2_XS-tail.gguf", 1_993_874_784),
         ),
+    ),
+    # MiniMax-H3（動画＋音声。#158・#160）。公式の MiniMaxAI/MiniMax-H3 の FL2VA（文字から・先頭のフレームから）を量子化した GGUF。
+    # DiT は画像版と同じ構造（50 層）で、AdaLN は量子化した線形層のまま（プラグインの h3_gguf.py が読む。#159）。
+    # TE・mmproj は画像版と同じファイル。動画の VAE は GGUF のリポジトリの vae/source/model.safetensors（公式と SHA256 が同じ）。
+    # CFG を蒸留してあるので CFG なし。ステップ数は GGUF の README・#158 の計測と同じ 20。サイズは配布しているファイルの値
+    "h3v": Model(
+        "h3v",
+        "MiniMax-H3（動画）",
+        "yasutoshi-lab/MiniMax-H3-GGUF",
+        "abf0cfdf4afc862943a83f4a3f9a96026dd16fe1",
+        (
+            ("BF16", "transformer/DiT-fl2va-BF16.gguf", 66_280_475_904),
+            ("Q8_0", "transformer/DiT-fl2va-Q8_0.gguf", 35_301_813_504),
+            ("Q6_K", "transformer/DiT-fl2va-Q6_K.gguf", 30_448_790_784),
+            ("Q5_K_M", "transformer/DiT-fl2va-Q5_K_M.gguf", 24_777_497_856),
+            ("Q4_K_M", "transformer/DiT-fl2va-Q4_K_M.gguf", 21_653_740_800),
+            ("IQ4_XS", "transformer/DiT-fl2va-IQ4_XS.gguf", 18_153_663_744),
+            ("IQ3_S", "transformer/DiT-fl2va-IQ3_S.gguf", 16_118_525_184),
+            ("IQ3_XXS", "transformer/DiT-fl2va-IQ3_XXS.gguf", 15_179_230_464),
+            ("IQ2_S", "transformer/DiT-fl2va-IQ2_S.gguf", 13_926_837_504),
+            ("IQ2_XS", "transformer/DiT-fl2va-IQ2_XS.gguf", 13_300_641_024),
+        ),
+        20,
+        1.0,
+        (
+            ("BF16", "text_encoder/TE-BF16.gguf", 51_878_519_904),
+            ("Q8_0", "text_encoder/TE-Q8_0.gguf", 27_564_254_304),
+            ("Q6_K", "text_encoder/TE-Q6_K.gguf", 21_283_069_024),
+            ("Q5_K_M", "text_encoder/TE-Q5_K_M.gguf", 18_394_472_544),
+            ("Q4_K_M", "text_encoder/TE-Q4_K_M.gguf", 15_675_793_504),
+            ("IQ4_XS", "text_encoder/TE-IQ4_XS.gguf", 14_051_995_968),
+            ("IQ3_S", "text_encoder/TE-IQ3_S.gguf", 11_490_813_248),
+            ("IQ3_XXS", "text_encoder/TE-IQ3_XXS.gguf", 10_207_848_768),
+            ("IQ2_S", "text_encoder/TE-IQ2_S.gguf", 8_401_512_768),
+            ("IQ2_XS", "text_encoder/TE-IQ2_XS.gguf", 7_947_722_048),
+        ),
+        (
+            (MMPROJ_FILE, 1_196_794_912),
+            (VIDEO_VAE_FILE, 10_415_548_320),
+        ),
+        model_type="minimax-video",
     ),
 }
 # 2026-11-08 から Turbo 版を既定にする。UC 版は QWEN_MODEL=uc で使える
@@ -389,6 +433,14 @@ _DIT_Q8_0 = 7_687_164_960
 
 
 # --- モデル種別（--model-type・ATELIER_MODEL_TYPE。#136） ----------------------
+# MiniMax-H3（動画）のベースモデルから取らないもの。FL2VA/ の設定類・同梱のコード・音声の VAE だけを残す
+_H3V_IGNORE = (
+    "Ref2VA/*", "text_encoder/*", "transformer/*", "transformer_ref/*", "vae/*", "audio_vae/*", "assets/*", "docs/*",
+    "scripts/*", "processor/*", "tokenizer/*", "scheduler/*", "audio_scheduler/*",
+    "FL2VA/text_encoder/*.safetensors", "FL2VA/transformer/*.safetensors", "FL2VA/video_vae/source/*.safetensors",
+)
+
+
 @dataclass(frozen=True)
 class ModelType:
     """モデル種別ごとの、ベースモデル・予算の計算に使う大きさと係数・画質の表・できること。
@@ -428,6 +480,13 @@ class ModelType:
     quality_source: str = "doc/quant-gguf.md"  # 画質の表（gen_psnr_by_*）の出どころ
     ram_none_extra: int = 0  # none の RAM に足す補正（ロード時の一時的な確保。ram_base だけでは足りないモデル用）
     ram_te_layer_dit: bool = False  # te-layer のロード時に、DiT も一時的に RAM に載るか（DiT の大きさを RAM に足す）
+    # ベースモデルの中で、パイプラインのあるディレクトリ（MiniMax-H3 の FL2VA）。空ならスナップショットの直下
+    base_subdir: str = ""
+    # 作るもの。image（画像の生成・編集）か video（動画＋音声の生成。#160）
+    output: str = "image"
+    # vLLM に足す引数。MiniMax-H3 は同梱の VAE のコードを読む（--trust-remote-code）。GGUF を HDD から読むとロードが
+    # 既定の起動待ち（600 秒）を超える（#158 で 400〜640 秒）ので、上限を延ばす
+    serve_args: tuple[str, ...] = ()
 
     @property
     def default_model(self) -> str:
@@ -521,6 +580,61 @@ MODEL_TYPES: dict[str, ModelType] = {
         estimate_note="見積もりの係数のうち、RAM は #95 で実測に合わせました（full-layer は RTX 3060 12GB・RAM 48GB、"
                       "none・te-layer は RTX PRO 6000 96GB）。VRAM の作業領域は実測前の仮の値です",
         quality_source="#89 の sd.cpp での評価",
+    ),
+    # MiniMax-H3（動画＋音声。#160）。TE は画像版と同じファイルなので、TE の大きさは画像版の値。
+    # DiT は 50 層で、層以外は 181,795,392 バイト、層の大きさは平均の 1.4〜1.5 倍までばらつく（IQ3_S・IQ2_XS の GGUF から数えた）。
+    # 係数は #158 の実測（RTX 4090 Laptop 16GB・RAM 64GB、full-layer、864×480・107 フレーム）に合わせた。動画の長さ・解像度を
+    # 増やすと作業領域が増える（未測定）。none・te-layer の RAM は画像版の係数を流用した仮の値
+    "minimax-video": ModelType(
+        "minimax-video",
+        "MiniMax-H3（動画）",
+        ("h3v",),
+        "MiniMaxAI/MiniMax-H3",
+        "0919fb684102ef115126612f3fbb84d1027e7317",
+        # FL2VA の設定類・同梱のコード・音声の VAE（0.6 GB）だけを取る。Ref2VA（参考画像から）と、直下の重みは取らない
+        _H3V_IGNORE,
+        _H3V_IGNORE,
+        te_total=51_878_519_904 + 1_196_794_912,
+        te_layers=50 * 975_217_664 + 823_725_504,
+        te_gguf_bf16=51_878_519_904,
+        dit_nonblock=181_795_392,
+        dit_blocks=50,
+        dit_block_peak_ratio=1.5,
+        # 動画の VAE（F32 10.4 GB）・音声の VAE は GPU に常駐しない（使うときだけ載せる）ので、作業領域に含める
+        vae=0,
+        # full-layer の VRAM のピーク（IQ3_S で 15,306 MiB、IQ2_XS で 15,102 MiB。#158）から、DiT の層以外・2 層分・TE の層以外を
+        # 引いた残り（10.6 GiB）を切り上げた。動画の活性化と VAE のデコードの分。量子化によらずほぼ同じ
+        workspace=int(10.75 * GIB),
+        ref_workspace=REF_WORKSPACE,
+        # プロセスと、RAM に置く動画の VAE（F32 10.4 GB）・音声の VAE（0.6 GB）など
+        ram_base=10 * GIB,
+        ram_none_extra=2 * GIB,
+        # full-layer の RAM（ユニットの anon＋shmem）が、ram_base・DiT の層・TE の層の和より 4.3〜5.8 GiB 多かった
+        # （#158。IQ3_S×IQ3_S 41.0 GiB、IQ2_XS×IQ2_XS 33.7 GiB）。最大の差を切り上げて足す。Q4_K_M×Q4_K_M は見積もり 50.1 GiB で、
+        # メモリ上限 48G で起動しなかったのと合う
+        ram_full_layer_extra=6 * GIB,
+        ram_te_layer_extra=int(5.5 * GIB),
+        ram_te_layer_dit=True,
+        ram_peak_by_te={},
+        ram_peak_by_dit={},
+        ram_peak_dit_bytes=35_301_813_504,
+        # 画質の表は、画像版（#89）の値を流用する（DiT の構造と TE が同じなので、量子化の順は同じと見ている。推測）。
+        # 動画で BF16 と比べた値（#158、先頭のフレームから・DiT と TE が同じ量子化）は Q8_0 36.5、Q4_K_M 24.1、IQ3_S 23.0、IQ2_XS 12.3 dB
+        gen_psnr_by_te={
+            TE_BASE: 31.24, "BF16": 31.24, "Q8_0": 29.68, "Q6_K": 28.68, "Q5_K_M": 28.17, "Q4_K_M": 23.61,
+            "IQ4_XS": 26.69, "IQ3_S": 23.99, "IQ3_XXS": 22.89, "IQ2_S": 19.21, "IQ2_XS": 18.63,
+        },
+        gen_psnr_by_dit={
+            "BF16": 31.34, "Q8_0": 29.68, "Q6_K": 26.69, "Q5_K_M": 23.00, "Q4_K_M": 21.29,
+            "IQ4_XS": 20.04, "IQ3_S": 17.30, "IQ3_XXS": 16.79, "IQ2_S": 14.68, "IQ2_XS": 14.09,
+        },
+        describe=False,
+        estimate_note="見積もりの係数は、#158 の実測（RTX 4090 Laptop 16GB・RAM 64GB、full-layer、864×480・4.5 秒）に合わせました。"
+                      "長い動画・大きい解像度は VRAM を多く使います（未測定）。none・te-layer の RAM は仮の値です",
+        quality_source="MiniMax-H3-Image の #89 の評価を流用（動画では未測定）",
+        base_subdir="FL2VA",
+        output="video",
+        serve_args=("--trust-remote-code",),
     ),
 }
 DEFAULT_MODEL_TYPE = "qwen"
@@ -1469,7 +1583,7 @@ def base_ignore(model: str | None = None) -> list[str]:
 
 
 def base_snapshot(model: str | None = None) -> str:
-    """取得済みのベースモデルのスナップショットのパス。
+    """取得済みのベースモデルのスナップショットのパス（``ModelType.base_subdir`` があれば、その中）。
 
     Raises:
         Exception: 未取得・不完全な場合（``huggingface_hub`` の例外）。
@@ -1478,6 +1592,9 @@ def base_snapshot(model: str | None = None) -> str:
 
     repo, revision = base_repo(model)
     snap = snapshot_download(repo, revision=revision, ignore_patterns=base_ignore(model), local_files_only=True)
+    sub = model_type_of(model).base_subdir
+    if sub:
+        snap = str(Path(snap) / sub)
     # リビジョンを固定すると、スナップショットのフォルダがあるだけで返る（一部のファイルしか無い場合も）。
     # パイプラインの目印（model_index.json）が無ければ未取得とみなす
     if not (Path(snap) / "model_index.json").is_file():
@@ -1526,6 +1643,10 @@ def pipeline_dir(model: str | None = None, transformer_dir: str | None = None, r
     ``vae/`` を GGUF のリポジトリの ``vae/`` に差し替える。``transformer_dir`` を渡すと ``transformer/`` も差し替える
     （完全精度の DiT。serve.sh の ``QWEN_TRANSFORMER_DIR``）。
 
+    MiniMax-H3（動画）は、ベースモデルの ``FL2VA/`` の中身を並べ、``video_vae/source/model.safetensors`` だけを
+    GGUF のリポジトリの ``vae/source/model.safetensors`` にリンクする。vLLM-Omni はディレクトリの名前（``FL2VA``）で
+    パーティションを決めるので、``<置き場所>/h3v/FL2VA`` を返す（#160）。
+
     同じ内容のディレクトリがすでにあればそのまま使う。作り直すときは一時ディレクトリに作ってから置き換える
     （別のサーバーが起動中に読んでいても、リンクが途中で消えないように）。
 
@@ -1544,30 +1665,57 @@ def pipeline_dir(model: str | None = None, transformer_dir: str | None = None, r
         base = Path(base_snapshot(m.key))
     except Exception:  # noqa: BLE001
         sys.exit(f"ベースモデル（{base_repo(m.key)[0]}）がキャッシュにありません。{env_hint(m.key)} scripts/download.sh で取得してください")
-    links = {e.name: e for e in base.iterdir()}
+    t = MODEL_TYPES[m.model_type]
+    # 名前 → リンク先。値が dict ならディレクトリを作り、その中を並べる
+    links: dict[str, Path | dict] = {e.name: e for e in base.iterdir()}
     if m.shared_files:
         if missing := missing_shared(m.key):
             sys.exit(f"{m.label}の TE・VAE のファイルがキャッシュにありません（{' '.join(missing)}）。"
                      f"{env_hint(m.key)} scripts/download.sh で取得してください")
-        links["vae"] = gguf_snapshot(m.key) / "vae"
+        if t.output == "video":
+            vae = {e.name: e for e in (base / "video_vae").iterdir()}
+            src = {e.name: e for e in (base / "video_vae" / "source").iterdir()} if (base / "video_vae" / "source").is_dir() else {}
+            src["model.safetensors"] = gguf_snapshot(m.key) / VIDEO_VAE_FILE
+            vae["source"] = src
+            links["video_vae"] = vae
+        else:
+            links["vae"] = gguf_snapshot(m.key) / "vae"
     if transformer_dir:
         links["transformer"] = Path(transformer_dir).resolve()
     root = root or Path(__file__).resolve().parent.parent / "outputs" / "pipelines"
-    dest = root / (m.key + ("-transformer" if transformer_dir else ""))
+    if t.base_subdir:
+        root = root / m.key
+    dest = root / (t.base_subdir or (m.key + ("-transformer" if transformer_dir else "")))
 
-    def same(d: Path) -> bool:
+    def same(d: Path, want: dict) -> bool:
         try:
-            have = {e.name: Path(os.readlink(e)) for e in d.iterdir()}
+            entries = {e.name: e for e in d.iterdir()}
         except OSError:
             return False
-        return have == {k: Path(v) for k, v in links.items()}
+        if set(entries) != set(want):
+            return False
+        for name, target in want.items():
+            e = entries[name]
+            if isinstance(target, dict):
+                if e.is_symlink() or not same(e, target):
+                    return False
+            elif not e.is_symlink() or Path(os.readlink(e)) != Path(target):
+                return False
+        return True
 
-    if same(dest):
+    def build(d: Path, want: dict) -> None:
+        for name, target in want.items():
+            if isinstance(target, dict):
+                (d / name).mkdir()
+                build(d / name, target)
+            else:
+                (d / name).symlink_to(target)
+
+    if same(dest, links):
         return dest
     root.mkdir(parents=True, exist_ok=True)
     tmp = Path(tempfile.mkdtemp(prefix=f".{dest.name}-", dir=root))
-    for name, target in links.items():
-        (tmp / name).symlink_to(target)
+    build(tmp, links)
     if dest.exists():
         old = Path(tempfile.mkdtemp(prefix=f".{dest.name}-old-", dir=root))
         dest.rename(old / dest.name)
@@ -1639,7 +1787,7 @@ def main() -> None:
         "--model-type",
         default=None,
         choices=list(MODEL_TYPES),
-        help=f"モデル種別（qwen: Qwen-Image-2.1、minimax: MiniMax-H3-Image。既定は {DEFAULT_MODEL_TYPE}。"
+        help=f"モデル種別（qwen: Qwen-Image-2.1、minimax: MiniMax-H3-Image、minimax-video: MiniMax-H3（動画）。既定は {DEFAULT_MODEL_TYPE}。"
         f"環境変数 {ENV_MODEL_TYPE} でも指定できる）",
     )
     p.add_argument(
@@ -1712,6 +1860,9 @@ def main() -> None:
         # 説明文・翻訳が使えるか（H3 は TE の残層を読むときだけ。#153）
         print(f"DESCRIBE={int(text_generation(pick, model))}")
         print(f"SERVE_NOTE={shlex.quote(mt.serve_note)}")
+        # 作るもの（image / video）と、vLLM に足す引数（#160）
+        print(f"OUTPUT={mt.output}")
+        print(f"SERVE_ARGS={shlex.quote(' '.join(mt.serve_args))}")
         print(f"BASE_REPO={mt.base_repo}")
         print(f"BASE_REVISION={mt.base_revision or ''}")
         print(f"GGUF_REPO={model.repo}")

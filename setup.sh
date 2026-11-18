@@ -19,9 +19,9 @@
 #   ./setup.sh --mode accuracy  # 選び方。accuracy は RAM 92%・VRAM 97% まで使って画質を優先、
 #                               # balance（既定）は RAM 60%・VRAM 97% に抑える（環境変数 QWEN_MODE でも指定できる）
 #   ./setup.sh --port 8092      # サーバーのポート（既定 8091）
-#   ./setup.sh --model-type minimax  # モデル種別（qwen: Qwen-Image-2.1（既定）、minimax: MiniMax-H3-Image。#136）。
-#                               # 環境変数 ATELIER_MODEL_TYPE でも指定できる。minimax は、サーバーの起動に対応する（#92）まで、
-#                               # 選択と取得だけを行う
+#   ./setup.sh --model-type minimax  # モデル種別（qwen: Qwen-Image-2.1（既定）、minimax: MiniMax-H3-Image（#136）、
+#                               # minimax-video: MiniMax-H3（動画＋音声。#160））。環境変数 ATELIER_MODEL_TYPE でも指定できる。
+#                               # minimax-video は、公式のリポジトリに同梱の VAE の Python コードを読み込んで実行する
 #   ./setup.sh --gpu 1          # 使う GPU（nvidia-smi の番号。複数枚の並列化なら 0,1）。CUDA_VISIBLE_DEVICES に渡し、
 #                               # 見積もり・起動・サービスが同じ GPU を指す（環境変数 ATELIER_GPU でも指定できる。#147）
 #   ./setup.sh --allow-busy-gpu # 使う GPU をほかのプロセスが使っていても止まらない（既定は、PID と使っている VRAM を出して止まる。
@@ -30,7 +30,7 @@
 #
 # モデル・量子化・オフロード方式は、環境変数 QWEN_MODEL・QWEN_QUANT・QWEN_TE_QUANT・QWEN_OFFLOAD で固定できる（scripts/serve.sh と同じ）。
 # 選んだ構成（固定したものも含む）が --mode の予算に収まらないときは、エラーで止まる（#103）。
-# サーバーがロード中に落ちたとき・QWEN_LOAD_TIMEOUT 秒（既定 600）待っても受付できないときは、1 段下の組（画質の順位で次の組の
+# サーバーがロード中に落ちたとき・QWEN_LOAD_TIMEOUT 秒（既定 600。minimax-video は 3600）待っても受付できないときは、1 段下の組（画質の順位で次の組の
 # うち、見積もりのメモリが少ないもの）で 1 度だけ起動し直す（#104。QWEN_FALLBACK=0 で止める）。
 # このホストのようにデスクトップ環境で長く動かすときは、メモリ上限を付けて起動する（doc/setup.md）:
 #   scripts/run_job.sh qwen-serve ./setup.sh --yes
@@ -74,8 +74,8 @@ case "$MODE" in
   *) echo "--mode は accuracy か balance にしてください（指定: ${MODE:-なし}）" >&2; exit 2 ;;
 esac
 case "$MODEL_TYPE" in
-  qwen|minimax) ;;
-  *) echo "--model-type は qwen か minimax にしてください（指定: ${MODEL_TYPE:-なし}）" >&2; exit 2 ;;
+  qwen|minimax|minimax-video) ;;
+  *) echo "--model-type は qwen・minimax・minimax-video のどれかにしてください（指定: ${MODEL_TYPE:-なし}）" >&2; exit 2 ;;
 esac
 # download.sh・serve.sh も同じモードとモデル種別で選ぶ（3 つが同じ組み合わせになるように）
 export QWEN_MODE=$MODE ATELIER_MODEL_TYPE=$MODEL_TYPE
@@ -118,6 +118,12 @@ fi
 eval "$(.venv/bin/python scripts/autoconfig.py --env)"
 echo
 echo "選んだ構成: ${PICK_LABEL}（--mode ${RUN_MODE}、見積もり VRAM ${EST_VRAM_GIB} GiB・RAM ${EST_RAM_GIB} GiB）"
+if [[ ${OUTPUT:-image} == video ]]; then
+  # MiniMax-H3（動画）は、動画・音声の VAE を公式のリポジトリに同梱の Python コードで読む（vLLM の --trust-remote-code）。
+  # #158 で中身を確かめた（通信・外部コマンド・pickle の読み込みは無い）リビジョンに固定している
+  echo "注意: ${MODEL_LABEL}は、${BASE_REPO}（リビジョン ${BASE_REVISION:0:7}）に同梱の VAE の Python コードを読み込んで実行します"
+  echo "      ロードに時間がかかります（GGUF を HDD に置くと 10 分ほど）"
+fi
 echo "3 秒後に次へ進みます（やめるときは Ctrl-C）"
 sleep 3
 
@@ -178,7 +184,12 @@ eval "$SERVE_CFG"
 # 少ないもの（scripts/autoconfig.py の fallback）。利用者が QWEN_QUANT などで固定したものは、固定したまま選ぶ。
 # QWEN_FALLBACK=0 なら fallback せずに止まる（#103 の動作）
 USER_QUANT=${QWEN_QUANT:-} USER_TE_QUANT=${QWEN_TE_QUANT:-} USER_OFFLOAD=${QWEN_OFFLOAD:-}
-LOAD_TIMEOUT=${QWEN_LOAD_TIMEOUT:-600}
+# 動画のモデル（MiniMax-H3）はロードが長い（#158 で 400〜640 秒）ので、既定を 3600 秒にする
+if [[ ${OUTPUT:-image} == video ]]; then
+  LOAD_TIMEOUT=${QWEN_LOAD_TIMEOUT:-3600}
+else
+  LOAD_TIMEOUT=${QWEN_LOAD_TIMEOUT:-600}
+fi
 FALLBACK=${QWEN_FALLBACK:-1}
 SERVER_PID=""
 FAIL_REASON=""
