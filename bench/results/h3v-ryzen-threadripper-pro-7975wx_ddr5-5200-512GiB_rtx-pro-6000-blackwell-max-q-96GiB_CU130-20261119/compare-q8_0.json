@@ -1,0 +1,35 @@
+{
+ "q8_0/i2va_p0_seed1.mp4": {
+  "frames": [
+   107,
+   107
+  ],
+  "psnr_mean": 36.54,
+  "psnr_min": 31.64,
+  "psnr_first": 43.85,
+  "psnr_last": 31.64,
+  "audio_snr": 13.66
+ },
+ "q8_0/t2va_p0_seed1.mp4": {
+  "frames": [
+   107,
+   107
+  ],
+  "psnr_mean": 25.45,
+  "psnr_min": 18.56,
+  "psnr_first": 24.88,
+  "psnr_last": 21.18,
+  "audio_snr": 4.46
+ },
+ "q8_0/t2va_p1_seed1.mp4": {
+  "frames": [
+   107,
+   107
+  ],
+  "psnr_mean": 16.75,
+  "psnr_min": 16.42,
+  "psnr_first": 16.71,
+  "psnr_last": 16.82,
+  "audio_snr": 9.97
+ }
+}
