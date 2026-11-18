@@ -427,6 +427,7 @@ class ModelType:
     estimate_note: str = ""  # 見積もりの係数についての注意（autoconfig.py の表示に出す）。空なら出さない
     quality_source: str = "doc/quant-gguf.md"  # 画質の表（gen_psnr_by_*）の出どころ
     ram_none_extra: int = 0  # none の RAM に足す補正（ロード時の一時的な確保。ram_base だけでは足りないモデル用）
+    ram_te_layer_dit: bool = False  # te-layer のロード時に、DiT も一時的に RAM に載るか（DiT の大きさを RAM に足す）
 
     @property
     def default_model(self) -> str:
@@ -497,7 +498,11 @@ MODEL_TYPES: dict[str, ModelType] = {
         # full-layer の RAM のロード時のピークが、積み上げ（補正 3 GiB）より 3.0〜5.3 GiB 多かった（#95。Q4_K_M×Q4_K_M 40.1、
         # Q4_K_M×IQ3_S 36.1、IQ3_S×IQ3_S 34.7 GiB）。DiT・TE の大きさに比例しないので、最大の差を切り上げて足す
         ram_full_layer_extra=int(8.5 * GIB),
-        ram_te_layer_extra=RAM_TE_LAYER_EXTRA,
+        # te-layer のロード時のピークは、ram_base・TE・DiT の GGUF の大きさの和より −1.3〜5.0 GiB 多かった（#95。RTX PRO 6000 96GB で
+        # DiT × TE が IQ2_XS × IQ2_XS〜BF16 × Q8_0 の 6 組。生成中は DiT の分が無くなる）。ロード中に DiT も一度 RAM を通ってから
+        # GPU に移ると見ている（推測）。DiT の大きさを足し、最大の差を切り上げて足す
+        ram_te_layer_extra=int(5.5 * GIB),
+        ram_te_layer_dit=True,
         ram_peak_by_te={},
         ram_peak_by_dit={},
         ram_peak_dit_bytes=21_536_029_632,
@@ -514,7 +519,7 @@ MODEL_TYPES: dict[str, ModelType] = {
         # H3 の TE（Qwen3-VL-32B を 50 層で切ったもの）は文章を生成できない
         describe=False,
         estimate_note="見積もりの係数のうち、RAM は #95 で実測に合わせました（full-layer は RTX 3060 12GB・RAM 48GB、"
-                      "none は RTX PRO 6000 96GB）。te-layer の係数は実測前の仮の値です",
+                      "none・te-layer は RTX PRO 6000 96GB）。VRAM の作業領域は実測前の仮の値です",
         quality_source="#89 の sd.cpp での評価",
     ),
 }
@@ -1103,7 +1108,7 @@ def estimate(
         ram = t.ram_base + t.ram_none_extra
     elif offload == "te-layer":
         vram = dit_bytes + t.te_rest + t.vae + t.workspace + t.ref_workspace
-        ram = t.ram_base + te_ram + t.ram_te_layer_extra
+        ram = t.ram_base + te_ram + (dit_bytes if t.ram_te_layer_dit else 0) + t.ram_te_layer_extra
     elif offload == "full-layer":
         # 常駐するのは DiT の層以外と、転送中・次の層の 2 層分。Q8_0・1024×1024 の実測 VRAM ピークは 6,561 MiB で、
         # この式（作業領域は te-layer の値を流用）は約 1.4 GiB 大きめに出る。その分で参考画像の作業領域もまかなえる
