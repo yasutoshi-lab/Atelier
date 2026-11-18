@@ -56,7 +56,7 @@ m = a.get_model()
 hub = a.hf_hub_cache()
 base = hub / ("models--" + a.base_repo(m.key)[0].replace("/", "--")) / "snapshots"
 print(json.dumps({
-    "model": m.key, "label": m.label, "hub": str(hub),
+    "model": m.key, "label": m.label, "hub": str(hub), "base_repo": a.base_repo(m.key)[0],
     "quants": a.local_quants(m.key),
     "base": base.is_dir() and any((d / "model_index.json").is_file() for d in base.iterdir()),
 }))
@@ -106,7 +106,7 @@ async function preflight() {
     if (models.quants.length === 0 || !models.base) {
       const missing = [
         models.quants.length === 0 ? `${models.label}の GGUF` : null,
-        models.base ? null : "ベースモデル（Qwen/Qwen-Image-2.1 の text encoder・VAE ほか）",
+        models.base ? null : `ベースモデル（${models.base_repo}）`,
       ].filter(Boolean);
       problems.push(
         `HF キャッシュ（${models.hub}）に ${missing.join(" と ")} がありません。コンテナの中では取得しないので、先にホストで ./setup.sh --no-serve を実行してください`,

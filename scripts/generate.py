@@ -119,7 +119,7 @@ def parse_args() -> argparse.Namespace:
     if te and not os.environ.get("QWEN_TE_GGUF"):
         te_path = autoconfig.local_gguf(te[1], args.model)
         if te_path is None:
-            sys.exit(f"text encoder の {te[0]} の GGUF がキャッシュにありません。QWEN_TE_QUANT={te[0]} scripts/download.sh で取得してください")
+            sys.exit(f"text encoder の {te[0]} の GGUF がキャッシュにありません。{autoconfig.te_download_hint(te[0], args.model)}")
         os.environ["QWEN_TE_GGUF"] = str(te_path)
     te_note = f" text_encoder={os.environ['QWEN_TE_GGUF']}" if os.environ.get("QWEN_TE_GGUF") else ""
     print(f"[config] model_type={args.model_type} model={args.model} quant={args.quant} offload={args.offload} gguf={args.gguf}{te_note}")

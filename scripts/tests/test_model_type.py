@@ -189,3 +189,51 @@ def test_qwen_base_model_unchanged() -> None:
     assert a.base_repo("turbo") == ("Qwen/Qwen-Image-2.1", None)
     assert a.base_ignore("turbo") == a.BASE_IGNORE_WEIGHTS
     assert a.base_ignore("uc") == a.BASE_IGNORE
+
+
+# --- 案内にモデル種別を付ける（#144） -------------------------------------------
+
+
+def test_minimax_hints_name_the_model_type() -> None:
+    assert a.te_download_hint("IQ3_S", "h3").startswith("ATELIER_MODEL_TYPE=minimax QWEN_TE_QUANT=IQ3_S ")
+    assert a.autoconfig_hint("h3", "accuracy") == "python3 scripts/autoconfig.py --model-type minimax --mode accuracy"
+    assert a.autoconfig_hint("turbo", "balance") == "python3 scripts/autoconfig.py --mode balance"
+    assert a.autoconfig_hint("uc", None) == "python3 scripts/autoconfig.py --model uc"
+    reason = a.exclude_reason("IQ3_S", "h3")
+    assert "ATELIER_MODEL_TYPE=minimax QWEN_QUANT=IQ3_S で指定できます" in reason
+    assert "#89" in reason and "17.3 dB" in reason
+    assert "doc/quant-gguf.md" in a.exclude_reason("IQ3_S", "turbo")
+
+
+def test_minimax_no_fit_message_names_the_model_type() -> None:
+    with pytest.raises(SystemExit) as e:
+        a.choose(machine(48, 12), model="h3", mode="balance")
+    assert "python3 scripts/autoconfig.py --model-type minimax --mode balance" in str(e.value)
+
+
+def test_minimax_autoconfig_output(monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
+    monkeypatch.setattr(a, "detect_or_exit", lambda: machine(503, 96))
+    monkeypatch.setattr(a, "gpu_count", lambda: 1)
+    monkeypatch.setattr(a, "gpu_processes", lambda *_: [])
+    monkeypatch.setattr(sys, "argv", ["autoconfig.py", "--model-type", "minimax", "--mode", "accuracy"])
+    a.main()
+    out = capsys.readouterr().out
+    excluded = [ln for ln in out.splitlines() if ln.startswith("△")]
+    assert excluded and all("ATELIER_MODEL_TYPE=minimax QWEN_QUANT=" in ln for ln in excluded)
+    assert "#95 で実測に合わせました" in out
+    assert "#95 で実測して直します" not in out
+
+
+def test_oom_hint_by_model_type() -> None:
+    import io
+    import urllib.error
+
+    import imagegen
+
+    def err() -> urllib.error.HTTPError:
+        return urllib.error.HTTPError("http://x", 500, "x", {}, io.BytesIO(b"CUDA out of memory"))  # type: ignore[arg-type]
+
+    assert "QWEN_PREFIX_KV" in imagegen.describe_error(err())
+    minimax = imagegen.describe_error(err(), "minimax")
+    assert "QWEN_PREFIX_KV" not in minimax and "CFG" not in minimax
+    assert "ATELIER_MODEL_TYPE=minimax" in minimax

@@ -264,7 +264,7 @@ def run_batch(args: argparse.Namespace, prompt: str, out_dir: Path, state: dict)
                     model=args.served_model,
                 )
             except (urllib.error.URLError, OSError) as e:
-                print(f"  エラー: {describe_error(e)}")
+                print(f"  エラー: {describe_error(e, autoconfig.model_type_of(args.model).key)}")
                 break
             state["index"] += 1
             state["saved"] += 1

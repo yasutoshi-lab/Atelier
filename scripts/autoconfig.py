@@ -9,7 +9,7 @@
 
 qwen の版は、環境変数 ``QWEN_MODEL``（``turbo`` / ``uc``）か ``--model`` で切り替えられる。
 見積もりに使う部品の大きさと係数、画質の表、ベースモデルはモデル種別ごとに持つ（``ModelType``）。
-MiniMax-H3-Image の係数は実測前の仮の値（#95 で実測して直す）。
+MiniMax-H3-Image の係数は、full-layer の RAM を #95 の実測（RTX 3060 12GB・RAM 48GB）に合わせた。ほかは実測前の仮の値。
 
 DiT の量子化・text encoder（TE）の量子化・オフロード方式の組み合わせごとに、必要な VRAM と RAM を見積もり、
 ``--mode``（環境変数 ``QWEN_MODE``）の予算に収まるものの中から、画質のもっとも高いものを選ぶ（#103）。
@@ -215,7 +215,9 @@ MODELS: dict[str, Model] = {
 DEFAULT_MODEL = "turbo"
 # どのモデルかによらない量子化の名前（精度の高い順）
 QUANT_NAMES = ["BF16", "Q8_0", "Q6_K", "Q5_K_M", "Q4_K_M", "IQ4_XS", "Q4_0", "IQ3_S", "IQ3_XXS", "IQ2_S", "IQ2_XS"]
-# 画質が大きく落ちるので自動では選ばない量子化（QWEN_QUANT で指定すれば使える。doc/quant-gguf.md）
+# 画質が大きく落ちるので自動では選ばない量子化（QWEN_QUANT で指定すれば使える）。根拠はモデル種別ごとの画質の表
+# （qwen は doc/quant-gguf.md、minimax は #89 の sd.cpp の評価。#95 の実測でも DiT IQ3_S は Q4_K_M より 1.6 dB 低かった）。
+# 表示は exclude_reason()
 AUTO_EXCLUDE = {"IQ3_S", "IQ3_XXS", "IQ2_S", "IQ2_XS"}
 
 
@@ -405,6 +407,8 @@ class ModelType:
     gen_psnr_by_dit: dict[str, float]  # 画質の表（TE を Q8_0 に固定して DiT を替えたもの）
     describe: bool  # 説明文・翻訳（TE で文章を生成する）が使えるか
     serve_note: str = ""  # サーバーを起動できないときの理由。空なら起動できる
+    estimate_note: str = ""  # 見積もりの係数についての注意（autoconfig.py の表示に出す）。空なら出さない
+    quality_source: str = "doc/quant-gguf.md"  # 画質の表（gen_psnr_by_*）の出どころ
 
     @property
     def default_model(self) -> str:
@@ -488,6 +492,9 @@ MODEL_TYPES: dict[str, ModelType] = {
         },
         # H3 の TE（Qwen3-VL-32B を 50 層で切ったもの）は文章を生成できない
         describe=False,
+        estimate_note="見積もりの係数のうち、full-layer の RAM は #95 で実測に合わせました（RTX 3060 12GB・RAM 48GB）。"
+                      "te-layer・none の係数は実測前の仮の値です",
+        quality_source="#89 の sd.cpp での評価",
     ),
 }
 DEFAULT_MODEL_TYPE = "qwen"
@@ -596,6 +603,34 @@ def local_quants(model: str | None = None) -> list[str]:
 def download_hint(quant: str, model: str | None = None) -> str:
     """量子化を取得するコマンドの案内を返す。"""
     return f"{env_hint(model)} QWEN_QUANT={quant} scripts/download.sh で取得してください"
+
+
+def te_download_hint(te_quant: str, model: str | None = None) -> str:
+    """TE の GGUF を取得する案内（モデル種別の環境変数を付ける。#144）。"""
+    return f"{env_hint(model)} QWEN_TE_QUANT={te_quant} scripts/download.sh で取得してください"
+
+
+def autoconfig_hint(model: str | None = None, mode: str | None = None) -> str:
+    """見積もりを確かめるコマンド（モデル種別・版・モードを付ける。#144）。"""
+    m = get_model(model)
+    t = MODEL_TYPES[m.model_type]
+    args = [] if t.key == DEFAULT_MODEL_TYPE else [f"--model-type {t.key}"]
+    if m.key != t.default_model:
+        args.append(f"--model {m.key}")
+    if mode:
+        args.append(f"--mode {mode}")
+    return " ".join(["python3 scripts/autoconfig.py", *args])
+
+
+def exclude_reason(quant: str, model: str | None = None) -> str:
+    """DiT の量子化を自動で選ばない理由（AUTO_EXCLUDE の表示用）。画質の表の値を、モデル種別ごとに出す（#144）。"""
+    m = get_model(model)
+    t = MODEL_TYPES[m.model_type]
+    ref, low = t.gen_psnr_by_dit.get("Q4_K_M"), t.gen_psnr_by_dit.get(quant)
+    detail = (f"文字からの生成の PSNR が DiT Q4_K_M の {ref:.1f} dB に対し {low:.1f} dB。{t.quality_source}"
+              if ref is not None and low is not None else t.quality_source)
+    return (f"画質が大きく落ちるので自動では選びません（{detail}）。"
+            f"{' '.join(x for x in (env_hint(m.key), f'QWEN_QUANT={quant}') if x)} で指定できます")
 
 
 def te_quant_choice(model: str | None = None, te_quant: str | None = None) -> tuple[str, str, int] | None:
@@ -1222,7 +1257,7 @@ def _pool(
             )
         if te_name is not None and tes[0] and local_gguf(tes[0][1], m.key) is None:
             sys.exit(f"text encoder の {te_name} の GGUF がキャッシュにありません（{snap}）。"
-                     f"QWEN_TE_QUANT={te_name} scripts/download.sh で取得してください")
+                     f"{te_download_hint(te_name, m.key)}")
         pool = [c for c in pool if c.quant in have and (not c.te_file or local_gguf(c.te_file, m.key))]
         if (missing := missing_shared(m.key)) and pool:
             sys.exit(f"{m.label}の TE・VAE のファイルがキャッシュにありません（{snap}: {' '.join(missing)}）。"
@@ -1315,7 +1350,7 @@ def _no_fit(
     sys.exit(
         f"エラー: {scope}--mode {b.mode} の予算（{b.describe(machine)}）に収まる組み合わせがありません"
         + (f"（固定: {fixed_text}）" if fixed_text else "")
-        + f"。{need}{hint}。見積もりは python3 scripts/autoconfig.py --mode {b.mode} で確認できます"
+        + f"。{need}{hint}。見積もりは {autoconfig_hint(m.key, b.mode)} で確認できます"
     )
 
 
@@ -1654,8 +1689,8 @@ def main() -> None:
           f"既定 {model.steps} ステップ・CFG {model.cfg_scale}）")
     if mt.serve_note:
         print(f"      注意: {mt.serve_note}（見積もりと取得はできます）")
-    if mt.key != DEFAULT_MODEL_TYPE and not mt.ram_peak_by_te:
-        print("      見積もりの係数は実測前の仮の値です（#95 で実測して直します）")
+    if mt.estimate_note:
+        print(f"      {mt.estimate_note}")
     print(f"モード: {b.mode}（予算 {b.describe(machine)}）")
     print()
     have = set(local_quants(model.key))
@@ -1678,13 +1713,12 @@ def main() -> None:
         te_label = c.te_quant
         print(f"{c.quant:<8}{te_label:<18}{c.offload:<12}{'AB'[c.tier]:<3}{q:>7}{fmt(c.vram_bytes):>11}"
               f"{fmt(c.ram_bytes):>11}  {got:^6}  {mark}")
-    src = "doc/quant-gguf.md" if mt.key == "qwen" else "#89 の sd.cpp での評価"
-    print(f"（画質は {src} から推定した文字からの生成の PSNR、dB。段 A = DiT が Q6_K 以上・TE が IQ4_XS 以上）")
+    print(f"（画質は {mt.quality_source} から推定した文字からの生成の PSNR、dB。段 A = DiT が Q6_K 以上・TE が IQ4_XS 以上）")
     print()
     for q, why in UNSUPPORTED.items():
         print(f"× {q}: {why}")
     for q in sorted(AUTO_EXCLUDE & {c[0] for c in model.quants}, key=QUANT_NAMES.index):
-        print(f"△ DiT {q}: 画質が大きく落ちるので自動では選びません（QWEN_QUANT={q} で指定できます）")
+        print(f"△ DiT {q}: {exclude_reason(q, model.key)}")
     if pick.quant in AUTO_EXCLUDE and args.quant in (None, "", "auto"):
         print("※ ほかに予算に収まる組が無いので、自動では選ばない IQ3・IQ2 系から選びました（#131）")
     print(f"→ {label(pick)}（VRAM {fmt(pick.vram_bytes)}・RAM {fmt(pick.ram_bytes)}）")

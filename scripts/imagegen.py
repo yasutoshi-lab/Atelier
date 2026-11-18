@@ -56,11 +56,20 @@ PROJECT_ROOT = Path(__file__).resolve().parent.parent
 MODEL = "Qwen/Qwen-Image-2.1"
 DEFAULT_URL = "http://127.0.0.1:8091"
 START_HINT = "先に起動してください: scripts/serve.sh 8091（ロードに約 50 秒かかる）"
-OOM_HINT = (
-    "VRAM が足りません。参考画像を入れると DiT が扱うトークンと K/V が増える。VRAM 16 GB で収まるのは、"
-    "既定の Q5_K_M・full-layer・QWEN_PREFIX_KV=fp8_v で参考画像 2 枚まで。3 枚使うときはサーバーを QWEN_PREFIX_KV=fp8 で"
-    "起動し直す（4 枚は収まらない）。te-layer では 1 枚でも CFG > 1.0 は収まらない"
-)
+# VRAM が足りないときの案内（モデル種別ごと。#144）。数値は Qwen-Image-2.1 の実測（2026-11-06）
+OOM_HINTS = {
+    "qwen": (
+        "VRAM が足りません。参考画像を入れると DiT が扱うトークンと K/V が増える。VRAM 16 GB で収まるのは、"
+        "既定の Q5_K_M・full-layer・QWEN_PREFIX_KV=fp8_v で参考画像 2 枚まで。3 枚使うときはサーバーを QWEN_PREFIX_KV=fp8 で"
+        "起動し直す（4 枚は収まらない）。te-layer では 1 枚でも CFG > 1.0 は収まらない"
+    ),
+    # MiniMax-H3-Image は prefix KV・CFG を使わない。参考画像 1 枚ごとに VRAM のピークが 0.4 GiB ほど増えた（#95、full-layer）
+    "minimax": (
+        "VRAM が足りません。参考画像を入れると、1 枚ごとに VRAM を多く使う。参考画像を減らすか、サーバーを full-layer"
+        "（ATELIER_MODEL_TYPE=minimax QWEN_OFFLOAD=full-layer）か小さい量子化（QWEN_QUANT・QWEN_TE_QUANT）で起動し直す"
+    ),
+}
+OOM_HINT = OOM_HINTS["qwen"]  # 旧名
 
 
 def server_problem(url: str, timeout: float = 5) -> str | None:
@@ -247,11 +256,12 @@ def _multipart(fields: dict, images: list[RefImage]) -> tuple[bytes, str]:
     return out.getvalue(), f"multipart/form-data; boundary={boundary}"
 
 
-def describe_error(e: Exception) -> str:
+def describe_error(e: Exception, model_type: str | None = None) -> str:
     """``request_image`` の例外を利用者向けの 1 行にする。
 
     Args:
         e: 捕まえた例外。
+        model_type: サーバーのモデル種別（qwen・minimax）。VRAM 不足の案内を分ける。None なら qwen。
 
     Returns:
         str: エラーの説明。
@@ -260,7 +270,7 @@ def describe_error(e: Exception) -> str:
         body = e.read().decode(errors="replace")
         msg = f"HTTP {e.code} {body[:300]}"
         if "out of memory" in body:
-            msg += f"\n{OOM_HINT}"
+            msg += f"\n{OOM_HINTS.get(model_type or 'qwen', OOM_HINT)}"
         return msg
     if isinstance(e, TimeoutError) or isinstance(getattr(e, "reason", None), TimeoutError):
         return f"タイムアウトしました（{e}）"
