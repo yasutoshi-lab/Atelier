@@ -309,6 +309,23 @@ rm -rf data/images data/thumbs data/uploads data/marks
 
 DB `atelier` は compose の db を初めて起こしたときに必ず作られる。中身が空なら、残っていても構わない。
 
+#### clone のディレクトリ名を変えたとき
+
+compose のプロジェクト名は、指定しなければ clone のディレクトリ名になる。ボリュームの本当の名前はプロジェクト名が頭に付いたもの
+（`atelier-with-qwen_atelier-db` など）なので、ディレクトリ名を変えると、別の空のボリュームで DB を作り直し、それまでの利用者・ジョブ・画像の一覧が見えなくなる
+（消えてはいない）。リポジトリ名を `Atelier-with-Qwen` から `Atelier` に変えたとき（#93）に、clone のディレクトリも改名するなら、次のようにする。
+
+```bash
+docker compose ls                                   # 今のプロジェクト名（例: atelier-with-qwen）
+mv ../Atelier-with-Qwen ../Atelier && cd ../Atelier
+echo 'COMPOSE_PROJECT_NAME=atelier-with-qwen' >> .env   # 今のボリュームを使い続ける
+```
+
+- `.venv`（ルートと `apps/api/`）の中のスクリプトは、旧ディレクトリの絶対パスで書かれているので動かなくなる。`scripts/setup.sh --recreate` で作り直す
+  （`apps/api/.venv` は消せば `uv` が作り直す）
+- サービスにしている（`scripts/service.sh`）なら、止めてから改名し、`COMPOSE_PROJECT_NAME=atelier-with-qwen scripts/service.sh install --now` で入れ直す
+  （unit が旧ディレクトリの絶対パスを指しているため。install のときの環境変数も、前と同じものを付ける）
+
 ### Web アプリがうまく動かないとき
 
 - **`ポート 3000（web）は使われています` で止まる** → ほかの端末（別の worktree など）で動いているか、前の起動が残っている。
