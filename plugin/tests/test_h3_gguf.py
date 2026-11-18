@@ -165,6 +165,54 @@ def test_adapter_reads_small_gguf(tmp_path):
     assert "blocks.0.attn.q_norm.weight" in set(adapter.unquantized_weight_names())
 
 
+def test_adapter_reads_video_gguf(tmp_path):
+    """MiniMax-H3（動画）の GGUF（#158）。AdaLN の表が無く、出力ヘッドは 1 本・時刻の埋め込みは F32 のまま。
+
+    qkv は H3-Image と同じく並べ替え、出力ヘッドは切り出さず、ほかはそのまま渡す。表があるかの判定も確かめる。
+    """
+    gguf = pytest.importorskip("gguf")
+    np = pytest.importorskip("numpy")
+    pytest.importorskip("vllm_gguf_plugin")
+
+    heads, dim, hidden, patch = 2, 32, 64, 4
+    p = "model.diffusion_model."
+    rng = np.random.default_rng(1)
+    path = tmp_path / "dit-fl2va.gguf"
+    w = gguf.GGUFWriter(str(path), "minimax_h3")
+    qkv = rng.standard_normal((3 * heads * dim, hidden)).astype(np.float32)
+    w.add_tensor(p + "blocks.0.attn.qkv_proj.weight", gguf.quants.quantize(qkv, gguf.GGMLQuantizationType.Q8_0),
+                 raw_dtype=gguf.GGMLQuantizationType.Q8_0)
+    qn = torch.randn(dim).to(torch.bfloat16)
+    w.add_tensor(p + "blocks.0.attn.q_norm.weight", qn.view(torch.int16).numpy().view(np.uint16),
+                 raw_shape=(dim,), raw_dtype=gguf.GGMLQuantizationType.BF16)
+    w.add_tensor(p + "video_patch_proj.weight", rng.standard_normal((hidden, patch)).astype(np.float32))
+    out_w = rng.standard_normal((patch, hidden)).astype(np.float32)
+    w.add_tensor(p + "final_layer.video_out.weight", out_w)
+    t_in = rng.standard_normal((hidden, 16)).astype(np.float32)
+    w.add_tensor(p + "time_embedder.proj_in.weight", t_in)
+    w.write_header_to_file()
+    w.write_kv_data_to_file()
+    w.write_tensors_to_file()
+    w.close()
+
+    assert not h3_gguf.gguf_has_adaln_table(str(path))
+    assert h3_gguf._adapter_class().is_compatible("MiniMaxH3Pipeline", None)
+    got = dict(h3_gguf._adapter_class()(str(path)).weights_iterator())
+    raw = torch.from_numpy(gguf.quants.quantize(qkv, gguf.GGMLQuantizationType.Q8_0))
+    assert torch.equal(got["blocks.0.attn.qkv_proj.qweight"], h3_gguf.qkv_rows_to_grouped(raw, heads, dim))
+    assert torch.equal(got["final_layer.video_out.weight"], torch.from_numpy(out_w))
+    assert torch.equal(got["time_embedder.proj_in.weight"], torch.from_numpy(t_in))
+    assert not any(n.endswith(h3_gguf.ADALN_TABLE_NAME) for n in got)
+
+    class Q:
+        gguf_model = str(path)
+
+        def get_name(self):
+            return "gguf"
+
+    assert not h3_gguf._uses_adaln_table(Q())
+
+
 def test_hf_filter_keeps_h3_text_encoder():
     """DiT を GGUF・TE を BF16 で読むとき、H3 の TE の HF の名前を捨てない。Qwen-Image（TE が HF の名前のまま）は元のまま。"""
     pytest.importorskip("vllm_gguf_plugin")
