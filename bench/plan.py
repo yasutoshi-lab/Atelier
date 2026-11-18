@@ -31,6 +31,7 @@ from __future__ import annotations
 import argparse
 import dataclasses
 import json
+import os
 import re
 import subprocess
 import sys
@@ -185,9 +186,20 @@ def parse_tries(text: str | None) -> list[tuple[str, str, str | None]]:
     return out
 
 
+# MiniMax-H3-Image で、すべての組に TE の残層を足して測るか（bench/run.sh の --h3-text。#153）。
+# 足さないときは、残層を見積もりにも入れない（残層を入れる前の記録と同じ条件）
+H3_TEXT = os.environ.get("BENCH_H3_TEXT") == "1"
+
+
+def tail_of(c: autoconfig.Candidate) -> tuple[str, str, int] | None:
+    """その組に足す TE の残層（--h3-text のときだけ）。"""
+    return autoconfig.te_tail(autoconfig.get_model(MODEL), c.te_quant) if H3_TEXT else None
+
+
 def missing_files(c: autoconfig.Candidate) -> list[str]:
-    """その組で、キャッシュに無い GGUF のリポジトリのファイル名（TE のビジョン部・VAE を含む）。"""
-    files = [c.gguf_file] + ([c.te_file] if c.te_file else [])
+    """その組で、キャッシュに無い GGUF のリポジトリのファイル名（TE のビジョン部・VAE と、--h3-text なら TE の残層を含む）。"""
+    tail = tail_of(c)
+    files = [c.gguf_file] + ([c.te_file] if c.te_file else []) + ([tail[1]] if tail else [])
     return [f for f in files if autoconfig.local_gguf(f, MODEL) is None] + autoconfig.missing_shared(MODEL)
 
 
@@ -206,8 +218,12 @@ def plan(machine: autoconfig.Machine, modes: list[str], same: bool = True,
     def add(c: autoconfig.Candidate, key: str) -> None:
         k = (c.quant, c.te_quant, c.offload)
         if k not in runs:
+            tail = tail_of(c)
+            # 残層は CPU に置くので、その大きさを RAM の見積もりに足す（autoconfig.py が選んだ組では足してある）
+            ram = c.ram_bytes + (tail[2] if tail and not c.tail_file else 0)
             runs[k] = {"dit": c.quant, "te": c.te_quant, "offload": c.offload, "gguf_file": c.gguf_file, "te_file": c.te_file,
-                       "est_vram_gib": round(c.vram_bytes / GIB, 1), "est_ram_gib": round(c.ram_bytes / GIB, 1),
+                       "tail_file": tail[1] if tail else "",
+                       "est_vram_gib": round(c.vram_bytes / GIB, 1), "est_ram_gib": round(ram / GIB, 1),
                        "est_quality": c.quality, "missing": missing_files(c), "sets": []}
         if key == "try" and not c.fits:
             runs[k]["force"] = True
@@ -277,6 +293,7 @@ def plan(machine: autoconfig.Machine, modes: list[str], same: bool = True,
     for r in ordered:
         r["downloaded"] = not r["missing"]
     return {"schema": 2, "model_type": m.model_type, "model": m.key, "repo": m.repo, "revision": m.revision, "serve_mode": SERVE_MODE,
+            "h3_text": H3_TEXT and bool(m.te_tails),
             "machine": {"ram_gib": round(machine.ram_bytes / GIB, 1), "vram_gib": round(machine.vram_bytes / GIB, 1),
                         "unified": machine.unified,
                         "ram_limit_gib": round(machine.ram_limit_bytes / GIB, 1) if machine.ram_limit_bytes else None},
@@ -298,6 +315,8 @@ def te_label(name: str) -> str:
 
 
 def main() -> None:
+    # 残層は H3_TEXT（--h3-text）で全部の組に足すか足さないかを決めるので、autoconfig.py の「予算に収まる組だけ足す」は使わない
+    os.environ[autoconfig.ENV_H3_TEXT] = "0"
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--modes", default="accuracy,balance", help="①②を測るモード（カンマ区切り）")
     p.add_argument("--no-same", action="store_true", help="③（同じ量子化の組）を測らない")

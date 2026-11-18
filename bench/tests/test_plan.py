@@ -168,3 +168,24 @@ def test_plan_for_minimax(monkeypatch: pytest.MonkeyPatch) -> None:
     an = res["sets"]["accuracy:te-fixed"]["anchor"]
     assert (an["dit"], an["te"], an["offload"]) == (c.quant, c.te_quant, c.offload)
     assert res["runs"]
+
+
+def test_minimax_tail(monkeypatch: pytest.MonkeyPatch) -> None:
+    """--h3-text（BENCH_H3_TEXT=1）なら、すべての組に TE の残層を足して見積もり、取得済みかも確かめる。付けなければ足さない（#153）。"""
+    monkeypatch.setattr(p, "MODEL", "h3")
+    monkeypatch.setenv(a.ENV_H3_TEXT, "0")  # main() と同じく、autoconfig.py の「収まれば足す」は使わない
+    off = p.plan(machine(64, 16), ["accuracy"])
+    assert off["h3_text"] is False and all(r["tail_file"] == "" for r in off["runs"])
+    monkeypatch.setattr(p, "H3_TEXT", True)
+    on = p.plan(machine(64, 16), ["accuracy"])
+    assert on["h3_text"] is True
+    by_key = {(r["dit"], r["te"], r["offload"]): r for r in off["runs"]}
+    for r in on["runs"]:
+        tail = a.te_tail(a.MODELS["h3"], r["te"])
+        assert r["tail_file"] == tail[1]
+        base = by_key.get((r["dit"], r["te"], r["offload"]))
+        if base:
+            assert r["est_ram_gib"] == pytest.approx(base["est_ram_gib"] + tail[2] / GIB, abs=0.1)
+    monkeypatch.setattr(a, "local_gguf", lambda f, model=None: None if "tail" in f else Path("/x") / f)
+    missing = p.plan(machine(64, 16), ["accuracy"])
+    assert all(r["tail_file"] in r["missing"] for r in missing["runs"])

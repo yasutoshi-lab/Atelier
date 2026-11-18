@@ -32,7 +32,14 @@ sys.path.insert(0, str(ROOT / "scripts"))
 sys.path.insert(0, str(ROOT / "bench"))
 
 import autoconfig  # noqa: E402
-from imagegen import describe_error, load_ref_images, request_image, resolve_size  # noqa: E402
+from imagegen import (  # noqa: E402
+    describe_error,
+    load_ref_images,
+    request_description,
+    request_image,
+    request_translation,
+    resolve_size,
+)
 from server_manager import ServerManager  # noqa: E402
 
 # 計測の条件。変えると端末間で比べられなくなるので、変えたら bench/README.md と SCHEMA を更新する
@@ -83,6 +90,12 @@ H3_CONDITIONS = {
              "prompts": ["Edit <Picture 2>. Put the red apple from <Picture 1> on the wooden table in <Picture 2>. "
                          "Keep everything else unchanged."],
              "seeds": [1, 2]},
+}
+# 説明文・翻訳の計測（MiniMax-H3-Image で TE の残層を読んだとき。bench/run.sh の --h3-text。#153）。各 2 回、貪欲法
+TEXT_TASKS = {
+    "describe": {"label": "説明文（画像 1 枚・200 トークンまで）", "image": "bench/assets/ref_apple.jpg",
+                 "prompt": "この画像を詳しく説明してください。", "max_tokens": 200, "repeat": 2},
+    "translate": {"label": "翻訳（日本語→英語）", "text": "夕暮れの京都の路地、石畳と提灯", "target": "en", "repeat": 2},
 }
 TQDM_DONE = re.compile(r"(\d+)/(\d+) \[(\d+):(\d+)<00:00,\s*([\d.]+)(s/it|it/s)\]")
 OMNI_TIMING = re.compile(r"\[OmniTiming\] req=\S+ total=([\d.]+)s")
@@ -202,10 +215,14 @@ class Runner:
     """1 組の DiT・TE・オフロード方式を測る。"""
 
     def __init__(self, args: argparse.Namespace, model: str, quant: str, te: str, offload: str, sampler: Sampler,
-                 extra_env: dict[str, str] | None = None) -> None:
+                 extra_env: dict[str, str] | None = None, tail: str = "") -> None:
         self.args, self.model, self.quant, self.te, self.offload, self.sampler = args, model, quant, te, offload, sampler
-        # QWEN_TE_GGUF は空にして、serve.sh が QWEN_TE_QUANT から選んだ GGUF を使うようにする
+        # QWEN_TE_GGUF は空にして、serve.sh が QWEN_TE_QUANT から選んだ GGUF を使うようにする。
+        # MiniMax-H3-Image の TE の残層は、測る組で決めて渡す（空なら読まない。autoconfig.py の自動の判断は使わない。#153）
+        self.tail = tail
         self.extra_env = {"QWEN_TE_QUANT": te, "QWEN_TE_GGUF": "", **(extra_env or {})}
+        if model == "h3":
+            self.extra_env["QWEN_TE_TAIL_GGUF"] = tail
         self.url = f"http://127.0.0.1:{args.port}"
         # Web UI の状態ファイル（logs/serve-managed.json）とは分け、利用者のサーバーを引き継がないようにする
         self.m = ServerManager(self.url, state_file=args.raw / "serve-state.json", log_dir=args.raw / "logs")
@@ -330,9 +347,43 @@ class Runner:
                     print(f"  {key} {rec}", flush=True)
             out["conditions"][key] = {"size": size, "warmup_sec": round(warm["sec"], 2) if "sec" in warm else None,
                                       "warmup_error": warm.get("error"), "warmup_peaks": warm_peaks, "records": records}
+        if self.tail and state == "ready" and self.m.status().state == "ready":
+            out["text"] = self.measure_text()
         out.update(first_latency_sec=first_latency, restarts=restarts, log=str(self.m.log_path.relative_to(raw)))
         print(f"  {self.m.stop()}", flush=True)
         return out
+
+
+def _measure_text(self) -> dict:
+    """説明文・翻訳の時間とメモリ（``TEXT_TASKS``）。サーバーが返す生成の秒数とトークン数を残す。"""
+    out: dict = {}
+    for key, t in TEXT_TASKS.items():
+        recs = []
+        for i in range(t["repeat"]):
+            self.sampler.take()
+            t0 = time.time()
+            try:
+                if key == "describe":
+                    r = request_description(self.url, load_ref_images([ROOT / t["image"]]), t["prompt"],
+                                            max_tokens=t["max_tokens"], temperature=0.0, timeout=self.args.hard_timeout * 2)
+                else:
+                    r = request_translation(self.url, t["text"], t["target"], timeout=self.args.hard_timeout)
+                usage = r.get("usage") or {}
+                n = usage.get("completion_tokens") or 0
+                rec = {"ok": True, "sec": round(time.time() - t0, 2), "server_sec": r.get("seconds"),
+                       "prompt_tokens": usage.get("prompt_tokens"), "completion_tokens": n,
+                       "sec_per_token": round(r["seconds"] / n, 3) if n and r.get("seconds") else None,
+                       "resident_layers": r.get("resident_layers"), "text": (r.get("text") or "")[:300]}
+            except Exception as e:  # noqa: BLE001
+                rec = {"ok": False, "sec": round(time.time() - t0, 2), "error": describe_error(e)[:500]}
+            rec.update(self.sampler.take())
+            recs.append(rec)
+            print(f"  {key}#{i} {({k: v for k, v in rec.items() if k != 'text'})}", flush=True)
+        out[key] = {"label": t["label"], "records": recs}
+    return out
+
+
+Runner.measure_text = _measure_text
 
 
 def main() -> None:
@@ -385,7 +436,12 @@ def main() -> None:
         env = {"QWEN_MODE": plan["serve_mode"]}
         if item.get("force"):
             env["QWEN_IGNORE_BUDGET"] = "1"  # 予算外の試し測り（plan.py の --try。#128）
-        res = Runner(args, plan["model"], item["dit"], item["te"], item["offload"], sampler, env).run()
+        tail = ""
+        if plan.get("h3_text") and item.get("tail_file"):
+            path = autoconfig.local_gguf(item["tail_file"], plan["model"])
+            tail = str(path) if path else ""
+        res = Runner(args, plan["model"], item["dit"], item["te"], item["offload"], sampler, env, tail=tail).run()
+        res["h3_text"] = bool(tail)
         res["sets"] = item["sets"]
         res["estimate"] = {"vram_gib": item["est_vram_gib"], "ram_gib": item["est_ram_gib"], "quality": item["est_quality"]}
         dest.write_text(json.dumps(res, ensure_ascii=False, indent=1))
