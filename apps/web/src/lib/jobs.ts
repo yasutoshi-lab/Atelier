@@ -15,6 +15,7 @@ export const KIND_LABEL: Record<JobKind, string> = {
   edit: "編集",
   describe: "画像の説明",
   translate: "翻訳",
+  video: "動画",
 };
 
 export const STATUS_LABEL: Record<JobStatus, string> = {
@@ -39,6 +40,10 @@ export function jobTitle(job: Pick<Job, "kind" | "params" | "progress">): string
   if (job.kind === "generate") {
     const n = job.params.n ?? job.progress?.total;
     return n ? `${base} · ${n} 枚` : base;
+  }
+  if (job.kind === "video") {
+    const s = Number(job.params.seconds);
+    return s ? `${base} · ${s} 秒` : base;
   }
   if (job.kind === "translate") {
     return job.params.target === "ja" ? `${base} · 英語 → 日本語` : `${base} · 日本語 → 英語`;

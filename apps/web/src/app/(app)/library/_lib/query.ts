@@ -8,7 +8,7 @@ export const IMAGES_URL = "/api/images";
 export const REQUESTS_URL = "/api/images/requests";
 export const PAGE_SIZE = 48;
 
-export const KINDS = ["all", "generated", "edited"] as const;
+export const KINDS = ["all", "generated", "edited", "video"] as const;
 export type LibraryKind = (typeof KINDS)[number];
 
 export const VIEWS = ["images", "requests"] as const;

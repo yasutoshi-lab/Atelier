@@ -17,7 +17,13 @@ export const QWEN_CAPABILITIES: ModelCapabilities = {
   ref_style: "ordinal",
   license_name: "Qwen Research License",
   license_url: "https://huggingface.co/Qwen/Qwen-Image-2.1-Turbo/blob/main/LICENSE",
+  output: "image",
 };
+
+/** 動画のモデル（MiniMax-H3。#160）で動いているか */
+export function isVideoModel(caps: ModelCapabilities): boolean {
+  return caps.output === "video";
+}
 
 export function capabilitiesOf(status: ServerStatus | null | undefined): ModelCapabilities {
   return status?.capabilities ?? QWEN_CAPABILITIES;

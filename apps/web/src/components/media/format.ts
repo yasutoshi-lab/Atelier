@@ -2,7 +2,13 @@
 
 import type { ImageOut } from "@/lib/types";
 
-const KIND_LABEL: Record<string, string> = { generated: "生成", edited: "編集", uploaded: "アップロード", mark: "印" };
+const KIND_LABEL: Record<string, string> = {
+  generated: "生成",
+  edited: "編集",
+  uploaded: "アップロード",
+  mark: "印",
+  video: "動画",
+};
 const STAMP = new Intl.DateTimeFormat("ja-JP", { month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" });
 
 /** 「生成 · 11/09 14:02」 */
