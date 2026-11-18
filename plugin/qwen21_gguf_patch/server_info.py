@@ -19,7 +19,7 @@ logger = logging.getLogger(__name__)
 ROUTE = "/v1/atelier/server"
 ENV_INFO = "ATELIER_SERVER_INFO"
 # 返す項目（server.json の中身。パスなど端末の中の情報は返さない）
-FIELDS = ("pid", "port", "model_type", "model", "quant", "offload", "te_quant", "mode", "started")
+FIELDS = ("pid", "port", "model_type", "model", "quant", "offload", "te_quant", "mode", "gpu", "started")
 
 
 def read_server_info(path: str | None = None) -> dict | None:

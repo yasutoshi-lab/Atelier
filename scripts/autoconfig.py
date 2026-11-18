@@ -76,6 +76,7 @@ import shlex
 import shutil
 import subprocess
 import sys
+import time
 from dataclasses import asdict, dataclass
 from pathlib import Path
 
@@ -776,6 +777,165 @@ def gpu_count() -> int:
     return len([ln for ln in res.stdout.splitlines() if ln.strip()]) if res.returncode == 0 else 0
 
 
+# --- GPU を使っているほかのプロセス（#147） ------------------------------------
+# 見積もりは GPU の総容量で選ぶので、ほかのプロセスが VRAM を使っているとロード中に VRAM 不足で落ちる。
+# 空きに合わせて小さい組を選び直すことはせず（ほかのプロセスの使用量は後から増えうる）、警告して止まる。
+# 1 にすると、ほかのプロセスがいても止まらずに進む（setup.sh の --allow-busy-gpu）
+ENV_ALLOW_BUSY_GPU = "ATELIER_ALLOW_BUSY_GPU"
+# serve.sh が書く起動の構成。前回起動したこのリポジトリのサーバーを、ほかのプロセスと分けて案内するのに使う
+SERVER_INFO = Path(__file__).resolve().parent.parent / "logs" / "server.json"
+
+
+@dataclass(frozen=True)
+class GpuProcess:
+    """GPU を使っているプロセス（``nvidia-smi --query-compute-apps``）。"""
+
+    gpu: str  # nvidia-smi の番号
+    pid: int
+    name: str
+    used_bytes: int  # 取れなければ 0
+    own: bool = False  # 前回起動したこのリポジトリのサーバー（logs/server.json の pid とその子）
+
+
+def _smi(*args: str) -> list[list[str]] | None:
+    """nvidia-smi を CSV（見出し・単位なし）で流して行に分ける。流せなければ None。"""
+    try:
+        res = subprocess.run(["nvidia-smi", *args, "--format=csv,noheader,nounits"],
+                             capture_output=True, text=True, timeout=30)
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    if res.returncode != 0:
+        return None
+    return [[c.strip() for c in ln.split(",")] for ln in res.stdout.splitlines() if ln.strip()]
+
+
+def visible_gpus() -> list[tuple[str, str]]:
+    """サーバーが使う GPU の (nvidia-smi の番号, UUID)。CUDA_VISIBLE_DEVICES（番号か UUID）で絞る。
+
+    serve.sh は CUDA_DEVICE_ORDER=PCI_BUS_ID で起動するので、CUDA の番号は nvidia-smi の番号と同じになる。
+    """
+    rows = _smi("--query-gpu=index,uuid") or []
+    visible = os.environ.get("CUDA_VISIBLE_DEVICES")
+    if visible is None:
+        return [(r[0], r[1]) for r in rows if len(r) >= 2]
+    out = []
+    for v in (v.strip() for v in visible.split(",")):
+        out += [(r[0], r[1]) for r in rows if len(r) >= 2 and v in (r[0], r[1]) and (r[0], r[1]) not in out]
+    return out
+
+
+def _parent(pid: int) -> int | None:
+    """/proc から親の PID を読む（読めなければ None）。"""
+    try:
+        with open(f"/proc/{pid}/stat", encoding="ascii", errors="replace") as f:
+            stat = f.read()
+    except OSError:
+        return None
+    # 2 番目の項目（プロセス名）は括弧の中に空白を含みうるので、最後の ')' の後ろから数える
+    fields = stat[stat.rfind(")") + 2:].split()
+    try:
+        return int(fields[1])
+    except (IndexError, ValueError):
+        return None
+
+
+def _descends_from(pid: int, root: int) -> bool:
+    """pid が root そのものか、root の子孫なら True。"""
+    seen = set()
+    while pid and pid not in seen:
+        if pid == root:
+            return True
+        seen.add(pid)
+        pid = _parent(pid) or 0
+    return False
+
+
+def own_server(path: Path | None = None) -> dict | None:
+    """前回起動したこのリポジトリのサーバー（logs/server.json）が生きていれば、その中身を返す。"""
+    try:
+        info = json.loads((path or SERVER_INFO).read_text(encoding="utf-8"))
+        pid = int(info["pid"])
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+    return info if pid > 0 and os.path.exists(f"/proc/{pid}") else None
+
+
+def gpu_processes(server_info: Path | None = None) -> list[GpuProcess]:
+    """サーバーが使う GPU（visible_gpus）を使っているプロセス。nvidia-smi が流せなければ空。"""
+    gpus = visible_gpus()
+    if not gpus:
+        return []
+    by_uuid = {uuid: index for index, uuid in gpus}
+    rows = _smi("--query-compute-apps=gpu_uuid,pid,process_name,used_memory") or []
+    own = own_server(server_info)
+    own_pid = int(own["pid"]) if own else 0
+    procs = []
+    for r in rows:
+        if len(r) < 4 or r[0] not in by_uuid:
+            continue
+        try:
+            pid = int(r[1])
+        except ValueError:
+            continue
+        try:
+            used = int(float(r[3])) * MIB
+        except ValueError:  # [N/A]（メモリを RAM と共有する GPU など）
+            used = 0
+        procs.append(GpuProcess(gpu=by_uuid[r[0]], pid=pid, name=os.path.basename(r[2]) or r[2], used_bytes=used,
+                                own=bool(own_pid) and _descends_from(pid, own_pid)))
+    return procs
+
+
+def busy_gpu_message(procs: list[GpuProcess], server_info: Path | None = None) -> str:
+    """ほかのプロセスが GPU を使っているときの案内（いなければ空文字）。"""
+    if not procs:
+        return ""
+
+    def items(ps: list[GpuProcess]) -> str:
+        return "、".join(f"PID {p.pid} {p.name}" + (f" {fmt(p.used_bytes)}" if p.used_bytes else "") for p in ps)
+
+    gpus = "・".join(dict.fromkeys(p.gpu for p in procs))
+    lines = []
+    own = [p for p in procs if p.own]
+    other = [p for p in procs if not p.own]
+    if own:
+        info = own_server(server_info) or {}
+        port = info.get("port", "?")
+        lines.append(
+            f"前回起動したこのリポジトリの vLLM（PID {info.get('pid', '?')}、ポート {port}）が GPU {gpus} を使っています"
+            f"（{items(own)}）。止めてから流し直してください（端末で起動したなら kill {info.get('pid', '?')}、"
+            "サービスなら scripts/service.sh stop vllm）"
+        )
+    if other:
+        lines.append(f"GPU {gpus} をほかのプロセスが使っています（{items(other)}）。"
+                     "止めるか、--gpu（環境変数 ATELIER_GPU）で別の GPU を選んでください")
+    lines.append(f"それでも動かすときは --allow-busy-gpu（環境変数 {ENV_ALLOW_BUSY_GPU}=1）。"
+                 "その場合も見積もりは GPU の総容量のままで、ロード中に VRAM が足りなくなることがあります")
+    return "\n".join(lines)
+
+
+def check_gpu(server_info: Path | None = None, wait: float = 10.0) -> int:
+    """ほかのプロセスが GPU を使っていれば案内を出して 1 を返す（ATELIER_ALLOW_BUSY_GPU=1 なら警告だけで 0）。
+
+    止めたばかりのサーバー（fallback・bench の組の切り替え・サービスの再起動）は、終わるまで少し GPU に残るので、
+    wait 秒までは 2 秒おきに確かめ直す。
+    """
+    deadline = time.monotonic() + wait
+    while (procs := gpu_processes(server_info)) and time.monotonic() < deadline \
+            and os.environ.get(ENV_ALLOW_BUSY_GPU) != "1":
+        time.sleep(2)
+    msg = busy_gpu_message(procs, server_info)
+    if not msg:
+        return 0
+    if os.environ.get(ENV_ALLOW_BUSY_GPU) == "1":
+        body = "\n".join(msg.splitlines()[:-1])
+        print(f"警告: {body}\n  {ENV_ALLOW_BUSY_GPU}=1 なので、このまま進みます"
+              "（見積もりは GPU の総容量のままです）", file=sys.stderr)
+        return 0
+    print(f"エラー: {msg}", file=sys.stderr)
+    return 1
+
+
 def detect() -> Machine:
     """端末の CPU・RAM・GPU を検出する。
 
@@ -1402,7 +1562,11 @@ def main() -> None:
     g.add_argument("--json", action="store_true", help="JSON で出力する")
     g.add_argument("--env", action="store_true", help="シェルで eval できる形で出力する")
     g.add_argument("--plan", action="store_true", help="取得が要るもの・大きさ・空きディスクを、シェルで eval できる形で出力する")
+    g.add_argument("--check-gpu", action="store_true",
+                   help=f"使う GPU をほかのプロセスが使っていれば、案内を出して終了コード 1 で止まる（{ENV_ALLOW_BUSY_GPU}=1 なら警告だけ。#147）")
     args = p.parse_args()
+    if args.check_gpu:
+        sys.exit(check_gpu())
     args.model = get_model(args.model, args.model_type).key
 
     machine = detect_or_exit()
@@ -1479,6 +1643,13 @@ def main() -> None:
         # RTX 3060 12 GB×2・RAM 46.9 GiB では、どの並列化もロード中に RAM が足りなくなった（2026-11-10）
         print(f"      GPU は {n} 枚見えています。サーバーが使うのは 1 枚目だけで、上の見積もりも 1 枚分です"
               "（複数枚で並列化するときの注意は doc/setup.md「GPU が複数あるとき」）")
+    if busy := busy_gpu_message(gpu_processes()):
+        # 見積もりは総容量のままなので、サーバーの起動（setup.sh・serve.sh）はここで止まる（#147）
+        print("      注意: " + "\n      ".join(busy.splitlines()[:-1]))
+        if os.environ.get(ENV_ALLOW_BUSY_GPU) == "1":
+            print(f"      {ENV_ALLOW_BUSY_GPU}=1 なので、サーバーは起動します（見積もりは GPU の総容量のままです）")
+        else:
+            print("      このままでは、サーバーの起動の前に止まります（--gpu で別の GPU を選ぶか、--allow-busy-gpu）")
     print(f"モデル: {model.label}（モデル種別 {mt.key}。{model.repo}@{model.revision[:7]}、"
           f"既定 {model.steps} ステップ・CFG {model.cfg_scale}）")
     if mt.serve_note:
