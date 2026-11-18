@@ -19,6 +19,17 @@
 | ryzen-9-7950x_ddr5-5200-64GiB_rtx-a6000-48GiB_CU129 | 20261114 | RTX A6000 48 GiB | AMD Ryzen 9 7950X 16-Core Processor | DDR5-5200・64 GiB（2 枚、OS から 61.9 GiB） | 575.51.03 | [summary](../bench/results/ryzen-9-7950x_ddr5-5200-64GiB_rtx-a6000-48GiB_CU129-20261114/summary.md)・[所見](../bench/results/ryzen-9-7950x_ddr5-5200-64GiB_rtx-a6000-48GiB_CU129-20261114/notes.md) |
 | ryzen-threadripper-pro-7975wx_ddr5-5200-512GiB_rtx-pro-6000-blackwell-max-q-96GiB_CU129 | 20261114 | RTX PRO 6000 Blackwell Max-Q 96 GiB（2 枚のうち 1 枚を使用） | AMD Ryzen Threadripper PRO 7975WX 32-Cores | DDR5-5200・512 GiB（4 枚、OS から 503.2 GiB） | 575.51.03 | [summary](../bench/results/ryzen-threadripper-pro-7975wx_ddr5-5200-512GiB_rtx-pro-6000-blackwell-max-q-96GiB_CU129-20261114/summary.md)・[所見](../bench/results/ryzen-threadripper-pro-7975wx_ddr5-5200-512GiB_rtx-pro-6000-blackwell-max-q-96GiB_CU129-20261114/notes.md) |
 
+## 起動しなかった組
+
+ロード中の RAM は計測のジョブの中の値（上限は各端末の summary にある）。見積もりは `scripts/autoconfig.py` の RAM の見積もり。
+
+| 端末 | DiT | TE | オフロード | 結果 | ロード中の RAM ピーク | 見積もりの RAM |
+|---|---|---|---|---|---:|---:|
+| i7-8700_ddr4-2666-20GiB_rtx3050-8GiB_CU130 | IQ4_XS | IQ4_XS | full-layer | ロードが終わらない（900.5 秒） | 16,701 MiB | 19.0 GiB |
+| i7-8700_ddr4-2666-20GiB_rtx3050-8GiB_CU130 | IQ4_XS | IQ2_XS | full-layer | 起動中に終了（657.5 秒） | 16,384 MiB | 16.9 GiB |
+| i7-8700_ddr4-2666-20GiB_rtx3050-8GiB_CU130-unlock | IQ4_XS | IQ4_XS | full-layer | ロードが終わらない（900.7 秒） | 16,740 MiB | 19.0 GiB |
+| i7-8700_ddr4-2666-20GiB_rtx3050-8GiB_CU130-unlock | IQ4_XS | IQ2_XS | full-layer | ロードが終わらない（900.3 秒） | 16,738 MiB | 16.9 GiB |
+
 ## 基準の組
 
 ①②の固定する側（setup.sh がそのモードで選ぶ組）。予算は計測のジョブのメモリ上限を総容量の代わりにして決める。
@@ -515,7 +526,19 @@ TE の残層（`text_encoder_tail/`）を読み込まずに測った結果（#95
 | 端末 | 日付 | GPU | CPU | RAM | ドライバ | 詳細 |
 |---|---|---|---|---|---|---|
 | i5-11400f_ddr4-3200-48GiB_rtx3060-12GiB_CU130 | 20261117 | RTX 3060 12 GiB | 11th Gen Intel(R) Core(TM) i5-11400F @ 2.60GHz | DDR4-3200・48 GiB（4 枚、OS から 46.9 GiB） | 620.70.06 | [summary](../bench/results/i5-11400f_ddr4-3200-48GiB_rtx3060-12GiB_CU130-20261117/summary.md)・[所見](../bench/results/i5-11400f_ddr4-3200-48GiB_rtx3060-12GiB_CU130-20261117/notes.md) |
+| i7-8700_ddr4-2666-20GiB_rtx3050-8GiB_CU130 | 20261118 | RTX 3050 8 GiB | Intel(R) Core(TM) i7-8700 CPU @ 3.20GHz | DDR4-2666・20 GiB（2 枚、OS から 19.4 GiB） | 620.70.06 | [summary](../bench/results/i7-8700_ddr4-2666-20GiB_rtx3050-8GiB_CU130-20261118/summary.md)・[所見](../bench/results/i7-8700_ddr4-2666-20GiB_rtx3050-8GiB_CU130-20261118/notes.md) |
 | ryzen-threadripper-pro-7975wx_ddr5-5200-512GiB_rtx-pro-6000-blackwell-max-q-96GiB_CU130 | 20261118 | RTX PRO 6000 Blackwell Max-Q 96 GiB（2 枚のうち 1 枚を使用） | AMD Ryzen Threadripper PRO 7975WX 32-Cores | DDR5-5200・512 GiB（4 枚、OS から 503.2 GiB） | 620.70.06 | [summary](../bench/results/ryzen-threadripper-pro-7975wx_ddr5-5200-512GiB_rtx-pro-6000-blackwell-max-q-96GiB_CU130-20261118/summary.md)・[所見](../bench/results/ryzen-threadripper-pro-7975wx_ddr5-5200-512GiB_rtx-pro-6000-blackwell-max-q-96GiB_CU130-20261118/notes.md) |
+
+#### 起動しなかった組
+
+ロード中の RAM は計測のジョブの中の値（上限は各端末の summary にある）。見積もりは `scripts/autoconfig.py` の RAM の見積もり。
+
+| 端末 | DiT | TE | オフロード | 結果 | ロード中の RAM ピーク | 見積もりの RAM |
+|---|---|---|---|---|---:|---:|
+| i5-11400f_ddr4-3200-48GiB_rtx3060-12GiB_CU130 | Q6_K | Q4_K_M | full-layer | 起動中に終了（658.3 秒） | 41,779 MiB | 45.9 GiB |
+| i5-11400f_ddr4-3200-48GiB_rtx3060-12GiB_CU130 | IQ3_S | IQ3_S | te-layer | 起動中に終了（122.1 秒） | 32,237 MiB | 20.7 GiB |
+| i5-11400f_ddr4-3200-48GiB_rtx3060-12GiB_CU130 | IQ3_S | Q4_K_M | te-layer | 起動中に終了（132.1 秒） | 33,306 MiB | 24.5 GiB |
+| i7-8700_ddr4-2666-20GiB_rtx3050-8GiB_CU130 | IQ3_S | IQ3_S | full-layer | ロードが終わらない（902.2 秒） | 13,271 MiB | 34.9 GiB |
 
 #### 基準の組
 
@@ -683,7 +706,18 @@ TE の残層（`text_encoder_tail/`）を読み込まずに測った結果（#95
 | 端末 | 日付 | GPU | CPU | RAM | ドライバ | 詳細 |
 |---|---|---|---|---|---|---|
 | i5-11400f_ddr4-3200-48GiB_rtx3060-12GiB_CU130-tail | 20261118 | RTX 3060 12 GiB | 11th Gen Intel(R) Core(TM) i5-11400F @ 2.60GHz | DDR4-3200・48 GiB（4 枚、OS から 46.9 GiB） | 620.70.06 | [summary](../bench/results/i5-11400f_ddr4-3200-48GiB_rtx3060-12GiB_CU130-tail-20261118/summary.md)・[所見](../bench/results/i5-11400f_ddr4-3200-48GiB_rtx3060-12GiB_CU130-tail-20261118/notes.md) |
+| i7-8700_ddr4-2666-20GiB_rtx3050-8GiB_CU130-tail | 20261118 | RTX 3050 8 GiB | Intel(R) Core(TM) i7-8700 CPU @ 3.20GHz | DDR4-2666・20 GiB（2 枚、OS から 19.4 GiB） | 620.70.06 | [summary](../bench/results/i7-8700_ddr4-2666-20GiB_rtx3050-8GiB_CU130-tail-20261118/summary.md)・[所見](../bench/results/i7-8700_ddr4-2666-20GiB_rtx3050-8GiB_CU130-tail-20261118/notes.md) |
 | ryzen-threadripper-pro-7975wx_ddr5-5200-512GiB_rtx-pro-6000-blackwell-max-q-96GiB_CU130-tail | 20261118 | RTX PRO 6000 Blackwell Max-Q 96 GiB（2 枚のうち 1 枚を使用） | AMD Ryzen Threadripper PRO 7975WX 32-Cores | DDR5-5200・512 GiB（4 枚、OS から 503.2 GiB） | 620.70.06 | [summary](../bench/results/ryzen-threadripper-pro-7975wx_ddr5-5200-512GiB_rtx-pro-6000-blackwell-max-q-96GiB_CU130-tail-20261118/summary.md)・[所見](../bench/results/ryzen-threadripper-pro-7975wx_ddr5-5200-512GiB_rtx-pro-6000-blackwell-max-q-96GiB_CU130-tail-20261118/notes.md) |
+
+#### 起動しなかった組
+
+ロード中の RAM は計測のジョブの中の値（上限は各端末の summary にある）。見積もりは `scripts/autoconfig.py` の RAM の見積もり。
+
+| 端末 | DiT | TE | オフロード | 結果 | ロード中の RAM ピーク | 見積もりの RAM |
+|---|---|---|---|---|---:|---:|
+| i5-11400f_ddr4-3200-48GiB_rtx3060-12GiB_CU130-tail | Q6_K | IQ3_S | full-layer | 起動中に終了（247.1 秒） | 43,809 MiB | 45.9 GiB |
+| i5-11400f_ddr4-3200-48GiB_rtx3060-12GiB_CU130-tail | Q4_K_M | Q4_K_M | full-layer | ロードが終わらない（900.6 秒） | 43,098 MiB | 47.2 GiB |
+| i7-8700_ddr4-2666-20GiB_rtx3050-8GiB_CU130-tail | IQ3_S | IQ3_S | full-layer | ロードが終わらない（902.1 秒） | 13,441 MiB | 38.7 GiB |
 
 #### 基準の組
 

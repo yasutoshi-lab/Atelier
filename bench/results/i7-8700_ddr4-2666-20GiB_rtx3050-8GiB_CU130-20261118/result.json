@@ -1,0 +1,75 @@
+{
+ "schema": 2,
+ "name": "i7-8700_ddr4-2666-20GiB_rtx3050-8GiB_CU130",
+ "date": "20261118",
+ "model": "h3",
+ "repo": "yasutoshi-lab/MiniMax-H3-Image-GGUF",
+ "h3_text": false,
+ "revision": "2d29043e58d98f62c4189ee3543912fd9a5b04fe",
+ "conditions": {},
+ "sets": {
+  "try": {
+   "mode": "accuracy",
+   "kind": "try",
+   "budget": {
+    "ram_gib": 12.0,
+    "vram_gib": 7.8,
+    "ram_ratio": 0.92,
+    "vram_ratio": 0.97,
+    "limited": true,
+    "describe": "RAM 12.0 GiB（メモリ上限 13.0 GiB の 92%）・VRAM 7.8 GiB（総容量 8.0 GiB の 97%）"
+   },
+   "anchor": null,
+   "members": [
+    {
+     "dit": "IQ3_S",
+     "te": "IQ3_S",
+     "offload": "full-layer"
+    }
+   ]
+  }
+ },
+ "machine": {
+  "ram_gib": 19.4,
+  "vram_gib": 8.0,
+  "unified": false,
+  "ram_limit_gib": 13.0
+ },
+ "reference": null,
+ "runs": [
+  {
+   "quant": "IQ3_S",
+   "te_quant": "IQ3_S",
+   "offload": "full-layer",
+   "state": "loading",
+   "load_sec": 902.2,
+   "ram_source": "cgroup",
+   "before": {
+    "ram_mib": 17,
+    "settle_sec": 0.0,
+    "settled": true
+   },
+   "load": {
+    "vram_peak_smi_mib": 2365,
+    "ram_peak_mib": 13271,
+    "mem_available_min_mib": 5286,
+    "swap_used_max_mib": 0
+   },
+   "error": "起動中… モデルをロードしています（model=h3 quant=IQ3_S offload=full-layer、経過 902 秒）",
+   "first_latency_sec": null,
+   "restarts": 0,
+   "log": "logs/serve-20261118-210301.log",
+   "h3_text": false,
+   "sets": [
+    "try"
+   ],
+   "estimate": {
+    "vram_gib": 8.9,
+    "ram_gib": 34.9,
+    "quality": 16.75
+   },
+   "scores": {}
+  }
+ ],
+ "skipped": []
+}

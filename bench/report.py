@@ -117,6 +117,15 @@ def render_v2(items: list[tuple[Path, dict, dict]], h: str = "##") -> list[str]:
             base = f"DiT {an['dit']} × TE {te_label(an['te'])}・{an['offload']}" if an else f"測らない（{st.get('error')}）"
             base_rows.append(f"| {res['name']} | {st['mode']} | {st['budget']['describe']} | {base} |")
     lines = [f"{h} 端末", "", *terminal_rows(items)]
+    # 起動しなかった組（ロードが終わらない・落ちた）。表には測れた組しか出ないので、別に挙げる（#153）
+    failed = [f"| {res['name']} | {run['quant']} | {te_label(run['te_quant'])} | {run['offload']} | "
+              f"{'ロードが終わらない' if run.get('state') == 'loading' else '起動中に終了'}（{run.get('load_sec')} 秒） | "
+              f"{run.get('load', {}).get('ram_peak_mib', 0):,} MiB | {run.get('estimate', {}).get('ram_gib')} GiB |"
+              for _, res, _ in items for run in res["runs"] if run.get("state") != "ready"]
+    if failed:
+        lines += ["", f"{h} 起動しなかった組", "",
+                  "ロード中の RAM は計測のジョブの中の値（上限は各端末の summary にある）。見積もりは `scripts/autoconfig.py` の RAM の見積もり。", "",
+                  "| 端末 | DiT | TE | オフロード | 結果 | ロード中の RAM ピーク | 見積もりの RAM |", "|---|---|---|---|---|---:|---:|", *failed]
     if base_rows:
         lines += ["", f"{h} 基準の組", "",
                   "①②の固定する側（setup.sh がそのモードで選ぶ組）。予算は計測のジョブのメモリ上限を総容量の代わりにして決める。", "",
