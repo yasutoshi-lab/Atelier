@@ -1,0 +1,599 @@
+{
+ "schema": 2,
+ "name": "i5-11400f_ddr4-3200-48GiB_rtx3060-12GiB_CU130-tail",
+ "date": "20261118",
+ "model": "h3",
+ "repo": "yasutoshi-lab/MiniMax-H3-Image-GGUF",
+ "h3_text": true,
+ "revision": "2d29043e58d98f62c4189ee3543912fd9a5b04fe",
+ "conditions": {
+  "t2i": {
+   "label": "text-to-image",
+   "size": "1024x1024",
+   "steps": 6,
+   "cfg": null,
+   "refs": [],
+   "prompts": [
+    "A red apple on a wooden table, soft window light, photorealistic",
+    "A cozy cafe interior with wooden chairs and a chalkboard menu that reads 'OPEN', warm evening light",
+    "A watercolor painting of a mountain lake at sunrise with a small boat",
+    "Portrait of an elderly fisherman with a knitted cap, detailed skin texture, overcast light"
+   ],
+   "seeds": [
+    1,
+    2
+   ]
+  },
+  "t2i_native": {
+   "label": "text-to-image（要求サイズのまま。min_generation_area=1024）",
+   "size": "1024x1024",
+   "steps": 6,
+   "cfg": null,
+   "refs": [],
+   "prompts": [
+    "A red apple on a wooden table, soft window light, photorealistic",
+    "A cozy cafe interior with wooden chairs and a chalkboard menu that reads 'OPEN', warm evening light",
+    "A watercolor painting of a mountain lake at sunrise with a small boat",
+    "Portrait of an elderly fisherman with a knitted cap, detailed skin texture, overcast light"
+   ],
+   "seeds": [
+    1,
+    2
+   ],
+   "extra": {
+    "extra_params": {
+     "min_generation_area": 1024
+    }
+   }
+  },
+  "ref": {
+   "label": "参考画像 1 枚",
+   "size": "1024x1024",
+   "steps": 6,
+   "cfg": null,
+   "refs": [
+    "bench/assets/ref_apple.jpg"
+   ],
+   "prompts": [
+    "Edit <Picture 1>. Replace the red apple with a green pear. Keep everything else unchanged.",
+    "Edit <Picture 1>. Change the wooden table to white marble. Keep the apple and the lighting unchanged."
+   ],
+   "seeds": [
+    1,
+    2
+   ]
+  },
+  "ref2": {
+   "label": "参考画像 2 枚",
+   "size": "1024x1024",
+   "steps": 6,
+   "cfg": null,
+   "refs": [
+    "bench/assets/ref_apple.jpg",
+    "/home/sub-pc/h3-incoming/ref2_cafe.png"
+   ],
+   "prompts": [
+    "Edit <Picture 2>. Put the red apple from <Picture 1> on the wooden table in <Picture 2>. Keep everything else unchanged."
+   ],
+   "seeds": [
+    1,
+    2
+   ]
+  }
+ },
+ "sets": {
+  "try": {
+   "mode": "accuracy",
+   "kind": "try",
+   "budget": {
+    "ram_gib": 38.6,
+    "vram_gib": 11.6,
+    "ram_ratio": 0.92,
+    "vram_ratio": 0.97,
+    "limited": true,
+    "describe": "RAM 38.6 GiB（メモリ上限 42.0 GiB の 92%）・VRAM 11.6 GiB（総容量 12.0 GiB の 97%）"
+   },
+   "anchor": null,
+   "members": [
+    {
+     "dit": "Q6_K",
+     "te": "IQ3_S",
+     "offload": "full-layer"
+    },
+    {
+     "dit": "Q4_K_M",
+     "te": "Q4_K_M",
+     "offload": "full-layer"
+    },
+    {
+     "dit": "Q4_K_M",
+     "te": "IQ3_S",
+     "offload": "full-layer"
+    },
+    {
+     "dit": "IQ3_S",
+     "te": "IQ3_S",
+     "offload": "full-layer"
+    }
+   ]
+  }
+ },
+ "machine": {
+  "ram_gib": 46.9,
+  "vram_gib": 12.0,
+  "unified": false,
+  "ram_limit_gib": 42.0
+ },
+ "reference": {
+  "quant": "Q4_K_M",
+  "te_quant": "IQ3_S",
+  "offload": "full-layer"
+ },
+ "runs": [
+  {
+   "quant": "Q6_K",
+   "te_quant": "IQ3_S",
+   "offload": "full-layer",
+   "state": "exited",
+   "load_sec": 247.1,
+   "ram_source": "cgroup",
+   "before": {
+    "ram_mib": 15,
+    "settle_sec": 0.0,
+    "settled": true
+   },
+   "load": {
+    "vram_peak_smi_mib": 4115,
+    "ram_peak_mib": 43809,
+    "mem_available_min_mib": 2213,
+    "swap_used_max_mib": 73
+   },
+   "error": "サーバーが終了しました（終了コード -9）。ログを確認してください",
+   "first_latency_sec": null,
+   "restarts": 0,
+   "log": "logs/serve-20261118-135013.log",
+   "h3_text": true,
+   "sets": [
+    "try"
+   ],
+   "estimate": {
+    "vram_gib": 9.5,
+    "ram_gib": 45.9,
+    "quality": 23.33
+   },
+   "scores": {}
+  },
+  {
+   "quant": "Q4_K_M",
+   "te_quant": "IQ3_S",
+   "offload": "full-layer",
+   "state": "ready",
+   "load_sec": 198.1,
+   "ram_source": "cgroup",
+   "before": {
+    "ram_mib": 16,
+    "settle_sec": 0.0,
+    "settled": true
+   },
+   "load": {
+    "vram_peak_smi_mib": 6359,
+    "ram_peak_mib": 40797,
+    "mem_available_min_mib": 5394,
+    "swap_used_max_mib": 72
+   },
+   "text": {
+    "describe": {
+     "label": "説明文（画像 1 枚・200 トークンまで）",
+     "records": [
+      {
+       "ok": true,
+       "sec": 543.43,
+       "server_sec": 543.4,
+       "prompt_tokens": 1043,
+       "completion_tokens": 200,
+       "sec_per_token": 2.717,
+       "resident_layers": 18,
+       "text": "この画像は、自然光が差し込む静かな室内で撮影された、一つの赤いリンゴのクローズアップ写真です。以下に画像の詳細な要素を分解して説明します。\n\n---\n\n### 1. **主な被写体：リンゴ**\n- **色と質感**：リンゴは鮮やかな赤色で、表面は滑らかで光沢があり、自然な光を反射しています。赤色の基調に、黄色やオレンジ色のストライプが混ざっており、熟したリンゴの特徴を示しています。\n- **形状**：丸みを帯びた典型的なリンゴの形をしており、やや上部がくぼんでいます。\n- **茎**：短く、茶色の茎が上部に残っており、新鮮さを伝えています。\n- **表面の細部**：皮",
+       "vram_peak_smi_mib": 11899,
+       "ram_peak_mib": 39085,
+       "mem_available_min_mib": 7003,
+       "swap_used_max_mib": 72
+      },
+      {
+       "ok": true,
+       "sec": 544.35,
+       "server_sec": 544.34,
+       "prompt_tokens": 1043,
+       "completion_tokens": 200,
+       "sec_per_token": 2.722,
+       "resident_layers": 18,
+       "text": "この画像は、自然光が差し込む静かな室内で撮影された、一つの赤いリンゴのクローズアップ写真です。以下に画像の詳細な要素を分解して説明します。\n\n---\n\n### 1. **主な被写体：リンゴ**\n- **色と質感**：リンゴは鮮やかな赤色で、表面は滑らかで光沢があり、自然な光を反射しています。赤色の基調に、黄色やオレンジ色のストライプが混ざっており、熟したリンゴの特徴を示しています。\n- **形状**：丸みを帯びた典型的なリンゴの形をしており、やや上部がくぼんでいます。\n- **茎**：短く、茶色の茎が上部に残っており、新鮮さを伝えています。\n- **表面の細部**：皮",
+       "vram_peak_smi_mib": 11899,
+       "ram_peak_mib": 38691,
+       "mem_available_min_mib": 7402,
+       "swap_used_max_mib": 72
+      }
+     ]
+    },
+    "translate": {
+     "label": "翻訳（日本語→英語）",
+     "records": [
+      {
+       "ok": true,
+       "sec": 36.66,
+       "server_sec": 36.65,
+       "prompt_tokens": 142,
+       "completion_tokens": 12,
+       "sec_per_token": 3.054,
+       "resident_layers": 18,
+       "text": "Twilight alley in Kyoto, cobblestones and lanterns",
+       "vram_peak_smi_mib": 10681,
+       "ram_peak_mib": 38691,
+       "mem_available_min_mib": 7284,
+       "swap_used_max_mib": 72
+      },
+      {
+       "ok": true,
+       "sec": 36.63,
+       "server_sec": 36.63,
+       "prompt_tokens": 142,
+       "completion_tokens": 12,
+       "sec_per_token": 3.053,
+       "resident_layers": 18,
+       "text": "Twilight alley in Kyoto, cobblestones and lanterns",
+       "vram_peak_smi_mib": 10681,
+       "ram_peak_mib": 38691,
+       "mem_available_min_mib": 7350,
+       "swap_used_max_mib": 72
+      }
+     ]
+    }
+   },
+   "first_latency_sec": 246.3,
+   "restarts": 0,
+   "log": "logs/serve-20261118-140923.log",
+   "h3_text": true,
+   "sets": [
+    "try"
+   ],
+   "estimate": {
+    "vram_gib": 9.2,
+    "ram_gib": 42.3,
+    "quality": 20.03
+   },
+   "scores": {
+    "t2i": {
+     "size": "1024x1024",
+     "n": 8,
+     "ok": 8,
+     "failed": 0,
+     "oom": 0,
+     "stalled": 0,
+     "sec_mean": 48.33,
+     "sec_min": 48.13,
+     "sec_max": 48.46,
+     "engine_sec_mean": 48.32,
+     "step_sec_mean": 7.43,
+     "images_per_min": 1.24,
+     "warmup_sec": 48.1,
+     "warmup_ram_peak_mib": 38983,
+     "vram_peak_smi_mib": 6359,
+     "vram_peak_server_mib": 6086.0,
+     "ram_peak_mib": 39038,
+     "mem_available_min_mib": 6964,
+     "swap_used_max_mib": 72,
+     "psnr": null,
+     "ssim": null,
+     "quality_pairs": 0
+    },
+    "t2i_native": {
+     "size": "1024x1024",
+     "n": 8,
+     "ok": 8,
+     "failed": 0,
+     "oom": 0,
+     "stalled": 0,
+     "sec_mean": 14.52,
+     "sec_min": 14.52,
+     "sec_max": 14.53,
+     "engine_sec_mean": 14.52,
+     "step_sec_mean": 2.075,
+     "images_per_min": 4.13,
+     "warmup_sec": 14.56,
+     "warmup_ram_peak_mib": 39038,
+     "vram_peak_smi_mib": 6037,
+     "vram_peak_server_mib": 5762.0,
+     "ram_peak_mib": 39038,
+     "mem_available_min_mib": 6986,
+     "swap_used_max_mib": 72,
+     "psnr": null,
+     "ssim": null,
+     "quality_pairs": 0
+    },
+    "ref": {
+     "size": "1024x1024",
+     "n": 4,
+     "ok": 4,
+     "failed": 0,
+     "oom": 0,
+     "stalled": 0,
+     "sec_mean": 78.0,
+     "sec_min": 78.0,
+     "sec_max": 78.0,
+     "engine_sec_mean": 77.99,
+     "step_sec_mean": 11.7,
+     "images_per_min": 0.77,
+     "warmup_sec": 78.01,
+     "warmup_ram_peak_mib": 39084,
+     "vram_peak_smi_mib": 7015,
+     "vram_peak_server_mib": 6738.0,
+     "ram_peak_mib": 39062,
+     "mem_available_min_mib": 6936,
+     "swap_used_max_mib": 72,
+     "psnr": null,
+     "ssim": null,
+     "quality_pairs": 0
+    },
+    "ref2": {
+     "size": "1024x1024",
+     "n": 2,
+     "ok": 2,
+     "failed": 0,
+     "oom": 0,
+     "stalled": 0,
+     "sec_mean": 110.95,
+     "sec_min": 110.95,
+     "sec_max": 110.96,
+     "engine_sec_mean": 110.94,
+     "step_sec_mean": 16.43,
+     "images_per_min": 0.54,
+     "warmup_sec": 110.97,
+     "warmup_ram_peak_mib": 39126,
+     "vram_peak_smi_mib": 7349,
+     "vram_peak_server_mib": 7072.0,
+     "ram_peak_mib": 39129,
+     "mem_available_min_mib": 6881,
+     "swap_used_max_mib": 72,
+     "psnr": null,
+     "ssim": null,
+     "quality_pairs": 0
+    }
+   }
+  },
+  {
+   "quant": "Q4_K_M",
+   "te_quant": "Q4_K_M",
+   "offload": "full-layer",
+   "state": "loading",
+   "load_sec": 900.6,
+   "ram_source": "cgroup",
+   "before": {
+    "ram_mib": 16,
+    "settle_sec": 0.0,
+    "settled": true
+   },
+   "load": {
+    "vram_peak_smi_mib": 3291,
+    "ram_peak_mib": 43098,
+    "mem_available_min_mib": 2378,
+    "swap_used_max_mib": 73
+   },
+   "error": "起動中… モデルをロードしています（model=h3 quant=Q4_K_M offload=full-layer、経過 900 秒）",
+   "first_latency_sec": null,
+   "restarts": 0,
+   "log": "logs/serve-20261118-135421.log",
+   "h3_text": true,
+   "sets": [
+    "try"
+   ],
+   "estimate": {
+    "vram_gib": 9.2,
+    "ram_gib": 47.2,
+    "quality": 19.87
+   },
+   "scores": {}
+  },
+  {
+   "quant": "IQ3_S",
+   "te_quant": "IQ3_S",
+   "offload": "full-layer",
+   "state": "ready",
+   "load_sec": 181.1,
+   "ram_source": "cgroup",
+   "before": {
+    "ram_mib": 18,
+    "settle_sec": 0.0,
+    "settled": true
+   },
+   "load": {
+    "vram_peak_smi_mib": 6145,
+    "ram_peak_mib": 38750,
+    "mem_available_min_mib": 7404,
+    "swap_used_max_mib": 72
+   },
+   "text": {
+    "describe": {
+     "label": "説明文（画像 1 枚・200 トークンまで）",
+     "records": [
+      {
+       "ok": true,
+       "sec": 545.15,
+       "server_sec": 545.11,
+       "prompt_tokens": 1043,
+       "completion_tokens": 200,
+       "sec_per_token": 2.726,
+       "resident_layers": 19,
+       "text": "この画像は、自然光が差し込む静かな室内で撮影された、一つの赤いリンゴのクローズアップ写真です。以下に画像の詳細な要素を分解して説明します。\n\n---\n\n### 1. **主な被写体：リンゴ**\n- **色と質感**：リンゴは鮮やかな赤色で、表面は滑らかで光沢があり、自然な光を反射しています。赤色の基調に、黄色やオレンジ色のストライプが混ざっており、熟したリンゴの特徴を示しています。\n- **形状**：丸みを帯びた典型的なリンゴの形をしており、やや上部がくぼんでいます。\n- **茎**：短く、茶色の茎が上部に残っており、新鮮さを伝えています。\n- **表面の細部**：皮",
+       "vram_peak_smi_mib": 11911,
+       "ram_peak_mib": 37491,
+       "mem_available_min_mib": 8659,
+       "swap_used_max_mib": 72
+      },
+      {
+       "ok": true,
+       "sec": 546.05,
+       "server_sec": 546.04,
+       "prompt_tokens": 1043,
+       "completion_tokens": 200,
+       "sec_per_token": 2.73,
+       "resident_layers": 19,
+       "text": "この画像は、自然光が差し込む静かな室内で撮影された、一つの赤いリンゴのクローズアップ写真です。以下に画像の詳細な要素を分解して説明します。\n\n---\n\n### 1. **主な被写体：リンゴ**\n- **色と質感**：リンゴは鮮やかな赤色で、表面は滑らかで光沢があり、自然な光を反射しています。赤色の基調に、黄色やオレンジ色のストライプが混ざっており、熟したリンゴの特徴を示しています。\n- **形状**：丸みを帯びた典型的なリンゴの形をしており、やや上部がくぼんでいます。\n- **茎**：短く、茶色の茎が上部に残っており、新鮮さを伝えています。\n- **表面の細部**：皮",
+       "vram_peak_smi_mib": 11911,
+       "ram_peak_mib": 37097,
+       "mem_available_min_mib": 9056,
+       "swap_used_max_mib": 72
+      }
+     ]
+    },
+    "translate": {
+     "label": "翻訳（日本語→英語）",
+     "records": [
+      {
+       "ok": true,
+       "sec": 36.81,
+       "server_sec": 36.81,
+       "prompt_tokens": 142,
+       "completion_tokens": 12,
+       "sec_per_token": 3.068,
+       "resident_layers": 19,
+       "text": "Twilight alley in Kyoto, cobblestones and lanterns",
+       "vram_peak_smi_mib": 10685,
+       "ram_peak_mib": 37097,
+       "mem_available_min_mib": 9055,
+       "swap_used_max_mib": 72
+      },
+      {
+       "ok": true,
+       "sec": 36.78,
+       "server_sec": 36.77,
+       "prompt_tokens": 142,
+       "completion_tokens": 12,
+       "sec_per_token": 3.064,
+       "resident_layers": 19,
+       "text": "Twilight alley in Kyoto, cobblestones and lanterns",
+       "vram_peak_smi_mib": 10685,
+       "ram_peak_mib": 37097,
+       "mem_available_min_mib": 9021,
+       "swap_used_max_mib": 72
+      }
+     ]
+    }
+   },
+   "first_latency_sec": 230.7,
+   "restarts": 0,
+   "log": "logs/serve-20261118-145334.log",
+   "h3_text": true,
+   "sets": [
+    "try"
+   ],
+   "estimate": {
+    "vram_gib": 8.9,
+    "ram_gib": 38.7,
+    "quality": 16.75
+   },
+   "scores": {
+    "t2i": {
+     "size": "1024x1024",
+     "n": 8,
+     "ok": 8,
+     "failed": 0,
+     "oom": 0,
+     "stalled": 0,
+     "sec_mean": 49.84,
+     "sec_min": 49.7,
+     "sec_max": 49.89,
+     "engine_sec_mean": 49.83,
+     "step_sec_mean": 7.684,
+     "images_per_min": 1.2,
+     "warmup_sec": 49.56,
+     "warmup_ram_peak_mib": 37390,
+     "vram_peak_smi_mib": 6523,
+     "vram_peak_server_mib": 6258.0,
+     "ram_peak_mib": 37446,
+     "mem_available_min_mib": 8582,
+     "swap_used_max_mib": 72,
+     "psnr": 16.52,
+     "ssim": 0.6591,
+     "quality_pairs": 8,
+     "identical": 0
+    },
+    "t2i_native": {
+     "size": "1024x1024",
+     "n": 8,
+     "ok": 8,
+     "failed": 0,
+     "oom": 0,
+     "stalled": 0,
+     "sec_mean": 15.89,
+     "sec_min": 15.89,
+     "sec_max": 15.9,
+     "engine_sec_mean": 15.89,
+     "step_sec_mean": 2.3,
+     "images_per_min": 3.78,
+     "warmup_sec": 15.94,
+     "warmup_ram_peak_mib": 37446,
+     "vram_peak_smi_mib": 5889,
+     "vram_peak_server_mib": 5622.0,
+     "ram_peak_mib": 37446,
+     "mem_available_min_mib": 8581,
+     "swap_used_max_mib": 72,
+     "psnr": 16.88,
+     "ssim": 0.6584,
+     "quality_pairs": 8,
+     "identical": 0
+    },
+    "ref": {
+     "size": "1024x1024",
+     "n": 4,
+     "ok": 4,
+     "failed": 0,
+     "oom": 0,
+     "stalled": 0,
+     "sec_mean": 79.4,
+     "sec_min": 79.39,
+     "sec_max": 79.4,
+     "engine_sec_mean": 79.39,
+     "step_sec_mean": 11.93,
+     "images_per_min": 0.76,
+     "warmup_sec": 79.39,
+     "warmup_ram_peak_mib": 37492,
+     "vram_peak_smi_mib": 6703,
+     "vram_peak_server_mib": 6434.0,
+     "ram_peak_mib": 37516,
+     "mem_available_min_mib": 8583,
+     "swap_used_max_mib": 72,
+     "psnr": 26.77,
+     "ssim": 0.9379,
+     "quality_pairs": 4,
+     "identical": 0
+    },
+    "ref2": {
+     "size": "1024x1024",
+     "n": 2,
+     "ok": 2,
+     "failed": 0,
+     "oom": 0,
+     "stalled": 0,
+     "sec_mean": 112.34,
+     "sec_min": 112.34,
+     "sec_max": 112.35,
+     "engine_sec_mean": 112.32,
+     "step_sec_mean": 16.66,
+     "images_per_min": 0.53,
+     "warmup_sec": 112.35,
+     "warmup_ram_peak_mib": 37596,
+     "vram_peak_smi_mib": 7079,
+     "vram_peak_server_mib": 6810.0,
+     "ram_peak_mib": 37535,
+     "mem_available_min_mib": 8511,
+     "swap_used_max_mib": 72,
+     "psnr": 25.86,
+     "ssim": 0.8977,
+     "quality_pairs": 2,
+     "identical": 0
+    }
+   }
+  }
+ ],
+ "skipped": []
+}

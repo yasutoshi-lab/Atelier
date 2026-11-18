@@ -1189,9 +1189,9 @@ def candidates(
                 # 収まるときだけ読む（収まらなければ、残層なしで画像の生成だけを使えるようにする）
                 tail = te_tail(m, te_quant)
                 tail_file, tail_bytes = "", 0
-                if tail is not None and text_enabled() and ok(ram + tail[2]):
+                if tail is not None and text_enabled() and ok(ram + tail_ram(tail)):
                     tail_file, tail_bytes = tail[1], tail[2]
-                    ram += tail_bytes
+                    ram += tail_ram(tail)
                 out.append(Candidate(m.key, quant, fname, offload, vram, ram, ok(ram), te_quant, te[1] if te else "",
                                      quality(m.key, quant, te_quant), tier(quant, te_quant), tail_file, tail_bytes))
     return out
@@ -1204,6 +1204,16 @@ ENV_H3_TEXT = "ATELIER_H3_TEXT"
 def text_enabled() -> bool:
     """TE の残層を読むか（環境変数 ``ATELIER_H3_TEXT``。既定は読む）。"""
     return os.environ.get(ENV_H3_TEXT, "1").strip() in ("", "1")
+
+
+# TE の残層を読んだときに、ファイルの大きさより多く使う RAM。RTX 3060 12GB・RAM 48GB で、IQ3_S の残層（2.74 GiB）を足すと
+# RAM のピークが 3.1〜3.7 GiB 増えた（DiT IQ3_S・Q4_K_M × TE IQ3_S、full-layer。#153）ので、差の最大を切り上げた
+TAIL_RAM_EXTRA = 1 * GIB
+
+
+def tail_ram(tail: tuple[str, str, int]) -> int:
+    """TE の残層を読むと増える RAM の見積もり（ファイルの大きさ＋``TAIL_RAM_EXTRA``）。"""
+    return tail[2] + TAIL_RAM_EXTRA
 
 
 def te_tail(model: Model, te_quant: str) -> tuple[str, str, int] | None:

@@ -248,7 +248,7 @@ def test_minimax_tail_read_when_it_fits(monkeypatch: pytest.MonkeyPatch) -> None
     assert tail is not None and pick.tail_file == tail[1] and pick.tail_bytes == tail[2]
     _, ram = a.estimate(_size("h3", pick.quant), pick.offload, a.te_quant_choice("h3", pick.te_quant),
                         dit_quant=pick.quant, model_type="minimax")
-    assert pick.ram_bytes == ram + tail[2]  # 残層の分を RAM の見積もりに足す
+    assert pick.ram_bytes == ram + tail[2] + a.TAIL_RAM_EXTRA  # 残層の分を RAM の見積もりに足す
     assert a.text_generation(pick, a.MODELS["h3"])
 
 
@@ -284,3 +284,20 @@ def test_download_plan_counts_tail(monkeypatch: pytest.MonkeyPatch, tmp_path: Pa
     te = a.te_quant_choice("h3", pick.te_quant)[2]
     shared = sum(s for _, s in a.MODELS["h3"].shared_files)
     assert plan["gguf_bytes"] == dit + te + pick.tail_bytes + shared
+
+
+def test_minimax_tail_ram_covers_measured() -> None:
+    """残層ありの RAM の見積もりが、RTX 3060 12GB・RAM 48GB の実測（ロード時のピーク）を下回らず、
+    48GB の accuracy の予算での判定が実測（起動できたか）と合う（#153）。"""
+    m = machine(46.9, 12)
+    budget = a.budget(m, "accuracy").ram_bytes
+    tail = a.te_tail(a.MODELS["h3"], "IQ3_S")
+    for dit, te, measured_gib, started in (("Q4_K_M", "IQ3_S", 39.8, True), ("IQ3_S", "IQ3_S", 37.8, True),
+                                           ("Q6_K", "IQ3_S", None, False), ("Q4_K_M", "Q4_K_M", None, False)):
+        t = a.te_quant_choice("h3", te)
+        _, ram = a.estimate(_size("h3", dit), "full-layer", t, dit_quant=dit, model_type="minimax")
+        ram += a.tail_ram(a.te_tail(a.MODELS["h3"], te))
+        if measured_gib is not None:
+            assert ram >= measured_gib * GIB
+        assert (ram <= budget) == started, (dit, te, ram / GIB)
+    assert tail is not None

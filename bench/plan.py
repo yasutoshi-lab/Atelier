@@ -219,8 +219,8 @@ def plan(machine: autoconfig.Machine, modes: list[str], same: bool = True,
         k = (c.quant, c.te_quant, c.offload)
         if k not in runs:
             tail = tail_of(c)
-            # 残層は CPU に置くので、その大きさを RAM の見積もりに足す（autoconfig.py が選んだ組では足してある）
-            ram = c.ram_bytes + (tail[2] if tail and not c.tail_file else 0)
+            # 残層は CPU に置くので、その分を RAM の見積もりに足す（autoconfig.py が選んだ組では足してある）
+            ram = c.ram_bytes + (autoconfig.tail_ram(tail) if tail and not c.tail_file else 0)
             runs[k] = {"dit": c.quant, "te": c.te_quant, "offload": c.offload, "gguf_file": c.gguf_file, "te_file": c.te_file,
                        "tail_file": tail[1] if tail else "",
                        "est_vram_gib": round(c.vram_bytes / GIB, 1), "est_ram_gib": round(ram / GIB, 1),

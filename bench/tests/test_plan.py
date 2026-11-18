@@ -185,7 +185,7 @@ def test_minimax_tail(monkeypatch: pytest.MonkeyPatch) -> None:
         assert r["tail_file"] == tail[1]
         base = by_key.get((r["dit"], r["te"], r["offload"]))
         if base:
-            assert r["est_ram_gib"] == pytest.approx(base["est_ram_gib"] + tail[2] / GIB, abs=0.1)
+            assert r["est_ram_gib"] == pytest.approx(base["est_ram_gib"] + a.tail_ram(tail) / GIB, abs=0.1)
     monkeypatch.setattr(a, "local_gguf", lambda f, model=None: None if "tail" in f else Path("/x") / f)
     missing = p.plan(machine(64, 16), ["accuracy"])
     assert all(r["tail_file"] in r["missing"] for r in missing["runs"])

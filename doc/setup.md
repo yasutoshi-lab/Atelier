@@ -114,7 +114,10 @@ MiniMax-H3-Image で説明文・翻訳を使うには、text encoder の残層�
 
 - VRAM の小さい GPU では遅い。RTX 3060 12 GB では、画像 1 枚の説明文（200 トークン）に約 9 分、短い翻訳に約 35 秒かかった
   （[仕組み](how-it-works.md#minimax-h3-image-の説明文翻訳te-の残層)）
-- 予算に収まらない組では残層を読まず、説明文・翻訳は使えない（Web アプリは「説明」の画面と翻訳のボタンを出さない）。画像の生成の組は変わらない
+- 予算に収まらない組では残層を読まず、説明文・翻訳は使えない（Web アプリは「説明」の画面と翻訳のボタンを出さない）。画像の生成の組は変わらない。
+  RAM 48GB の端末の accuracy（DiT Q6_K × TE IQ3_S）もこれに当たる。説明文・翻訳を使うなら、DiT を一段下げる
+  （`QWEN_QUANT=Q4_K_M ./setup.sh --model-type minimax --mode accuracy`。残層ありの見積もり 42.3 GiB で、実測でも動いた）
+- ベンチマークの記録は、残層なし（#95）と残層あり（#153）を分けて残している（[端末ごとの生成速度](benchmarks.md#minimax-h3-image)）
 - 使わないなら `ATELIER_H3_TEXT=0 ./setup.sh --model-type minimax` で、残層を取得も読み込みもしない（RAM が減る）
 - 残層を直接指定するときは `QWEN_TE_TAIL_GGUF=<パス>`（空にすると読まない）。本体の text encoder と同じ量子化のものを使う
 - リビジョン `d81200f` までの GGUF を取得済みの端末は、`scripts/download.sh` を流し直す（ファイルの中身は同じなので、取得し直しにはならず、

@@ -36,8 +36,11 @@ UC 版は配布元に text encoder と VAE が無いので、どちらもベー�
 - この係数では、RAM 48GB の端末は accuracy でしか MiniMax-H3-Image を動かせない（balance の予算 28.1 GiB に、いちばん小さい組も収まらない）
 - 画質の表は、#89 の sd.cpp での評価（DiT・TE とも BF16 の画像を基準にした PSNR）。同じ量子化のペアの実測との差は −1.8〜+2.1 dB で、順位は同じ
 - MiniMax-H3-Image の説明文・翻訳は、text encoder の残層（`text_encoder_tail/`）を読んだときだけ使える（[下](#minimax-h3-image-の説明文翻訳te-の残層)、#153）。
-  残層は CPU に置くので、その大きさ（Q4_K_M で 4.2 GB、IQ3_S で 2.9 GB）を RAM の見積もりに足し、足しても `--mode` の予算に収まる組だけ読む。
-  収まらない組と `ATELIER_H3_TEXT=0` のときは読まない（画像の生成の組の選び方は変わらない）
+  残層は CPU に置くので、その大きさ（Q4_K_M で 4.2 GB、IQ3_S で 2.9 GB）＋1 GiB を RAM の見積もりに足し、足しても `--mode` の予算に収まる組だけ読む。
+  1 GiB は、RTX 3060 12GB・RAM 48GB で IQ3_S の残層（2.74 GiB）を足したときに、RAM のピークが 3.1〜3.7 GiB 増えた差の最大を切り上げたもの
+  （[残層ありの記録](../bench/results/i5-11400f_ddr4-3200-48GiB_rtx3060-12GiB_CU130-tail-20261118/notes.md)）。
+  収まらない組と `ATELIER_H3_TEXT=0` のときは読まない（画像の生成の組の選び方は変わらない）。RAM 48GB の端末の accuracy は DiT Q6_K × TE IQ3_S を選び、
+  残層を足すと収まらない（見積もり 45.9 GiB、実測でもロード中に上限 43G に当たって終了した）ので、説明文・翻訳は使えない
 - MiniMax-H3-Image の DiT・TE は、プラグインが GGUF から読む（[下](#minimax-h3-image-の-gguf-を読むところ)、#91）。`serve.sh` は、Qwen-Image-2.1 だけの指定
   （VAE のタイル分割・プレフィックスの KV キャッシュの型）を付けずに起動する（#92）
 - 起動したモデル種別は `logs/server.json` の `model_type` に書き、Web アプリの Backend がそれを読んで、受け付ける値と vLLM に送る値を切り替える
