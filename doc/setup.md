@@ -112,6 +112,8 @@ MiniMax-H3-Image で説明文・翻訳を使うには、text encoder の残層�
 | IQ2_S | 2.08 GB |
 | IQ2_XS | 1.99 GB |
 
+- VRAM の小さい GPU では遅い。RTX 3060 12 GB では、画像 1 枚の説明文（200 トークン）に約 9 分、短い翻訳に約 35 秒かかった
+  （[仕組み](how-it-works.md#minimax-h3-image-の説明文翻訳te-の残層)）
 - 予算に収まらない組では残層を読まず、説明文・翻訳は使えない（Web アプリは「説明」の画面と翻訳のボタンを出さない）。画像の生成の組は変わらない
 - 使わないなら `ATELIER_H3_TEXT=0 ./setup.sh --model-type minimax` で、残層を取得も読み込みもしない（RAM が減る）
 - 残層を直接指定するときは `QWEN_TE_TAIL_GGUF=<パス>`（空にすると読まない）。本体の text encoder と同じ量子化のものを使う
