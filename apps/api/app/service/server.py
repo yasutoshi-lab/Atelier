@@ -50,7 +50,8 @@ class ModelCapabilities(BaseModel):
     # 表示名（モデル種別の名前）と、vLLM に渡すモデル名（serve.sh の --served-model-name）
     name: str
     served_model: str
-    # 説明文・翻訳（text encoder に文章を作らせる）。H3 の text encoder は文章を作れない
+    # 説明文・翻訳（text encoder に文章を作らせる）。H3 は TE の残層を読んだときだけ使える（#153）。
+    # 既定値はモデル種別ごと、動いているサーバーが server.json の text_generation で知らせれば、そちらに従う
     text_generation: bool
     negative_prompt: bool
     # ステップ数・CFG を変えられるか。H3 は 6 ステップ・CFG なしで固定（PDD・CFG の蒸留）
@@ -165,8 +166,13 @@ def model_type_of(info: dict[str, Any] | None) -> ModelType | None:
     return MODEL_DEFAULTS[model]["model_type"] if model in MODEL_DEFAULTS else None
 
 
-def capabilities(model_type: str | None) -> ModelCapabilities:
-    return MODEL_TYPE_CAPS.get(model_type or "", MODEL_TYPE_CAPS[DEFAULT_MODEL_TYPE])
+def capabilities(model_type: str | None, info: dict[str, Any] | None = None) -> ModelCapabilities:
+    """モデル種別のできること。``info``（server.json の形）に ``text_generation`` があれば、それで上書きする（#153）。"""
+    caps = MODEL_TYPE_CAPS.get(model_type or "", MODEL_TYPE_CAPS[DEFAULT_MODEL_TYPE])
+    flag = info.get("text_generation") if info else None
+    if isinstance(flag, bool) and flag != caps.text_generation:
+        caps = caps.model_copy(update={"text_generation": flag})
+    return caps
 
 
 # つなぎ先から読んだモデルの情報を使い回す秒数
@@ -252,5 +258,5 @@ async def server_status(
         served_models=served,
         queue_length=queue_length,
         defaults=model_defaults(known),
-        capabilities=capabilities(model_type),
+        capabilities=capabilities(model_type, info),
     )

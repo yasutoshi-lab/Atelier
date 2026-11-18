@@ -286,7 +286,7 @@ class JobWorker:
                 f"受け付けた後に、サーバーのモデルが {capabilities(now).name} に替わりました。"
                 "もう一度作り直してください",
             )
-        return capabilities(mt)
+        return capabilities(mt, info if now == mt else None)
 
     async def _generate(self, job: Job) -> None:
         p: dict[str, Any] = job.params

@@ -16,7 +16,9 @@ from tests.jobs.test_generate import post_generate
 from tests.mock_vllm import MockVllm
 
 
-def write_info(settings, mock_vllm: MockVllm, model: str, model_type: str | None) -> None:
+def write_info(
+    settings, mock_vllm: MockVllm, model: str, model_type: str | None, **extra
+) -> None:
     info = {
         "pid": os.getpid(),
         "port": mock_vllm.port,
@@ -26,6 +28,7 @@ def write_info(settings, mock_vllm: MockVllm, model: str, model_type: str | None
     }
     if model_type is not None:
         info["model_type"] = model_type
+    info.update(extra)
     settings.VLLM_INFO_FILE.write_text(json.dumps(info))
 
 
@@ -135,6 +138,23 @@ async def test_text_features_unavailable_on_minimax(
     source_id = await upload(client, source_png())
     res = await client.post("/api/jobs/describe", data={"image_ids[]": source_id})
     assert res.status_code == 409 and res.json()["error"]["kind"] == "unsupported_by_model"
+    assert "TE の残層" in res.json()["error"]["message"]
+
+
+async def test_text_features_on_minimax_with_tail(
+    client, user, worker, mock_vllm: MockVllm, settings, wait_job
+) -> None:
+    """TE の残層を読んだ H3（server.json の text_generation が true）では、説明文・翻訳を受け付ける（#153）。"""
+    write_info(settings, mock_vllm, "h3", "minimax", text_generation=True)
+    st = (await client.get("/api/server/status")).json()
+    assert st["capabilities"]["text_generation"] is True
+    res = await client.post("/api/jobs/translate", json={"text": "りんご", "target": "en"})
+    assert res.status_code == 201, res.text
+    await wait_job(res.json()["job"]["id"], JobStatus.DONE)
+    # サーバーが text_generation: false を知らせれば、Qwen でも説明文・翻訳を出さない
+    write_info(settings, mock_vllm, "turbo", "qwen", text_generation=False)
+    st = (await client.get("/api/server/status")).json()
+    assert st["capabilities"]["text_generation"] is False
 
 
 async def test_model_changed_after_accept(settings, mock_vllm: MockVllm, database) -> None:

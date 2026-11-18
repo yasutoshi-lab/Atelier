@@ -84,7 +84,7 @@ class _Running:
         model = info.get("model") if info else None
         self.model: str | None = model if isinstance(model, str) else None
         self.model_type = model_type_of(info)
-        self.caps: ModelCapabilities = capabilities(self.model_type)
+        self.caps: ModelCapabilities = capabilities(self.model_type, info)
         self.defaults = model_defaults(self.model)
 
     @classmethod
@@ -120,7 +120,8 @@ class _Running:
                 409,
                 "unsupported_by_model",
                 f"いま動いている {self.caps.name} では、説明文・翻訳は使えません"
-                "（文章を作れないモデルです）",
+                + ("（TE の残層を読まずに起動しています。doc/setup.md「MiniMax-H3-Image の説明文・翻訳」）"
+                   if self.caps.model_type == "minimax" else ""),
             )
 
 

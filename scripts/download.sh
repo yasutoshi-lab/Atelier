@@ -31,6 +31,8 @@ eval "$CFG"
 GGUF_REV=$GGUF_REVISION
 FILES=("$GGUF_FILE")
 [[ -n ${TE_GGUF_FILE:-} ]] && FILES+=("$TE_GGUF_FILE")
+# MiniMax-H3-Image の TE の残層（説明文・翻訳に使う。予算に収まる組だけ。#153）
+[[ -n ${TE_TAIL_FILE:-} ]] && FILES+=("$TE_TAIL_FILE")
 read -r -a SHARED <<<"${SHARED_FILES:-}"
 FILES+=("${SHARED[@]}")
 read -r -a IGNORE <<<"$BASE_IGNORE"

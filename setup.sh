@@ -130,11 +130,11 @@ fetch_models() {
   eval "$PLAN"
   NEED=$((PLAN_GGUF_BYTES + PLAN_BASE_BYTES))
   if [[ $PLAN_GGUF_NEEDED -eq 0 && $PLAN_BASE_NEEDED -eq 0 ]]; then
-    echo "取得済み（${PLAN_GGUF_FILE}${PLAN_TE_GGUF_FILE:+・${PLAN_TE_GGUF_FILE}}・VAE などと、ベースモデルの設定類）なので、取得しない"
+    echo "取得済み（${PLAN_GGUF_FILE}${PLAN_TE_GGUF_FILE:+・${PLAN_TE_GGUF_FILE}}${PLAN_TE_TAIL_FILE:+・${PLAN_TE_TAIL_FILE}}・VAE などと、ベースモデルの設定類）なので、取得しない"
     return 0
   fi
   echo "取得するもの（保存先 ${PLAN_CACHE_DIR}）:"
-  [[ $PLAN_GGUF_NEEDED -eq 1 ]] && echo "  - GGUF ${PLAN_GGUF_FILE}${PLAN_TE_GGUF_FILE:+・${PLAN_TE_GGUF_FILE}}（UC 版以外は TE のビジョン部・VAE も。取得済みでないもの）: $(gb "$PLAN_GGUF_BYTES")"
+  [[ $PLAN_GGUF_NEEDED -eq 1 ]] && echo "  - GGUF ${PLAN_GGUF_FILE}${PLAN_TE_GGUF_FILE:+・${PLAN_TE_GGUF_FILE}}${PLAN_TE_TAIL_FILE:+・${PLAN_TE_TAIL_FILE}}（UC 版以外は TE のビジョン部・VAE も。取得済みでないもの）: $(gb "$PLAN_GGUF_BYTES")"
   [[ $PLAN_BASE_NEEDED -eq 1 ]] && echo "  - ベースモデル ${BASE_REPO}（UC 版以外は設定類だけ。UC 版は text encoder・VAE も）: $(gb "$PLAN_BASE_BYTES")"
   echo "  合計 $(gb "$NEED")（空き $(gb "$PLAN_FREE_BYTES")）。回線が 100 Mbps なら約 $((NEED * 8 / 100000000 / 60 + 1)) 分"
   # 取得途中の一時ファイルの分も見込み、1 GB の余裕を残す
