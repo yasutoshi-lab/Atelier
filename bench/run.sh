@@ -23,6 +23,8 @@
 #   --no-job             --job none と同じ
 #   --port PORT          計測用サーバーのポート（既定 8091）
 #   --model-type TYPE    モデル種別（qwen / minimax。既定は環境変数 ATELIER_MODEL_TYPE、無ければ qwen。その既定の版を測る。#136）
+#   --h3-text            MiniMax-H3-Image で、すべての組に TE の残層（text_encoder_tail/）を足して測り、説明文・翻訳の速さも測る（#153）。
+#                        端末の呼び名の末尾に -tail を付け、残層なしの記録と分ける。付けなければ残層を読まない（#95 と同じ条件）
 #
 # モデルは取得しない。公開している GGUF とベースモデルを先に用意しておく（bench/models.sh。HDD からのコピーなど）。
 # メモリ上限は、計測の直前に空いている RAM に合わせて決める（MemoryMax = min(48G, MemAvailable − 4G)、
@@ -46,13 +48,16 @@ while [[ $# -gt 0 ]]; do
     --no-job) JOB=none; shift ;;
     --port) PORT=$2; shift 2 ;;
     --model-type) export ATELIER_MODEL_TYPE=$2; shift 2 ;;
-    -h|--help) sed -n '2,30p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    --h3-text) export BENCH_H3_TEXT=1; shift ;;
+    -h|--help) sed -n '2,32p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
     *) die "未知の引数: $1（--help で使い方）" ;;
   esac
 done
 [[ -x .venv/bin/python ]] || die ".venv がありません。先に scripts/setup.sh を実行してください"
 PY=.venv/bin/python
 [[ -n $NAME ]] || NAME=$("$PY" bench/plan.py --hw-name)
+# 残層を足した記録は、呼び名で残層なしの記録と分ける（#153）
+[[ ${BENCH_H3_TEXT:-0} == 1 && $NAME != *-tail ]] && NAME=$NAME-tail
 [[ $NAME =~ ^[A-Za-z0-9._-]+$ ]] || die "--name には英数字と . _ - だけを使ってください"
 HOST=$(hostname 2>/dev/null || true)
 for h in "$HOST" "${HOST%%.*}"; do
@@ -116,7 +121,7 @@ measure() {
     # サービスはこのシェルの環境変数を引き継がないので、計測に関わるものだけを渡す
     systemctl --user reset-failed "$UNIT.service" 2>/dev/null || true
     local envs=(--setenv=HF_HUB_OFFLINE=1)
-    while IFS= read -r v; do envs+=(--setenv="$v"); done < <(env | grep -E '^(PATH|HOME|LANG|ATELIER_MODEL_TYPE|H3_REF2|CUDA_[A-Z_]+|HF_[A-Z_]+|QWEN_[A-Z_]+|TRITON_[A-Z_]+)=')
+    while IFS= read -r v; do envs+=(--setenv="$v"); done < <(env | grep -E '^(PATH|HOME|LANG|ATELIER_MODEL_TYPE|ATELIER_H3_TEXT|BENCH_H3_TEXT|H3_REF2|CUDA_[A-Z_]+|HF_[A-Z_]+|QWEN_[A-Z_]+|TRITON_[A-Z_]+)=')
     echo "== 計測 $plan（ユーザーのサービス $UNIT.service、MemoryHigh=$MEM_HIGH MemoryMax=$MEM_MAX MemorySwapMax=$MEM_SWAP_MAX）"
     trap 'echo; echo "止めるには systemctl --user stop $UNIT.service。再開は同じ --date で bench/run.sh"; exit 130' INT
     systemd-run --user --wait --pipe --quiet --unit="$UNIT" -p WorkingDirectory="$PWD" -p MemoryHigh="$MEM_HIGH" \

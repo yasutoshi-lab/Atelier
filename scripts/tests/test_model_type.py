@@ -237,3 +237,67 @@ def test_oom_hint_by_model_type() -> None:
     minimax = imagegen.describe_error(err(), "minimax")
     assert "QWEN_PREFIX_KV" not in minimax and "CFG" not in minimax
     assert "ATELIER_MODEL_TYPE=minimax" in minimax
+
+
+# --- TE の残層（#153） -----------------------------------------------------------
+
+
+def test_minimax_tail_read_when_it_fits(monkeypatch: pytest.MonkeyPatch) -> None:
+    pick = a.choose(machine(503, 96), model="h3", mode="balance")
+    tail = a.te_tail(a.MODELS["h3"], pick.te_quant)
+    assert tail is not None and pick.tail_file == tail[1] and pick.tail_bytes == tail[2]
+    _, ram = a.estimate(_size("h3", pick.quant), pick.offload, a.te_quant_choice("h3", pick.te_quant),
+                        dit_quant=pick.quant, model_type="minimax")
+    assert pick.ram_bytes == ram + tail[2] + a.TAIL_RAM_EXTRA  # 残層の分を RAM の見積もりに足す
+    assert a.text_generation(pick, a.MODELS["h3"])
+
+
+def test_minimax_tail_skipped_when_over_budget() -> None:
+    # 48 GB・12 GB の accuracy では、残層を足すと予算を超えるので読まない（画像の生成の組は変わらない）
+    pick = a.choose(machine(46.9, 12), model="h3", mode="accuracy")
+    assert (pick.quant, pick.te_quant, pick.offload) == ("Q6_K", "IQ3_S", "full-layer")
+    assert pick.tail_file == "" and not a.text_generation(pick, a.MODELS["h3"])
+
+
+def test_minimax_tail_disabled_by_env(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv(a.ENV_H3_TEXT, "0")
+    pick = a.choose(machine(503, 96), model="h3", mode="balance")
+    assert pick.tail_file == "" and not a.text_generation(pick, a.MODELS["h3"])
+
+
+def test_qwen_has_no_tail() -> None:
+    pick = a.choose(machine(64, 16), model="turbo", mode="balance")
+    assert pick.tail_file == "" and a.text_generation(pick, a.MODELS["turbo"])
+
+
+def test_every_h3_te_quant_has_a_tail() -> None:
+    m = a.MODELS["h3"]
+    assert [t[0] for t in m.te_tails] == [t[0] for t in m.te_quants]
+    assert all(f.startswith("text_encoder_tail/") and f.endswith("-tail.gguf") for _, f, _ in m.te_tails)
+
+
+def test_download_plan_counts_tail(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    monkeypatch.setenv("HF_HUB_CACHE", str(tmp_path))
+    pick = a.choose(machine(503, 96), model="h3", mode="balance")
+    plan = a.download_plan(pick, a.MODELS["h3"])
+    dit = _size("h3", pick.quant)
+    te = a.te_quant_choice("h3", pick.te_quant)[2]
+    shared = sum(s for _, s in a.MODELS["h3"].shared_files)
+    assert plan["gguf_bytes"] == dit + te + pick.tail_bytes + shared
+
+
+def test_minimax_tail_ram_covers_measured() -> None:
+    """残層ありの RAM の見積もりが、RTX 3060 12GB・RAM 48GB の実測（ロード時のピーク）を下回らず、
+    48GB の accuracy の予算での判定が実測（起動できたか）と合う（#153）。"""
+    m = machine(46.9, 12)
+    budget = a.budget(m, "accuracy").ram_bytes
+    tail = a.te_tail(a.MODELS["h3"], "IQ3_S")
+    for dit, te, measured_gib, started in (("Q4_K_M", "IQ3_S", 39.8, True), ("IQ3_S", "IQ3_S", 37.8, True),
+                                           ("Q6_K", "IQ3_S", None, False), ("Q4_K_M", "Q4_K_M", None, False)):
+        t = a.te_quant_choice("h3", te)
+        _, ram = a.estimate(_size("h3", dit), "full-layer", t, dit_quant=dit, model_type="minimax")
+        ram += a.tail_ram(a.te_tail(a.MODELS["h3"], te))
+        if measured_gib is not None:
+            assert ram >= measured_gib * GIB
+        assert (ram <= budget) == started, (dit, te, ram / GIB)
+    assert tail is not None

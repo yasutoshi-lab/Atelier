@@ -8,7 +8,7 @@
 #  - text encoder の GGUF（autoconfig.py が TE を GGUF にする組み合わせを選んだとき。QWEN_TE_QUANT で固定もできる。Turbo 版のみ）:
 #    text_encoder/TE-*.gguf。選び方は QWEN_MODE（accuracy / balance。既定 balance）の予算による（#103）
 #  - TE のビジョン部（text_encoder/mmproj-F16.gguf）と VAE（vae/）: Turbo 版は GGUF のリポジトリから取得する
-#    minimax は yasutoshi-lab/MiniMax-H3-Image-GGUF（リビジョン d81200f。#89）
+#    minimax は yasutoshi-lab/MiniMax-H3-Image-GGUF（リビジョン 2d29043。#89。予算に収まる組では TE の残層も。#153）
 #  - 設定類（scheduler / tokenizer（processor）/ 各 config）: qwen は Qwen/Qwen-Image-2.1、
 #    minimax は MiniMaxAI/MiniMax-H3-Image（リビジョン 5f90473。DiT・TE・VAE の重みは取らない）
 #    Turbo 版は重みを GGUF のリポジトリで完結させるので、ここからは設定類（約 16 MB）だけを取得する。
@@ -31,6 +31,8 @@ eval "$CFG"
 GGUF_REV=$GGUF_REVISION
 FILES=("$GGUF_FILE")
 [[ -n ${TE_GGUF_FILE:-} ]] && FILES+=("$TE_GGUF_FILE")
+# MiniMax-H3-Image の TE の残層（説明文・翻訳に使う。予算に収まる組だけ。#153）
+[[ -n ${TE_TAIL_FILE:-} ]] && FILES+=("$TE_TAIL_FILE")
 read -r -a SHARED <<<"${SHARED_FILES:-}"
 FILES+=("${SHARED[@]}")
 read -r -a IGNORE <<<"$BASE_IGNORE"

@@ -17,6 +17,7 @@ sys.path.insert(0, str(ROOT / "scripts"))
 
 import autoconfig  # noqa: E402
 from plan import set_label, te_label  # noqa: E402
+from score import text_table  # noqa: E402
 
 RESULTS = ROOT / "bench/results"
 DOC = ROOT / "doc/benchmarks.md"
@@ -116,6 +117,15 @@ def render_v2(items: list[tuple[Path, dict, dict]], h: str = "##") -> list[str]:
             base = f"DiT {an['dit']} × TE {te_label(an['te'])}・{an['offload']}" if an else f"測らない（{st.get('error')}）"
             base_rows.append(f"| {res['name']} | {st['mode']} | {st['budget']['describe']} | {base} |")
     lines = [f"{h} 端末", "", *terminal_rows(items)]
+    # 起動しなかった組（ロードが終わらない・落ちた）。表には測れた組しか出ないので、別に挙げる（#153）
+    failed = [f"| {res['name']} | {run['quant']} | {te_label(run['te_quant'])} | {run['offload']} | "
+              f"{'ロードが終わらない' if run.get('state') == 'loading' else '起動中に終了'}（{run.get('load_sec')} 秒） | "
+              f"{run.get('load', {}).get('ram_peak_mib', 0):,} MiB | {run.get('estimate', {}).get('ram_gib')} GiB |"
+              for _, res, _ in items for run in res["runs"] if run.get("state") != "ready"]
+    if failed:
+        lines += ["", f"{h} 起動しなかった組", "",
+                  "ロード中の RAM は計測のジョブの中の値（上限は各端末の summary にある）。見積もりは `scripts/autoconfig.py` の RAM の見積もり。", "",
+                  "| 端末 | DiT | TE | オフロード | 結果 | ロード中の RAM ピーク | 見積もりの RAM |", "|---|---|---|---|---|---:|---:|", *failed]
     if base_rows:
         lines += ["", f"{h} 基準の組", "",
                   "①②の固定する側（setup.sh がそのモードで選ぶ組）。予算は計測のジョブのメモリ上限を総容量の代わりにして決める。", "",
@@ -164,7 +174,26 @@ def render(items: list[tuple[Path, dict, dict]]) -> str:
         lines += ["", f"## {t.label}", "",
                   f"`bench/run.sh --model-type {key}` で測った結果。PSNR・SSIM は端末の中の基準の組と比べた値で、"
                   "上流の BF16 と比べた値は各端末の所見にある。", ""]
-        lines += render_v2(others, "###")
+        if not autoconfig.get_model(t.default_model).te_tails:
+            lines += render_v2(others, "###")
+            continue
+        # TE の残層（説明文・翻訳に使う。#153）を足したかで分ける。足していない記録は、残層を入れる前（#95）の条件
+        for flag, title, note in (
+            (False, "TE の残層なし", "TE の残層（`text_encoder_tail/`）を読み込まずに測った結果（#95）。説明文・翻訳は使えない状態。"),
+            (True, "TE の残層あり", "すべての組に TE の残層を足して測った結果（`bench/run.sh --h3-text`、#153）。"
+                                   "RAM の見積もりと実測は残層の分だけ大きい。説明文・翻訳の速さも測った。"),
+        ):
+            group = [x for x in others if bool(x[1].get("h3_text")) == flag]
+            if not group:
+                continue
+            if lines[-1] != "":
+                lines.append("")
+            lines += [f"### {title}", "", note, ""]
+            lines += render_v2(group, "####")
+            tables = [t for t in (text_table(res["runs"], res["name"]) for _, res, _ in group) if t]
+            if tables:
+                # 見出しと表の頭は 1 回だけ（text_table は 6 行目から行。最後は空行）
+                lines += ["", tables[0][0].replace("## ", "#### "), *tables[0][1:-1], *(ln for t in tables[1:] for ln in t[6:-1])]
     return "\n".join(lines)
 
 

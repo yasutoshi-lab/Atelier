@@ -24,7 +24,7 @@ UC 版は配布元に text encoder と VAE が無いので、どちらもベー�
 | モデル種別 | モデル | 版（`--model`） | GGUF | ベースモデル（設定類） |
 |---|---|---|---|---|
 | `qwen`（既定） | Qwen-Image-2.1 | `turbo`（既定）・`uc`（`QWEN_MODEL=uc`） | `yasutoshi-lab/Qwen-Image-2.1-Turbo-GGUF`@`90c6664` | `Qwen/Qwen-Image-2.1` |
-| `minimax` | MiniMax-H3-Image | `h3` | `yasutoshi-lab/MiniMax-H3-Image-GGUF`@`d81200f`（#89） | `MiniMaxAI/MiniMax-H3-Image`@`5f90473` |
+| `minimax` | MiniMax-H3-Image | `h3` | `yasutoshi-lab/MiniMax-H3-Image-GGUF`@`2d29043`（#89・#153） | `MiniMaxAI/MiniMax-H3-Image`@`5f90473` |
 
 - `QWEN_MODEL` は `qwen` の版にだけ効く。`minimax` のときは無視する
 - MiniMax-H3-Image の text encoder は Qwen3-VL-32B を 50 層で切ったもの（BF16 で 51.9 GB）で、DiT は 50 層（BF16 で 40.3 GB）。
@@ -35,7 +35,12 @@ UC 版は配布元に text encoder と VAE が無いので、どちらもベー�
   作業領域と te-layer の RAM の係数は、まだ測っていない仮の値（Qwen-Image-2.1 の実測の値に、text encoder・VAE の大きさの違いを足したもの）
 - この係数では、RAM 48GB の端末は accuracy でしか MiniMax-H3-Image を動かせない（balance の予算 28.1 GiB に、いちばん小さい組も収まらない）
 - 画質の表は、#89 の sd.cpp での評価（DiT・TE とも BF16 の画像を基準にした PSNR）。同じ量子化のペアの実測との差は −1.8〜+2.1 dB で、順位は同じ
-- MiniMax-H3-Image の text encoder は文章を生成できないので、説明文と翻訳は使えない
+- MiniMax-H3-Image の説明文・翻訳は、text encoder の残層（`text_encoder_tail/`）を読んだときだけ使える（[下](#minimax-h3-image-の説明文翻訳te-の残層)、#153）。
+  残層は CPU に置くので、その大きさ（Q4_K_M で 4.2 GB、IQ3_S で 2.9 GB）＋1 GiB を RAM の見積もりに足し、足しても `--mode` の予算に収まる組だけ読む。
+  1 GiB は、RTX 3060 12GB・RAM 48GB で IQ3_S の残層（2.74 GiB）を足したときに、RAM のピークが 3.1〜3.7 GiB 増えた差の最大を切り上げたもの
+  （[残層ありの記録](../bench/results/i5-11400f_ddr4-3200-48GiB_rtx3060-12GiB_CU130-tail-20261118/notes.md)）。
+  収まらない組と `ATELIER_H3_TEXT=0` のときは読まない（画像の生成の組の選び方は変わらない）。RAM 48GB の端末の accuracy は DiT Q6_K × TE IQ3_S を選び、
+  残層を足すと収まらない（見積もり 45.9 GiB、実測でもロード中に上限 43G に当たって終了した）ので、説明文・翻訳は使えない
 - MiniMax-H3-Image の DiT・TE は、プラグインが GGUF から読む（[下](#minimax-h3-image-の-gguf-を読むところ)、#91）。`serve.sh` は、Qwen-Image-2.1 だけの指定
   （VAE のタイル分割・プレフィックスの KV キャッシュの型）を付けずに起動する（#92）
 - 起動したモデル種別は `logs/server.json` の `model_type` に書き、Web アプリの Backend がそれを読んで、受け付ける値と vLLM に送る値を切り替える
@@ -282,6 +287,41 @@ RTX PRO 6000 Blackwell Max-Q 96 GB で、#90 で取った上流の BF16 の画�
   1 枚 12.3〜12.9 秒（上流の BF16 は 12.1 秒）
 - Qwen-Image-2.1 への影響は無い。同じ GPU で Turbo DiT Q8_0 × TE Q8_0（none・te-layer）を `main` とこのパッチで流すと、画像は画素まで同じ、説明文・訳文も同じ文だった（`bench/upgrade_compare/gen.py`・`compare.py`）
 - 一般向けの GPU での計測と、見積もりの係数（`autoconfig.py`）の実測での直しは #95
+
+## MiniMax-H3-Image の説明文・翻訳（TE の残層）
+
+`plugin/qwen21_gguf_patch/h3_describe.py`（#153）。MiniMax-H3-Image の text encoder は Qwen3-VL-32B-Instruct そのもの（上流の
+`text_encoder/` は 64 層と `lm_head` を持ち、シャードの SHA256 も Qwen3-VL-32B-Instruct と同じ）だが、画像の生成には 50 層目の出力しか使わない。
+上流の vLLM-Omni の H3 の text encoder は 50 層だけを作り、#89 の GGUF も 50 層に切ってある。50 層の出力に最後の norm と `lm_head` を
+当てても、意味のある文にはならなかった（PPL は約 110 万）。
+
+- **残層の GGUF。** 公開済みの `text_encoder/TE-*.gguf` は変えず、切った層 50〜63 を量子化ごとに `text_encoder_tail/TE-*-tail.gguf` として足した
+  （HF のリビジョン `2d29043`）。64 層を #89 と同じ llama.cpp・同じオプションで量子化し、層 50〜63 のテンソルを量子化し直さずに写したもの。
+  64 層の量子化と公開済みの本体を比べると、同じ型のテンソルはバイト単位で一致した（違いは `_M` 系などの層ごとの精度の配分による型だけ）。
+  本体＋残層の PPL は 8.8〜10.2 で、64 層を直接量子化したもの（Q4_K_M で 7.756 対 7.739、512 トークン × 40 チャンク）と同じ
+- **読み方。** 残層の 14 層・最後の norm（本体の `output_norm`）・`lm_head`（本体の `output`）を、上流と同じ部品（`MiniMaxH3Qwen3VLTextDecoderLayer` など）
+  で組み、`H3TextTail` にまとめる。text encoder のモジュールとしては登録しない（`__dict__` に置く）ので、画像の生成のオフロード・
+  重みの読み込みの確認・デバイスの移動の対象にならない。tail の GGUF のメタデータ（`atelier.te_tail.*`）で、本体のファイル名と層の番号を確かめる
+- **文章の生成。** 上流の text encoder は KV キャッシュを持たないので、文章を作る間だけ、注意機構の forward を KV キャッシュ付きに差し替える。
+  層そのものを呼ぶので、層単位オフロードのフックはいつもどおり働く。残層は CPU に置き、文章を作る間だけ空き VRAM に入る層を GPU に載せる
+  （入らない層は使うたびに載せて下ろす）。先頭の 50 層は、Qwen-Image-2.1 の説明文と同じく、空き VRAM に入る数だけ GPU に置いたままにする
+- **画像の生成への影響。** 残層を読んだサーバーと読まないサーバーで、同じシードの画像は画素まで一致した（RTX PRO 6000、Q4_K_M・full-layer）
+- **速さとメモリ（2026-11-18）。** 1 トークンごとに、GPU に置ききれない層を CPU から送るので、VRAM の小さい GPU では遅い
+  （オフロードの組の速さは、送る量で決まると見ている。推測）
+
+| 端末 | 組（full-layer） | 説明文（画像 1 枚・プロンプト 1,043 トークン） | 翻訳 | GPU に置いたままの層 |
+|---|---|---|---|---|
+| RTX PRO 6000 96 GB | DiT Q4_K_M × TE Q4_K_M＋残層 | 120 トークン 21.2 秒 | 14 トークン 5.1 秒 | 64 層すべて |
+| RTX 3060 12 GB・RAM 48 GB | DiT Q4_K_M × TE IQ3_S＋残層 | 200 トークン 522 秒 | 12 トークン 35.2 秒 | 先頭 50 層のうち 18 層 |
+
+  ベンチマーク（`bench/run.sh --h3-text`）では、RTX PRO 6000 のオフロードなしの組で 200 トークン 31.6〜40.6 秒、RTX 3060 で約 545 秒だった
+  （[端末ごとの生成速度](benchmarks.md#minimax-h3-image)）
+
+  - RTX 3060 では、説明文を作る間の VRAM のピークが 11.9 GB（総容量 12 GB）。画像の生成は残層を読んでも 1 枚 48 秒で変わらない
+  - RTX 3060 で accuracy が選ぶ DiT Q6_K × TE IQ3_S に残層（2.9 GB）を足すと、メモリの上限（43G）に張り付いて 720 秒でも起動しなかった。
+    見積もり（42.2 GiB＋残層）も予算（43.1 GiB）を超えるので、`autoconfig.py` はこの組では残層を読まない
+- 残層を読んでいないときに説明文・翻訳を頼むと、`501` と「TE の残層が要ります」を返す。`serve.sh` は、読んだかどうかを `logs/server.json` の
+  `text_generation` に書き、Web アプリはそれで「説明」の画面と翻訳のボタンを出し分ける
 
 ## full-layer が落ちた原因
 

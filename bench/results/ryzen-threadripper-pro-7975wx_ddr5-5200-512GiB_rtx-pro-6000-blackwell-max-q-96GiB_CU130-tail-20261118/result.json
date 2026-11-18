@@ -1,0 +1,5692 @@
+{
+ "schema": 2,
+ "name": "ryzen-threadripper-pro-7975wx_ddr5-5200-512GiB_rtx-pro-6000-blackwell-max-q-96GiB_CU130-tail",
+ "date": "20261118",
+ "model": "h3",
+ "repo": "yasutoshi-lab/MiniMax-H3-Image-GGUF",
+ "h3_text": true,
+ "revision": "2d29043e58d98f62c4189ee3543912fd9a5b04fe",
+ "conditions": {
+  "t2i": {
+   "label": "text-to-image",
+   "size": "1024x1024",
+   "steps": 6,
+   "cfg": null,
+   "refs": [],
+   "prompts": [
+    "A red apple on a wooden table, soft window light, photorealistic",
+    "A cozy cafe interior with wooden chairs and a chalkboard menu that reads 'OPEN', warm evening light",
+    "A watercolor painting of a mountain lake at sunrise with a small boat",
+    "Portrait of an elderly fisherman with a knitted cap, detailed skin texture, overcast light"
+   ],
+   "seeds": [
+    1,
+    2
+   ]
+  },
+  "t2i_native": {
+   "label": "text-to-image（要求サイズのまま。min_generation_area=1024）",
+   "size": "1024x1024",
+   "steps": 6,
+   "cfg": null,
+   "refs": [],
+   "prompts": [
+    "A red apple on a wooden table, soft window light, photorealistic",
+    "A cozy cafe interior with wooden chairs and a chalkboard menu that reads 'OPEN', warm evening light",
+    "A watercolor painting of a mountain lake at sunrise with a small boat",
+    "Portrait of an elderly fisherman with a knitted cap, detailed skin texture, overcast light"
+   ],
+   "seeds": [
+    1,
+    2
+   ],
+   "extra": {
+    "extra_params": {
+     "min_generation_area": 1024
+    }
+   }
+  },
+  "ref": {
+   "label": "参考画像 1 枚",
+   "size": "1024x1024",
+   "steps": 6,
+   "cfg": null,
+   "refs": [
+    "bench/assets/ref_apple.jpg"
+   ],
+   "prompts": [
+    "Edit <Picture 1>. Replace the red apple with a green pear. Keep everything else unchanged.",
+    "Edit <Picture 1>. Change the wooden table to white marble. Keep the apple and the lighting unchanged."
+   ],
+   "seeds": [
+    1,
+    2
+   ]
+  },
+  "ref2": {
+   "label": "参考画像 2 枚",
+   "size": "1024x1024",
+   "steps": 6,
+   "cfg": null,
+   "refs": [
+    "bench/assets/ref_apple.jpg",
+    "/home/gotech/h3-incoming/ref2_cafe.png"
+   ],
+   "prompts": [
+    "Edit <Picture 2>. Put the red apple from <Picture 1> on the wooden table in <Picture 2>. Keep everything else unchanged."
+   ],
+   "seeds": [
+    1,
+    2
+   ]
+  }
+ },
+ "sets": {
+  "accuracy:te-fixed": {
+   "mode": "accuracy",
+   "kind": "te-fixed",
+   "budget": {
+    "ram_gib": 43.2,
+    "vram_gib": 92.7,
+    "ram_ratio": 0.92,
+    "vram_ratio": 0.97,
+    "limited": true,
+    "describe": "RAM 43.2 GiB（メモリ上限 47.0 GiB の 92%）・VRAM 92.7 GiB（総容量 95.6 GiB の 97%）"
+   },
+   "anchor": {
+    "dit": "BF16",
+    "te": "Q8_0",
+    "offload": "none",
+    "est_quality": 34.88
+   },
+   "members": [
+    {
+     "dit": "BF16",
+     "te": "Q8_0",
+     "offload": "none"
+    },
+    {
+     "dit": "Q8_0",
+     "te": "Q8_0",
+     "offload": "none"
+    },
+    {
+     "dit": "Q6_K",
+     "te": "Q8_0",
+     "offload": "none"
+    },
+    {
+     "dit": "Q5_K_M",
+     "te": "Q8_0",
+     "offload": "none"
+    },
+    {
+     "dit": "Q4_K_M",
+     "te": "Q8_0",
+     "offload": "none"
+    },
+    {
+     "dit": "IQ4_XS",
+     "te": "Q8_0",
+     "offload": "none"
+    },
+    {
+     "dit": "IQ3_S",
+     "te": "Q8_0",
+     "offload": "none"
+    },
+    {
+     "dit": "IQ3_XXS",
+     "te": "Q8_0",
+     "offload": "none"
+    },
+    {
+     "dit": "IQ2_S",
+     "te": "Q8_0",
+     "offload": "none"
+    },
+    {
+     "dit": "IQ2_XS",
+     "te": "Q8_0",
+     "offload": "none"
+    }
+   ]
+  },
+  "accuracy:dit-fixed": {
+   "mode": "accuracy",
+   "kind": "dit-fixed",
+   "budget": {
+    "ram_gib": 43.2,
+    "vram_gib": 92.7,
+    "ram_ratio": 0.92,
+    "vram_ratio": 0.97,
+    "limited": true,
+    "describe": "RAM 43.2 GiB（メモリ上限 47.0 GiB の 92%）・VRAM 92.7 GiB（総容量 95.6 GiB の 97%）"
+   },
+   "anchor": {
+    "dit": "BF16",
+    "te": "Q8_0",
+    "offload": "none",
+    "est_quality": 34.88
+   },
+   "members": [
+    {
+     "dit": "BF16",
+     "te": "Q8_0",
+     "offload": "none"
+    },
+    {
+     "dit": "BF16",
+     "te": "Q6_K",
+     "offload": "none"
+    },
+    {
+     "dit": "BF16",
+     "te": "Q5_K_M",
+     "offload": "none"
+    },
+    {
+     "dit": "BF16",
+     "te": "Q4_K_M",
+     "offload": "none"
+    },
+    {
+     "dit": "BF16",
+     "te": "IQ4_XS",
+     "offload": "none"
+    },
+    {
+     "dit": "BF16",
+     "te": "IQ3_S",
+     "offload": "none"
+    },
+    {
+     "dit": "BF16",
+     "te": "IQ3_XXS",
+     "offload": "none"
+    },
+    {
+     "dit": "BF16",
+     "te": "IQ2_S",
+     "offload": "none"
+    },
+    {
+     "dit": "BF16",
+     "te": "IQ2_XS",
+     "offload": "none"
+    }
+   ]
+  },
+  "balance:te-fixed": {
+   "mode": "balance",
+   "kind": "te-fixed",
+   "budget": {
+    "ram_gib": 28.2,
+    "vram_gib": 92.7,
+    "ram_ratio": 0.6,
+    "vram_ratio": 0.97,
+    "limited": true,
+    "describe": "RAM 28.2 GiB（メモリ上限 47.0 GiB の 60%）・VRAM 92.7 GiB（総容量 95.6 GiB の 97%）"
+   },
+   "anchor": {
+    "dit": "BF16",
+    "te": "Q8_0",
+    "offload": "none",
+    "est_quality": 34.88
+   },
+   "members": [
+    {
+     "dit": "BF16",
+     "te": "Q8_0",
+     "offload": "none"
+    },
+    {
+     "dit": "Q8_0",
+     "te": "Q8_0",
+     "offload": "none"
+    },
+    {
+     "dit": "Q6_K",
+     "te": "Q8_0",
+     "offload": "none"
+    },
+    {
+     "dit": "Q5_K_M",
+     "te": "Q8_0",
+     "offload": "none"
+    },
+    {
+     "dit": "Q4_K_M",
+     "te": "Q8_0",
+     "offload": "none"
+    },
+    {
+     "dit": "IQ4_XS",
+     "te": "Q8_0",
+     "offload": "none"
+    },
+    {
+     "dit": "IQ3_S",
+     "te": "Q8_0",
+     "offload": "none"
+    },
+    {
+     "dit": "IQ3_XXS",
+     "te": "Q8_0",
+     "offload": "none"
+    },
+    {
+     "dit": "IQ2_S",
+     "te": "Q8_0",
+     "offload": "none"
+    },
+    {
+     "dit": "IQ2_XS",
+     "te": "Q8_0",
+     "offload": "none"
+    }
+   ]
+  },
+  "balance:dit-fixed": {
+   "mode": "balance",
+   "kind": "dit-fixed",
+   "budget": {
+    "ram_gib": 28.2,
+    "vram_gib": 92.7,
+    "ram_ratio": 0.6,
+    "vram_ratio": 0.97,
+    "limited": true,
+    "describe": "RAM 28.2 GiB（メモリ上限 47.0 GiB の 60%）・VRAM 92.7 GiB（総容量 95.6 GiB の 97%）"
+   },
+   "anchor": {
+    "dit": "BF16",
+    "te": "Q8_0",
+    "offload": "none",
+    "est_quality": 34.88
+   },
+   "members": [
+    {
+     "dit": "BF16",
+     "te": "Q8_0",
+     "offload": "none"
+    },
+    {
+     "dit": "BF16",
+     "te": "Q6_K",
+     "offload": "none"
+    },
+    {
+     "dit": "BF16",
+     "te": "Q5_K_M",
+     "offload": "none"
+    },
+    {
+     "dit": "BF16",
+     "te": "Q4_K_M",
+     "offload": "none"
+    },
+    {
+     "dit": "BF16",
+     "te": "IQ4_XS",
+     "offload": "none"
+    },
+    {
+     "dit": "BF16",
+     "te": "IQ3_S",
+     "offload": "none"
+    },
+    {
+     "dit": "BF16",
+     "te": "IQ3_XXS",
+     "offload": "none"
+    },
+    {
+     "dit": "BF16",
+     "te": "IQ2_S",
+     "offload": "none"
+    },
+    {
+     "dit": "BF16",
+     "te": "IQ2_XS",
+     "offload": "none"
+    }
+   ]
+  },
+  "same": {
+   "mode": "accuracy",
+   "kind": "same",
+   "budget": {
+    "ram_gib": 43.2,
+    "vram_gib": 92.7,
+    "ram_ratio": 0.92,
+    "vram_ratio": 0.97,
+    "limited": true,
+    "describe": "RAM 43.2 GiB（メモリ上限 47.0 GiB の 92%）・VRAM 92.7 GiB（総容量 95.6 GiB の 97%）"
+   },
+   "anchor": null,
+   "members": [
+    {
+     "dit": "Q8_0",
+     "te": "Q8_0",
+     "offload": "none"
+    },
+    {
+     "dit": "Q6_K",
+     "te": "Q6_K",
+     "offload": "none"
+    },
+    {
+     "dit": "Q5_K_M",
+     "te": "Q5_K_M",
+     "offload": "none"
+    },
+    {
+     "dit": "Q4_K_M",
+     "te": "Q4_K_M",
+     "offload": "none"
+    },
+    {
+     "dit": "IQ4_XS",
+     "te": "IQ4_XS",
+     "offload": "none"
+    },
+    {
+     "dit": "IQ3_S",
+     "te": "IQ3_S",
+     "offload": "none"
+    },
+    {
+     "dit": "IQ3_XXS",
+     "te": "IQ3_XXS",
+     "offload": "none"
+    },
+    {
+     "dit": "IQ2_S",
+     "te": "IQ2_S",
+     "offload": "none"
+    },
+    {
+     "dit": "IQ2_XS",
+     "te": "IQ2_XS",
+     "offload": "none"
+    }
+   ]
+  }
+ },
+ "machine": {
+  "ram_gib": 503.2,
+  "vram_gib": 95.6,
+  "unified": false,
+  "ram_limit_gib": 47.0
+ },
+ "reference": {
+  "quant": "BF16",
+  "te_quant": "Q8_0",
+  "offload": "none"
+ },
+ "runs": [
+  {
+   "quant": "BF16",
+   "te_quant": "Q8_0",
+   "offload": "none",
+   "state": "ready",
+   "load_sec": 64.0,
+   "ram_source": "cgroup",
+   "before": {
+    "ram_mib": 15,
+    "settle_sec": 0.0,
+    "settled": true
+   },
+   "load": {
+    "vram_peak_smi_mib": 82773,
+    "ram_peak_mib": 11773,
+    "mem_available_min_mib": 490721,
+    "swap_used_max_mib": 3
+   },
+   "text": {
+    "describe": {
+     "label": "説明文（画像 1 枚・200 トークンまで）",
+     "records": [
+      {
+       "ok": true,
+       "sec": 738.09,
+       "server_sec": 738.08,
+       "prompt_tokens": 1043,
+       "completion_tokens": 200,
+       "sec_per_token": 3.69,
+       "resident_layers": 0,
+       "text": "この画像は、自然光が差し込む静かな室内で撮影された、一つの赤いリンゴのクローズアップ写真です。\n\n---\n\n### **主な被写体：リンゴ**\n- **色**：鮮やかな赤色が主で、表面には黄色やオレンジがかったストライプやグラデーションが見られます。特にリンゴの上部（茎の周囲）に黄色みが強く、熟した印象を与えます。\n- **質感**：皮は滑らかで、微細な斑点（ドット状の小さな点）が全体に散らばっており、リアルな果物の質感を表現しています。表面は光沢があり、柔らかい光を反射して輝いています。\n- **形状**：丸みを帯びた典型的なリンゴの形をしており、やや上部が細くなっています。茎の部分",
+       "vram_peak_smi_mib": 72807,
+       "ram_peak_mib": 11724,
+       "mem_available_min_mib": 490909,
+       "swap_used_max_mib": 3
+      },
+      {
+       "ok": true,
+       "sec": 748.31,
+       "server_sec": 748.31,
+       "prompt_tokens": 1043,
+       "completion_tokens": 200,
+       "sec_per_token": 3.742,
+       "resident_layers": 0,
+       "text": "この画像は、自然光が差し込む静かな室内で撮影された、一つの赤いリンゴのクローズアップ写真です。\n\n---\n\n### **主な被写体：リンゴ**\n- **色**：鮮やかな赤色が主で、表面には黄色やオレンジがかったストライプやグラデーションが見られます。特にリンゴの上部（茎の周囲）に黄色みが強く、熟した印象を与えます。\n- **質感**：皮は滑らかで、微細な斑点（ドット状の小さな点）が全体に散らばっており、リアルな果物の質感を表現しています。表面は光沢があり、柔らかい光を反射して輝いています。\n- **形状**：丸みを帯びた典型的なリンゴの形をしており、やや上部が細くなっています。茎の部分",
+       "vram_peak_smi_mib": 72673,
+       "ram_peak_mib": 11482,
+       "mem_available_min_mib": 490733,
+       "swap_used_max_mib": 3
+      }
+     ]
+    },
+    "translate": {
+     "label": "翻訳（日本語→英語）",
+     "records": [
+      {
+       "ok": true,
+       "sec": 56.81,
+       "server_sec": 56.81,
+       "prompt_tokens": 142,
+       "completion_tokens": 14,
+       "sec_per_token": 4.058,
+       "resident_layers": 0,
+       "text": "Twilight in a Kyoto alley, cobblestone path and lanterns",
+       "vram_peak_smi_mib": 71497,
+       "ram_peak_mib": 12176,
+       "mem_available_min_mib": 490760,
+       "swap_used_max_mib": 3
+      },
+      {
+       "ok": true,
+       "sec": 56.86,
+       "server_sec": 56.86,
+       "prompt_tokens": 142,
+       "completion_tokens": 14,
+       "sec_per_token": 4.061,
+       "resident_layers": 0,
+       "text": "Twilight in a Kyoto alley, cobblestone path and lanterns",
+       "vram_peak_smi_mib": 71497,
+       "ram_peak_mib": 12021,
+       "mem_available_min_mib": 491035,
+       "swap_used_max_mib": 3
+      }
+     ]
+    }
+   },
+   "first_latency_sec": 69.0,
+   "restarts": 0,
+   "log": "logs/serve-20261118-173200.log",
+   "h3_text": true,
+   "sets": [
+    "accuracy:te-fixed",
+    "accuracy:dit-fixed",
+    "balance:te-fixed",
+    "balance:dit-fixed"
+   ],
+   "estimate": {
+    "vram_gib": 77.4,
+    "ram_gib": 15.8,
+    "quality": 34.88
+   },
+   "scores": {
+    "t2i": {
+     "size": "1024x1024",
+     "n": 8,
+     "ok": 8,
+     "failed": 0,
+     "oom": 0,
+     "stalled": 0,
+     "sec_mean": 4.95,
+     "sec_min": 4.88,
+     "sec_max": 5.0,
+     "engine_sec_mean": 4.93,
+     "step_sec_mean": 0.634,
+     "images_per_min": 12.13,
+     "warmup_sec": 4.94,
+     "warmup_ram_peak_mib": 10718,
+     "vram_peak_smi_mib": 70383,
+     "vram_peak_server_mib": 69540.0,
+     "ram_peak_mib": 10749,
+     "mem_available_min_mib": 492276,
+     "swap_used_max_mib": 3,
+     "psnr": null,
+     "ssim": null,
+     "quality_pairs": 0
+    },
+    "t2i_native": {
+     "size": "1024x1024",
+     "n": 8,
+     "ok": 8,
+     "failed": 0,
+     "oom": 0,
+     "stalled": 0,
+     "sec_mean": 1.44,
+     "sec_min": 1.43,
+     "sec_max": 1.45,
+     "engine_sec_mean": 1.43,
+     "step_sec_mean": 0.177,
+     "images_per_min": 41.7,
+     "warmup_sec": 1.44,
+     "warmup_ram_peak_mib": 10749,
+     "vram_peak_smi_mib": 70383,
+     "vram_peak_server_mib": 69540.0,
+     "ram_peak_mib": 10757,
+     "mem_available_min_mib": 492587,
+     "swap_used_max_mib": 3,
+     "psnr": null,
+     "ssim": null,
+     "quality_pairs": 0
+    },
+    "ref": {
+     "size": "1024x1024",
+     "n": 4,
+     "ok": 4,
+     "failed": 0,
+     "oom": 0,
+     "stalled": 0,
+     "sec_mean": 8.37,
+     "sec_min": 8.34,
+     "sec_max": 8.39,
+     "engine_sec_mean": 8.36,
+     "step_sec_mean": 1.035,
+     "images_per_min": 7.17,
+     "warmup_sec": 8.37,
+     "warmup_ram_peak_mib": 10805,
+     "vram_peak_smi_mib": 71083,
+     "vram_peak_server_mib": 70240.0,
+     "ram_peak_mib": 10820,
+     "mem_available_min_mib": 492478,
+     "swap_used_max_mib": 3,
+     "psnr": null,
+     "ssim": null,
+     "quality_pairs": 0
+    },
+    "ref2": {
+     "size": "1024x1024",
+     "n": 2,
+     "ok": 2,
+     "failed": 0,
+     "oom": 0,
+     "stalled": 0,
+     "sec_mean": 12.19,
+     "sec_min": 12.18,
+     "sec_max": 12.2,
+     "engine_sec_mean": 12.17,
+     "step_sec_mean": 1.48,
+     "images_per_min": 4.92,
+     "warmup_sec": 12.19,
+     "warmup_ram_peak_mib": 10923,
+     "vram_peak_smi_mib": 71515,
+     "vram_peak_server_mib": 70672.0,
+     "ram_peak_mib": 10927,
+     "mem_available_min_mib": 492413,
+     "swap_used_max_mib": 3,
+     "psnr": null,
+     "ssim": null,
+     "quality_pairs": 0
+    }
+   }
+  },
+  {
+   "quant": "BF16",
+   "te_quant": "Q6_K",
+   "offload": "none",
+   "state": "ready",
+   "load_sec": 64.0,
+   "ram_source": "cgroup",
+   "before": {
+    "ram_mib": 18,
+    "settle_sec": 0.0,
+    "settled": true
+   },
+   "load": {
+    "vram_peak_smi_mib": 74091,
+    "ram_peak_mib": 9209,
+    "mem_available_min_mib": 493316,
+    "swap_used_max_mib": 3
+   },
+   "text": {
+    "describe": {
+     "label": "説明文（画像 1 枚・200 トークンまで）",
+     "records": [
+      {
+       "ok": true,
+       "sec": 34.16,
+       "server_sec": 34.15,
+       "prompt_tokens": 1043,
+       "completion_tokens": 200,
+       "sec_per_token": 0.171,
+       "resident_layers": 0,
+       "text": "この画像は、自然光が差し込む静かな室内で撮影された、一つの赤いリンゴのクローズアップ写真です。\n\n---\n\n### **主な被写体：リンゴ**\n- **色**：鮮やかな赤色が主で、表面には黄色がかったストライプや淡い緑がかった部分がわずかに見られます。これは「富士」や「ジョナゴールド」のような品種に似た特徴です。\n- **質感**：皮は滑らかで、微細な斑点（ドット）が点在しており、自然な風合いを演出しています。表面は光沢があり、柔らかい光を反射して輝いています。\n- **形状**：ほぼ球形で、やや上部がくぼんだ典型的なリンゴの形をしています。茎の部分はやや緑がかった黄色で、短く太",
+       "vram_peak_smi_mib": 71807,
+       "ram_peak_mib": 7654,
+       "mem_available_min_mib": 495668,
+       "swap_used_max_mib": 3
+      },
+      {
+       "ok": true,
+       "sec": 34.11,
+       "server_sec": 34.11,
+       "prompt_tokens": 1043,
+       "completion_tokens": 200,
+       "sec_per_token": 0.171,
+       "resident_layers": 0,
+       "text": "この画像は、自然光が差し込む静かな室内で撮影された、一つの赤いリンゴのクローズアップ写真です。\n\n---\n\n### **主な被写体：リンゴ**\n- **色**：鮮やかな赤色が主で、表面には黄色がかったストライプや淡い緑がかった部分がわずかに見られます。これは「富士」や「ジョナゴールド」のような品種に似た特徴です。\n- **質感**：皮は滑らかで、微細な斑点（ドット）が点在しており、自然な風合いを演出しています。表面は光沢があり、柔らかい光を反射して輝いています。\n- **形状**：ほぼ球形で、やや上部がくぼんだ典型的なリンゴの形をしています。茎の部分はやや緑がかった黄色で、短く太",
+       "vram_peak_smi_mib": 71653,
+       "ram_peak_mib": 8564,
+       "mem_available_min_mib": 494771,
+       "swap_used_max_mib": 3
+      }
+     ]
+    },
+    "translate": {
+     "label": "翻訳（日本語→英語）",
+     "records": [
+      {
+       "ok": true,
+       "sec": 5.35,
+       "server_sec": 5.34,
+       "prompt_tokens": 142,
+       "completion_tokens": 14,
+       "sec_per_token": 0.381,
+       "resident_layers": 0,
+       "text": "Twilight in a Kyoto alley, cobblestone path and lanterns",
+       "vram_peak_smi_mib": 70479,
+       "ram_peak_mib": 8242,
+       "mem_available_min_mib": 494153,
+       "swap_used_max_mib": 3
+      },
+      {
+       "ok": true,
+       "sec": 5.34,
+       "server_sec": 5.34,
+       "prompt_tokens": 142,
+       "completion_tokens": 14,
+       "sec_per_token": 0.381,
+       "resident_layers": 0,
+       "text": "Twilight in a Kyoto alley, cobblestone path and lanterns",
+       "vram_peak_smi_mib": 70479,
+       "ram_peak_mib": 7929,
+       "mem_available_min_mib": 494525,
+       "swap_used_max_mib": 3
+      }
+     ]
+    }
+   },
+   "first_latency_sec": 69.0,
+   "restarts": 0,
+   "log": "logs/serve-20261118-180202.log",
+   "h3_text": true,
+   "sets": [
+    "accuracy:dit-fixed",
+    "balance:dit-fixed"
+   ],
+   "estimate": {
+    "vram_gib": 71.6,
+    "ram_gib": 14.2,
+    "quality": 32.19
+   },
+   "scores": {
+    "t2i": {
+     "size": "1024x1024",
+     "n": 8,
+     "ok": 8,
+     "failed": 0,
+     "oom": 0,
+     "stalled": 0,
+     "sec_mean": 4.96,
+     "sec_min": 4.9,
+     "sec_max": 5.01,
+     "engine_sec_mean": 4.95,
+     "step_sec_mean": 0.635,
+     "images_per_min": 12.11,
+     "warmup_sec": 4.97,
+     "warmup_ram_peak_mib": 8399,
+     "vram_peak_smi_mib": 64639,
+     "vram_peak_server_mib": 63796.0,
+     "ram_peak_mib": 8438,
+     "mem_available_min_mib": 494811,
+     "swap_used_max_mib": 3,
+     "psnr": 25.12,
+     "ssim": 0.8912,
+     "quality_pairs": 8,
+     "identical": 0
+    },
+    "t2i_native": {
+     "size": "1024x1024",
+     "n": 8,
+     "ok": 8,
+     "failed": 0,
+     "oom": 0,
+     "stalled": 0,
+     "sec_mean": 1.44,
+     "sec_min": 1.43,
+     "sec_max": 1.45,
+     "engine_sec_mean": 1.43,
+     "step_sec_mean": 0.177,
+     "images_per_min": 41.63,
+     "warmup_sec": 1.44,
+     "warmup_ram_peak_mib": 8441,
+     "vram_peak_smi_mib": 64639,
+     "vram_peak_server_mib": 63796.0,
+     "ram_peak_mib": 8445,
+     "mem_available_min_mib": 494895,
+     "swap_used_max_mib": 3,
+     "psnr": 27.17,
+     "ssim": 0.9125,
+     "quality_pairs": 8,
+     "identical": 0
+    },
+    "ref": {
+     "size": "1024x1024",
+     "n": 4,
+     "ok": 4,
+     "failed": 0,
+     "oom": 0,
+     "stalled": 0,
+     "sec_mean": 8.38,
+     "sec_min": 8.35,
+     "sec_max": 8.4,
+     "engine_sec_mean": 8.37,
+     "step_sec_mean": 1.035,
+     "images_per_min": 7.16,
+     "warmup_sec": 8.38,
+     "warmup_ram_peak_mib": 8494,
+     "vram_peak_smi_mib": 65339,
+     "vram_peak_server_mib": 64496.0,
+     "ram_peak_mib": 8506,
+     "mem_available_min_mib": 494788,
+     "swap_used_max_mib": 3,
+     "psnr": 42.02,
+     "ssim": 0.9946,
+     "quality_pairs": 4,
+     "identical": 0
+    },
+    "ref2": {
+     "size": "1024x1024",
+     "n": 2,
+     "ok": 2,
+     "failed": 0,
+     "oom": 0,
+     "stalled": 0,
+     "sec_mean": 12.19,
+     "sec_min": 12.19,
+     "sec_max": 12.19,
+     "engine_sec_mean": 12.17,
+     "step_sec_mean": 1.48,
+     "images_per_min": 4.92,
+     "warmup_sec": 12.2,
+     "warmup_ram_peak_mib": 8601,
+     "vram_peak_smi_mib": 65771,
+     "vram_peak_server_mib": 64928.0,
+     "ram_peak_mib": 8608,
+     "mem_available_min_mib": 494643,
+     "swap_used_max_mib": 3,
+     "psnr": 41.58,
+     "ssim": 0.9957,
+     "quality_pairs": 2,
+     "identical": 0
+    }
+   }
+  },
+  {
+   "quant": "Q8_0",
+   "te_quant": "Q8_0",
+   "offload": "none",
+   "state": "ready",
+   "load_sec": 65.0,
+   "ram_source": "cgroup",
+   "before": {
+    "ram_mib": 18,
+    "settle_sec": 0.0,
+    "settled": true
+   },
+   "load": {
+    "vram_peak_smi_mib": 79563,
+    "ram_peak_mib": 10121,
+    "mem_available_min_mib": 493166,
+    "swap_used_max_mib": 3
+   },
+   "text": {
+    "describe": {
+     "label": "説明文（画像 1 枚・200 トークンまで）",
+     "records": [
+      {
+       "ok": true,
+       "sec": 33.95,
+       "server_sec": 33.94,
+       "prompt_tokens": 1043,
+       "completion_tokens": 200,
+       "sec_per_token": 0.17,
+       "resident_layers": 0,
+       "text": "この画像は、自然光が差し込む静かな室内で撮影された、一つの赤いリンゴのクローズアップ写真です。\n\n---\n\n### **主な被写体：リンゴ**\n- **色**：鮮やかな赤色が主で、表面には黄色やオレンジがかったストライプやグラデーションが見られます。特にリンゴの上部（茎の周囲）に黄色みが強く、熟した印象を与えます。\n- **質感**：皮は滑らかで、微細な斑点（ドット状の小さな点）が全体に散らばっており、リアルな果物の質感を表現しています。表面は光沢があり、柔らかい光を反射して輝いています。\n- **形状**：丸みを帯びた典型的なリンゴの形をしており、やや上部が細くなっています。茎の部分",
+       "vram_peak_smi_mib": 63127,
+       "ram_peak_mib": 10012,
+       "mem_available_min_mib": 493216,
+       "swap_used_max_mib": 3
+      },
+      {
+       "ok": true,
+       "sec": 33.91,
+       "server_sec": 33.9,
+       "prompt_tokens": 1043,
+       "completion_tokens": 200,
+       "sec_per_token": 0.169,
+       "resident_layers": 0,
+       "text": "この画像は、自然光が差し込む静かな室内で撮影された、一つの赤いリンゴのクローズアップ写真です。\n\n---\n\n### **主な被写体：リンゴ**\n- **色**：鮮やかな赤色が主で、表面には黄色やオレンジがかったストライプやグラデーションが見られます。特にリンゴの上部（茎の周囲）に黄色みが強く、熟した印象を与えます。\n- **質感**：皮は滑らかで、微細な斑点（ドット状の小さな点）が全体に散らばっており、リアルな果物の質感を表現しています。表面は光沢があり、柔らかい光を反射して輝いています。\n- **形状**：丸みを帯びた典型的なリンゴの形をしており、やや上部が細くなっています。茎の部分",
+       "vram_peak_smi_mib": 62891,
+       "ram_peak_mib": 10269,
+       "mem_available_min_mib": 492318,
+       "swap_used_max_mib": 3
+      }
+     ]
+    },
+    "translate": {
+     "label": "翻訳（日本語→英語）",
+     "records": [
+      {
+       "ok": true,
+       "sec": 6.12,
+       "server_sec": 6.12,
+       "prompt_tokens": 142,
+       "completion_tokens": 14,
+       "sec_per_token": 0.437,
+       "resident_layers": 0,
+       "text": "Twilight in a Kyoto alley, cobblestone path and lanterns",
+       "vram_peak_smi_mib": 62773,
+       "ram_peak_mib": 9314,
+       "mem_available_min_mib": 493309,
+       "swap_used_max_mib": 3
+      },
+      {
+       "ok": true,
+       "sec": 6.16,
+       "server_sec": 6.15,
+       "prompt_tokens": 142,
+       "completion_tokens": 14,
+       "sec_per_token": 0.439,
+       "resident_layers": 0,
+       "text": "Twilight in a Kyoto alley, cobblestone path and lanterns",
+       "vram_peak_smi_mib": 62773,
+       "ram_peak_mib": 9576,
+       "mem_available_min_mib": 493125,
+       "swap_used_max_mib": 3
+      }
+     ]
+    }
+   },
+   "first_latency_sec": 70.5,
+   "restarts": 0,
+   "log": "logs/serve-20261118-183842.log",
+   "h3_text": true,
+   "sets": [
+    "accuracy:te-fixed",
+    "balance:te-fixed",
+    "same"
+   ],
+   "estimate": {
+    "vram_gib": 60.0,
+    "ram_gib": 15.8,
+    "quality": 31.76
+   },
+   "scores": {
+    "t2i": {
+     "size": "1024x1024",
+     "n": 8,
+     "ok": 8,
+     "failed": 0,
+     "oom": 0,
+     "stalled": 0,
+     "sec_mean": 5.38,
+     "sec_min": 5.3,
+     "sec_max": 5.44,
+     "engine_sec_mean": 5.37,
+     "step_sec_mean": 0.706,
+     "images_per_min": 11.15,
+     "warmup_sec": 5.39,
+     "warmup_ram_peak_mib": 10166,
+     "vram_peak_smi_mib": 55687,
+     "vram_peak_server_mib": 54844.0,
+     "ram_peak_mib": 10203,
+     "mem_available_min_mib": 493395,
+     "swap_used_max_mib": 3,
+     "psnr": 25.08,
+     "ssim": 0.8803,
+     "quality_pairs": 8,
+     "identical": 0
+    },
+    "t2i_native": {
+     "size": "1024x1024",
+     "n": 8,
+     "ok": 8,
+     "failed": 0,
+     "oom": 0,
+     "stalled": 0,
+     "sec_mean": 1.83,
+     "sec_min": 1.82,
+     "sec_max": 1.84,
+     "engine_sec_mean": 1.81,
+     "step_sec_mean": 0.237,
+     "images_per_min": 32.81,
+     "warmup_sec": 1.83,
+     "warmup_ram_peak_mib": 10206,
+     "vram_peak_smi_mib": 55687,
+     "vram_peak_server_mib": 54844.0,
+     "ram_peak_mib": 10210,
+     "mem_available_min_mib": 493394,
+     "swap_used_max_mib": 3,
+     "psnr": 27.65,
+     "ssim": 0.9199,
+     "quality_pairs": 8,
+     "identical": 0
+    },
+    "ref": {
+     "size": "1024x1024",
+     "n": 4,
+     "ok": 4,
+     "failed": 0,
+     "oom": 0,
+     "stalled": 0,
+     "sec_mean": 8.82,
+     "sec_min": 8.79,
+     "sec_max": 8.85,
+     "engine_sec_mean": 8.81,
+     "step_sec_mean": 1.132,
+     "images_per_min": 6.8,
+     "warmup_sec": 8.81,
+     "warmup_ram_peak_mib": 10258,
+     "vram_peak_smi_mib": 56027,
+     "vram_peak_server_mib": 55184.0,
+     "ram_peak_mib": 10270,
+     "mem_available_min_mib": 493305,
+     "swap_used_max_mib": 3,
+     "psnr": 41.47,
+     "ssim": 0.9941,
+     "quality_pairs": 4,
+     "identical": 0
+    },
+    "ref2": {
+     "size": "1024x1024",
+     "n": 2,
+     "ok": 2,
+     "failed": 0,
+     "oom": 0,
+     "stalled": 0,
+     "sec_mean": 12.61,
+     "sec_min": 12.6,
+     "sec_max": 12.61,
+     "engine_sec_mean": 12.58,
+     "step_sec_mean": 1.59,
+     "images_per_min": 4.76,
+     "warmup_sec": 12.63,
+     "warmup_ram_peak_mib": 10368,
+     "vram_peak_smi_mib": 56479,
+     "vram_peak_server_mib": 55636.0,
+     "ram_peak_mib": 10348,
+     "mem_available_min_mib": 492932,
+     "swap_used_max_mib": 3,
+     "psnr": 44.61,
+     "ssim": 0.9972,
+     "quality_pairs": 2,
+     "identical": 0
+    }
+   }
+  },
+  {
+   "quant": "BF16",
+   "te_quant": "Q5_K_M",
+   "offload": "none",
+   "state": "ready",
+   "load_sec": 61.0,
+   "ram_source": "cgroup",
+   "before": {
+    "ram_mib": 18,
+    "settle_sec": 0.0,
+    "settled": true
+   },
+   "load": {
+    "vram_peak_smi_mib": 69497,
+    "ram_peak_mib": 9718,
+    "mem_available_min_mib": 492571,
+    "swap_used_max_mib": 3
+   },
+   "text": {
+    "describe": {
+     "label": "説明文（画像 1 枚・200 トークンまで）",
+     "records": [
+      {
+       "ok": true,
+       "sec": 34.39,
+       "server_sec": 34.38,
+       "prompt_tokens": 1043,
+       "completion_tokens": 200,
+       "sec_per_token": 0.172,
+       "resident_layers": 0,
+       "text": "この画像は、自然光が差し込む静かな室内で撮影された、一つの赤いリンゴのクローズアップ写真です。\n\n---\n\n### **主な被写体：リンゴ**\n- **色**：鮮やかな赤色が主で、表面には黄色がかったストライプや淡い緑がかった部分がわずかに混ざっています。これは「富士」や「ジョナゴールド」のような品種に似た特徴です。\n- **質感**：皮は滑らかで、微細な斑点（ドット）が点在しており、自然な果実の質感を表現しています。表面は光を反射しており、**艶やかで瑞々しい印象**を与えます。\n- **形状**：ほぼ球形で、やや上部がくぼんだ典型的なリンゴの形。茎の部分はやや緑がかった黄色",
+       "vram_peak_smi_mib": 68549,
+       "ram_peak_mib": 8454,
+       "mem_available_min_mib": 494851,
+       "swap_used_max_mib": 3
+      },
+      {
+       "ok": true,
+       "sec": 34.3,
+       "server_sec": 34.29,
+       "prompt_tokens": 1043,
+       "completion_tokens": 200,
+       "sec_per_token": 0.171,
+       "resident_layers": 0,
+       "text": "この画像は、自然光が差し込む静かな室内で撮影された、一つの赤いリンゴのクローズアップ写真です。\n\n---\n\n### **主な被写体：リンゴ**\n- **色**：鮮やかな赤色が主で、表面には黄色がかったストライプや淡い緑がかった部分がわずかに混ざっています。これは「富士」や「ジョナゴールド」のような品種に似た特徴です。\n- **質感**：皮は滑らかで、微細な斑点（ドット）が点在しており、自然な果実の質感を表現しています。表面は光を反射しており、**艶やかで瑞々しい印象**を与えます。\n- **形状**：ほぼ球形で、やや上部がくぼんだ典型的なリンゴの形。茎の部分はやや緑がかった黄色",
+       "vram_peak_smi_mib": 68419,
+       "ram_peak_mib": 8918,
+       "mem_available_min_mib": 493731,
+       "swap_used_max_mib": 3
+      }
+     ]
+    },
+    "translate": {
+     "label": "翻訳（日本語→英語）",
+     "records": [
+      {
+       "ok": true,
+       "sec": 4.85,
+       "server_sec": 4.84,
+       "prompt_tokens": 142,
+       "completion_tokens": 13,
+       "sec_per_token": 0.372,
+       "resident_layers": 0,
+       "text": "Twilight in Kyoto's alley, cobblestones and lanterns",
+       "vram_peak_smi_mib": 66829,
+       "ram_peak_mib": 8703,
+       "mem_available_min_mib": 494036,
+       "swap_used_max_mib": 3
+      },
+      {
+       "ok": true,
+       "sec": 4.87,
+       "server_sec": 4.86,
+       "prompt_tokens": 142,
+       "completion_tokens": 13,
+       "sec_per_token": 0.374,
+       "resident_layers": 0,
+       "text": "Twilight in Kyoto's alley, cobblestones and lanterns",
+       "vram_peak_smi_mib": 66829,
+       "ram_peak_mib": 9763,
+       "mem_available_min_mib": 492664,
+       "swap_used_max_mib": 3
+      }
+     ]
+    }
+   },
+   "first_latency_sec": 66.1,
+   "restarts": 0,
+   "log": "logs/serve-20261118-180642.log",
+   "h3_text": true,
+   "sets": [
+    "accuracy:dit-fixed",
+    "balance:dit-fixed"
+   ],
+   "estimate": {
+    "vram_gib": 68.9,
+    "ram_gib": 13.5,
+    "quality": 31.12
+   },
+   "scores": {
+    "t2i": {
+     "size": "1024x1024",
+     "n": 8,
+     "ok": 8,
+     "failed": 0,
+     "oom": 0,
+     "stalled": 0,
+     "sec_mean": 4.98,
+     "sec_min": 4.9,
+     "sec_max": 5.03,
+     "engine_sec_mean": 4.96,
+     "step_sec_mean": 0.638,
+     "images_per_min": 12.05,
+     "warmup_sec": 4.99,
+     "warmup_ram_peak_mib": 8545,
+     "vram_peak_smi_mib": 62001,
+     "vram_peak_server_mib": 61158.0,
+     "ram_peak_mib": 8577,
+     "mem_available_min_mib": 494268,
+     "swap_used_max_mib": 3,
+     "psnr": 23.89,
+     "ssim": 0.876,
+     "quality_pairs": 8,
+     "identical": 0
+    },
+    "t2i_native": {
+     "size": "1024x1024",
+     "n": 8,
+     "ok": 8,
+     "failed": 0,
+     "oom": 0,
+     "stalled": 0,
+     "sec_mean": 1.45,
+     "sec_min": 1.44,
+     "sec_max": 1.46,
+     "engine_sec_mean": 1.43,
+     "step_sec_mean": 0.177,
+     "images_per_min": 41.42,
+     "warmup_sec": 1.45,
+     "warmup_ram_peak_mib": 8577,
+     "vram_peak_smi_mib": 62001,
+     "vram_peak_server_mib": 61158.0,
+     "ram_peak_mib": 8585,
+     "mem_available_min_mib": 494698,
+     "swap_used_max_mib": 3,
+     "psnr": 26.23,
+     "ssim": 0.892,
+     "quality_pairs": 8,
+     "identical": 0
+    },
+    "ref": {
+     "size": "1024x1024",
+     "n": 4,
+     "ok": 4,
+     "failed": 0,
+     "oom": 0,
+     "stalled": 0,
+     "sec_mean": 8.41,
+     "sec_min": 8.38,
+     "sec_max": 8.43,
+     "engine_sec_mean": 8.39,
+     "step_sec_mean": 1.038,
+     "images_per_min": 7.14,
+     "warmup_sec": 8.4,
+     "warmup_ram_peak_mib": 8632,
+     "vram_peak_smi_mib": 62701,
+     "vram_peak_server_mib": 61858.0,
+     "ram_peak_mib": 8668,
+     "mem_available_min_mib": 494604,
+     "swap_used_max_mib": 3,
+     "psnr": 39.79,
+     "ssim": 0.994,
+     "quality_pairs": 4,
+     "identical": 0
+    },
+    "ref2": {
+     "size": "1024x1024",
+     "n": 2,
+     "ok": 2,
+     "failed": 0,
+     "oom": 0,
+     "stalled": 0,
+     "sec_mean": 12.18,
+     "sec_min": 12.17,
+     "sec_max": 12.18,
+     "engine_sec_mean": 12.16,
+     "step_sec_mean": 1.48,
+     "images_per_min": 4.93,
+     "warmup_sec": 12.22,
+     "warmup_ram_peak_mib": 8751,
+     "vram_peak_smi_mib": 63133,
+     "vram_peak_server_mib": 62290.0,
+     "ram_peak_mib": 8755,
+     "mem_available_min_mib": 494556,
+     "swap_used_max_mib": 3,
+     "psnr": 42.24,
+     "ssim": 0.9959,
+     "quality_pairs": 2,
+     "identical": 0
+    }
+   }
+  },
+  {
+   "quant": "BF16",
+   "te_quant": "IQ4_XS",
+   "offload": "none",
+   "state": "ready",
+   "load_sec": 61.0,
+   "ram_source": "cgroup",
+   "before": {
+    "ram_mib": 18,
+    "settle_sec": 0.0,
+    "settled": true
+   },
+   "load": {
+    "vram_peak_smi_mib": 59911,
+    "ram_peak_mib": 8866,
+    "mem_available_min_mib": 493891,
+    "swap_used_max_mib": 3
+   },
+   "text": {
+    "describe": {
+     "label": "説明文（画像 1 枚・200 トークンまで）",
+     "records": [
+      {
+       "ok": true,
+       "sec": 33.52,
+       "server_sec": 33.51,
+       "prompt_tokens": 1043,
+       "completion_tokens": 200,
+       "sec_per_token": 0.168,
+       "resident_layers": 0,
+       "text": "この画像は、自然光が差し込む室内で撮影された、一つの赤いリンゴをクローズアップした静物写真です。\n\n---\n\n### **主な被写体：リンゴ**\n- **色と質感**：リンゴは鮮やかな赤色で、表面は滑らかで光沢があり、自然な光を反射しています。赤色の上に淡い黄色やオレンジ色の縞模様が見られ、熟したリンゴの特徴を示しています。また、皮の表面には細かい白い斑点（ドット）が散りばめられており、リアルな質感を強調しています。\n- **形状**：丸みを帯びた典型的なリンゴの形をしており、上部には短い茶色の茎が残っています。茎の周りの果柄部分はやや緑がかった黄色で、新",
+       "vram_peak_smi_mib": 64077,
+       "ram_peak_mib": 8642,
+       "mem_available_min_mib": 494691,
+       "swap_used_max_mib": 3
+      },
+      {
+       "ok": true,
+       "sec": 33.51,
+       "server_sec": 33.5,
+       "prompt_tokens": 1043,
+       "completion_tokens": 200,
+       "sec_per_token": 0.168,
+       "resident_layers": 0,
+       "text": "この画像は、自然光が差し込む室内で撮影された、一つの赤いリンゴをクローズアップした静物写真です。\n\n---\n\n### **主な被写体：リンゴ**\n- **色と質感**：リンゴは鮮やかな赤色で、表面は滑らかで光沢があり、自然な光を反射しています。赤色の上に淡い黄色やオレンジ色の縞模様が見られ、熟したリンゴの特徴を示しています。また、皮の表面には細かい白い斑点（ドット）が散りばめられており、リアルな質感を強調しています。\n- **形状**：丸みを帯びた典型的なリンゴの形をしており、上部には短い茶色の茎が残っています。茎の周りの果柄部分はやや緑がかった黄色で、新",
+       "vram_peak_smi_mib": 63969,
+       "ram_peak_mib": 8763,
+       "mem_available_min_mib": 493741,
+       "swap_used_max_mib": 3
+      }
+     ]
+    },
+    "translate": {
+     "label": "翻訳（日本語→英語）",
+     "records": [
+      {
+       "ok": true,
+       "sec": 4.46,
+       "server_sec": 4.46,
+       "prompt_tokens": 142,
+       "completion_tokens": 14,
+       "sec_per_token": 0.319,
+       "resident_layers": 0,
+       "text": "Twilight in Kyoto's alley, cobblestone path and lanterns",
+       "vram_peak_smi_mib": 63203,
+       "ram_peak_mib": 8017,
+       "mem_available_min_mib": 494505,
+       "swap_used_max_mib": 3
+      },
+      {
+       "ok": true,
+       "sec": 4.43,
+       "server_sec": 4.43,
+       "prompt_tokens": 142,
+       "completion_tokens": 14,
+       "sec_per_token": 0.316,
+       "resident_layers": 0,
+       "text": "Twilight in Kyoto's alley, cobblestone path and lanterns",
+       "vram_peak_smi_mib": 63203,
+       "ram_peak_mib": 8843,
+       "mem_available_min_mib": 493702,
+       "swap_used_max_mib": 3
+      }
+     ]
+    }
+   },
+   "first_latency_sec": 66.1,
+   "restarts": 0,
+   "log": "logs/serve-20261118-181554.log",
+   "h3_text": true,
+   "sets": [
+    "accuracy:dit-fixed",
+    "balance:dit-fixed"
+   ],
+   "estimate": {
+    "vram_gib": 64.9,
+    "ram_gib": 12.4,
+    "quality": 28.57
+   },
+   "scores": {
+    "t2i": {
+     "size": "1024x1024",
+     "n": 8,
+     "ok": 8,
+     "failed": 0,
+     "oom": 0,
+     "stalled": 0,
+     "sec_mean": 4.98,
+     "sec_min": 4.91,
+     "sec_max": 5.03,
+     "engine_sec_mean": 4.97,
+     "step_sec_mean": 0.637,
+     "images_per_min": 12.05,
+     "warmup_sec": 5.0,
+     "warmup_ram_peak_mib": 7720,
+     "vram_peak_smi_mib": 59483,
+     "vram_peak_server_mib": 58640.0,
+     "ram_peak_mib": 7770,
+     "mem_available_min_mib": 495222,
+     "swap_used_max_mib": 3,
+     "psnr": 22.97,
+     "ssim": 0.8529,
+     "quality_pairs": 8,
+     "identical": 0
+    },
+    "t2i_native": {
+     "size": "1024x1024",
+     "n": 8,
+     "ok": 8,
+     "failed": 0,
+     "oom": 0,
+     "stalled": 0,
+     "sec_mean": 1.44,
+     "sec_min": 1.43,
+     "sec_max": 1.46,
+     "engine_sec_mean": 1.43,
+     "step_sec_mean": 0.177,
+     "images_per_min": 41.52,
+     "warmup_sec": 1.45,
+     "warmup_ram_peak_mib": 7770,
+     "vram_peak_smi_mib": 59483,
+     "vram_peak_server_mib": 58640.0,
+     "ram_peak_mib": 7774,
+     "mem_available_min_mib": 495522,
+     "swap_used_max_mib": 3,
+     "psnr": 24.58,
+     "ssim": 0.8565,
+     "quality_pairs": 8,
+     "identical": 0
+    },
+    "ref": {
+     "size": "1024x1024",
+     "n": 4,
+     "ok": 4,
+     "failed": 0,
+     "oom": 0,
+     "stalled": 0,
+     "sec_mean": 8.41,
+     "sec_min": 8.38,
+     "sec_max": 8.43,
+     "engine_sec_mean": 8.39,
+     "step_sec_mean": 1.038,
+     "images_per_min": 7.13,
+     "warmup_sec": 8.41,
+     "warmup_ram_peak_mib": 7824,
+     "vram_peak_smi_mib": 60183,
+     "vram_peak_server_mib": 59340.0,
+     "ram_peak_mib": 7835,
+     "mem_available_min_mib": 495507,
+     "swap_used_max_mib": 3,
+     "psnr": 36.14,
+     "ssim": 0.99,
+     "quality_pairs": 4,
+     "identical": 0
+    },
+    "ref2": {
+     "size": "1024x1024",
+     "n": 2,
+     "ok": 2,
+     "failed": 0,
+     "oom": 0,
+     "stalled": 0,
+     "sec_mean": 12.2,
+     "sec_min": 12.19,
+     "sec_max": 12.2,
+     "engine_sec_mean": 12.18,
+     "step_sec_mean": 1.48,
+     "images_per_min": 4.92,
+     "warmup_sec": 12.24,
+     "warmup_ram_peak_mib": 7929,
+     "vram_peak_smi_mib": 60615,
+     "vram_peak_server_mib": 59772.0,
+     "ram_peak_mib": 7932,
+     "mem_available_min_mib": 495382,
+     "swap_used_max_mib": 3,
+     "psnr": 41.36,
+     "ssim": 0.9957,
+     "quality_pairs": 2,
+     "identical": 0
+    }
+   }
+  },
+  {
+   "quant": "Q6_K",
+   "te_quant": "Q8_0",
+   "offload": "none",
+   "state": "ready",
+   "load_sec": 59.0,
+   "ram_source": "cgroup",
+   "before": {
+    "ram_mib": 18,
+    "settle_sec": 0.0,
+    "settled": true
+   },
+   "load": {
+    "vram_peak_smi_mib": 71747,
+    "ram_peak_mib": 11010,
+    "mem_available_min_mib": 492277,
+    "swap_used_max_mib": 3
+   },
+   "text": {
+    "describe": {
+     "label": "説明文（画像 1 枚・200 トークンまで）",
+     "records": [
+      {
+       "ok": true,
+       "sec": 33.92,
+       "server_sec": 33.91,
+       "prompt_tokens": 1043,
+       "completion_tokens": 200,
+       "sec_per_token": 0.17,
+       "resident_layers": 0,
+       "text": "この画像は、自然光が差し込む静かな室内で撮影された、一つの赤いリンゴのクローズアップ写真です。\n\n---\n\n### **主な被写体：リンゴ**\n- **色**：鮮やかな赤色が主で、表面には黄色やオレンジがかったストライプやグラデーションが見られます。特にリンゴの上部（茎の周囲）に黄色みが強く、熟した印象を与えます。\n- **質感**：皮は滑らかで、微細な斑点（ドット状の小さな点）が全体に散らばっており、リアルな果物の質感を表現しています。表面は光沢があり、柔らかい光を反射して輝いています。\n- **形状**：丸みを帯びた典型的なリンゴの形をしており、やや上部が細くなっています。茎の部分",
+       "vram_peak_smi_mib": 57195,
+       "ram_peak_mib": 9832,
+       "mem_available_min_mib": 493554,
+       "swap_used_max_mib": 3
+      },
+      {
+       "ok": true,
+       "sec": 33.81,
+       "server_sec": 33.8,
+       "prompt_tokens": 1043,
+       "completion_tokens": 200,
+       "sec_per_token": 0.169,
+       "resident_layers": 0,
+       "text": "この画像は、自然光が差し込む静かな室内で撮影された、一つの赤いリンゴのクローズアップ写真です。\n\n---\n\n### **主な被写体：リンゴ**\n- **色**：鮮やかな赤色が主で、表面には黄色やオレンジがかったストライプやグラデーションが見られます。特にリンゴの上部（茎の周囲）に黄色みが強く、熟した印象を与えます。\n- **質感**：皮は滑らかで、微細な斑点（ドット状の小さな点）が全体に散らばっており、リアルな果物の質感を表現しています。表面は光沢があり、柔らかい光を反射して輝いています。\n- **形状**：丸みを帯びた典型的なリンゴの形をしており、やや上部が細くなっています。茎の部分",
+       "vram_peak_smi_mib": 57099,
+       "ram_peak_mib": 10321,
+       "mem_available_min_mib": 493084,
+       "swap_used_max_mib": 3
+      }
+     ]
+    },
+    "translate": {
+     "label": "翻訳（日本語→英語）",
+     "records": [
+      {
+       "ok": true,
+       "sec": 6.15,
+       "server_sec": 6.15,
+       "prompt_tokens": 142,
+       "completion_tokens": 14,
+       "sec_per_token": 0.439,
+       "resident_layers": 0,
+       "text": "Twilight in a Kyoto alley, cobblestone path and lanterns",
+       "vram_peak_smi_mib": 56639,
+       "ram_peak_mib": 9292,
+       "mem_available_min_mib": 494094,
+       "swap_used_max_mib": 3
+      },
+      {
+       "ok": true,
+       "sec": 6.11,
+       "server_sec": 6.11,
+       "prompt_tokens": 142,
+       "completion_tokens": 14,
+       "sec_per_token": 0.436,
+       "resident_layers": 0,
+       "text": "Twilight in a Kyoto alley, cobblestone path and lanterns",
+       "vram_peak_smi_mib": 56639,
+       "ram_peak_mib": 9703,
+       "mem_available_min_mib": 493686,
+       "swap_used_max_mib": 3
+      }
+     ]
+    }
+   },
+   "first_latency_sec": 64.5,
+   "restarts": 0,
+   "log": "logs/serve-20261118-184336.log",
+   "h3_text": true,
+   "sets": [
+    "accuracy:te-fixed",
+    "balance:te-fixed"
+   ],
+   "estimate": {
+    "vram_gib": 55.4,
+    "ram_gib": 15.8,
+    "quality": 27.61
+   },
+   "scores": {
+    "t2i": {
+     "size": "1024x1024",
+     "n": 8,
+     "ok": 8,
+     "failed": 0,
+     "oom": 0,
+     "stalled": 0,
+     "sec_mean": 5.41,
+     "sec_min": 5.33,
+     "sec_max": 5.47,
+     "engine_sec_mean": 5.39,
+     "step_sec_mean": 0.71,
+     "images_per_min": 11.1,
+     "warmup_sec": 5.4,
+     "warmup_ram_peak_mib": 10209,
+     "vram_peak_smi_mib": 49727,
+     "vram_peak_server_mib": 48884.0,
+     "ram_peak_mib": 10241,
+     "mem_available_min_mib": 492904,
+     "swap_used_max_mib": 3,
+     "psnr": 23.15,
+     "ssim": 0.8672,
+     "quality_pairs": 8,
+     "identical": 0
+    },
+    "t2i_native": {
+     "size": "1024x1024",
+     "n": 8,
+     "ok": 8,
+     "failed": 0,
+     "oom": 0,
+     "stalled": 0,
+     "sec_mean": 1.85,
+     "sec_min": 1.84,
+     "sec_max": 1.87,
+     "engine_sec_mean": 1.84,
+     "step_sec_mean": 0.241,
+     "images_per_min": 32.41,
+     "warmup_sec": 1.85,
+     "warmup_ram_peak_mib": 10241,
+     "vram_peak_smi_mib": 49727,
+     "vram_peak_server_mib": 48884.0,
+     "ram_peak_mib": 10248,
+     "mem_available_min_mib": 493155,
+     "swap_used_max_mib": 3,
+     "psnr": 24.42,
+     "ssim": 0.8717,
+     "quality_pairs": 8,
+     "identical": 0
+    },
+    "ref": {
+     "size": "1024x1024",
+     "n": 4,
+     "ok": 4,
+     "failed": 0,
+     "oom": 0,
+     "stalled": 0,
+     "sec_mean": 8.84,
+     "sec_min": 8.82,
+     "sec_max": 8.87,
+     "engine_sec_mean": 8.84,
+     "step_sec_mean": 1.137,
+     "images_per_min": 6.78,
+     "warmup_sec": 8.86,
+     "warmup_ram_peak_mib": 10295,
+     "vram_peak_smi_mib": 50067,
+     "vram_peak_server_mib": 49224.0,
+     "ram_peak_mib": 10312,
+     "mem_available_min_mib": 493065,
+     "swap_used_max_mib": 3,
+     "psnr": 37.46,
+     "ssim": 0.9909,
+     "quality_pairs": 4,
+     "identical": 0
+    },
+    "ref2": {
+     "size": "1024x1024",
+     "n": 2,
+     "ok": 2,
+     "failed": 0,
+     "oom": 0,
+     "stalled": 0,
+     "sec_mean": 12.61,
+     "sec_min": 12.61,
+     "sec_max": 12.61,
+     "engine_sec_mean": 12.59,
+     "step_sec_mean": 1.595,
+     "images_per_min": 4.76,
+     "warmup_sec": 12.64,
+     "warmup_ram_peak_mib": 10396,
+     "vram_peak_smi_mib": 50067,
+     "vram_peak_server_mib": 49224.0,
+     "ram_peak_mib": 10399,
+     "mem_available_min_mib": 493025,
+     "swap_used_max_mib": 3,
+     "psnr": 40.23,
+     "ssim": 0.9943,
+     "quality_pairs": 2,
+     "identical": 0
+    }
+   }
+  },
+  {
+   "quant": "Q6_K",
+   "te_quant": "Q6_K",
+   "offload": "none",
+   "state": "ready",
+   "load_sec": 57.0,
+   "ram_source": "cgroup",
+   "before": {
+    "ram_mib": 18,
+    "settle_sec": 0.0,
+    "settled": true
+   },
+   "load": {
+    "vram_peak_smi_mib": 47255,
+    "ram_peak_mib": 8368,
+    "mem_available_min_mib": 494547,
+    "swap_used_max_mib": 3
+   },
+   "text": {
+    "describe": {
+     "label": "説明文（画像 1 枚・200 トークンまで）",
+     "records": [
+      {
+       "ok": true,
+       "sec": 34.12,
+       "server_sec": 34.11,
+       "prompt_tokens": 1043,
+       "completion_tokens": 200,
+       "sec_per_token": 0.171,
+       "resident_layers": 0,
+       "text": "この画像は、自然光が差し込む静かな室内で撮影された、一つの赤いリンゴのクローズアップ写真です。\n\n---\n\n### **主な被写体：リンゴ**\n- **色**：鮮やかな赤色が主で、表面には黄色がかったストライプや淡い緑がかった部分がわずかに見られます。これは「富士」や「ジョナゴールド」のような品種に似た特徴です。\n- **質感**：皮は滑らかで、微細な斑点（ドット）が点在しており、自然な風合いを演出しています。表面は光沢があり、柔らかい光を反射して輝いています。\n- **形状**：ほぼ球形で、やや上部がくぼんだ典型的なリンゴの形をしています。茎の部分はやや緑がかった黄色で、短く太",
+       "vram_peak_smi_mib": 50557,
+       "ram_peak_mib": 7849,
+       "mem_available_min_mib": 495498,
+       "swap_used_max_mib": 3
+      },
+      {
+       "ok": true,
+       "sec": 34.0,
+       "server_sec": 34.0,
+       "prompt_tokens": 1043,
+       "completion_tokens": 200,
+       "sec_per_token": 0.17,
+       "resident_layers": 0,
+       "text": "この画像は、自然光が差し込む静かな室内で撮影された、一つの赤いリンゴのクローズアップ写真です。\n\n---\n\n### **主な被写体：リンゴ**\n- **色**：鮮やかな赤色が主で、表面には黄色がかったストライプや淡い緑がかった部分がわずかに見られます。これは「富士」や「ジョナゴールド」のような品種に似た特徴です。\n- **質感**：皮は滑らかで、微細な斑点（ドット）が点在しており、自然な風合いを演出しています。表面は光沢があり、柔らかい光を反射して輝いています。\n- **形状**：ほぼ球形で、やや上部がくぼんだ典型的なリンゴの形をしています。茎の部分はやや緑がかった黄色で、短く太",
+       "vram_peak_smi_mib": 50303,
+       "ram_peak_mib": 7771,
+       "mem_available_min_mib": 494762,
+       "swap_used_max_mib": 3
+      }
+     ]
+    },
+    "translate": {
+     "label": "翻訳（日本語→英語）",
+     "records": [
+      {
+       "ok": true,
+       "sec": 5.35,
+       "server_sec": 5.35,
+       "prompt_tokens": 142,
+       "completion_tokens": 14,
+       "sec_per_token": 0.382,
+       "resident_layers": 0,
+       "text": "Twilight in a Kyoto alley, cobblestone path and lanterns",
+       "vram_peak_smi_mib": 50149,
+       "ram_peak_mib": 7436,
+       "mem_available_min_mib": 494469,
+       "swap_used_max_mib": 3
+      },
+      {
+       "ok": true,
+       "sec": 5.33,
+       "server_sec": 5.32,
+       "prompt_tokens": 142,
+       "completion_tokens": 14,
+       "sec_per_token": 0.38,
+       "resident_layers": 0,
+       "text": "Twilight in a Kyoto alley, cobblestone path and lanterns",
+       "vram_peak_smi_mib": 50149,
+       "ram_peak_mib": 8451,
+       "mem_available_min_mib": 493334,
+       "swap_used_max_mib": 3
+      }
+     ]
+    }
+   },
+   "first_latency_sec": 62.5,
+   "restarts": 0,
+   "log": "logs/serve-20261118-184823.log",
+   "h3_text": true,
+   "sets": [
+    "same"
+   ],
+   "estimate": {
+    "vram_gib": 49.6,
+    "ram_gib": 14.2,
+    "quality": 26.96
+   },
+   "scores": {
+    "t2i": {
+     "size": "1024x1024",
+     "n": 8,
+     "ok": 8,
+     "failed": 0,
+     "oom": 0,
+     "stalled": 0,
+     "sec_mean": 5.42,
+     "sec_min": 5.32,
+     "sec_max": 5.48,
+     "engine_sec_mean": 5.4,
+     "step_sec_mean": 0.711,
+     "images_per_min": 11.08,
+     "warmup_sec": 5.41,
+     "warmup_ram_peak_mib": 8413,
+     "vram_peak_smi_mib": 44989,
+     "vram_peak_server_mib": 44146.0,
+     "ram_peak_mib": 8450,
+     "mem_available_min_mib": 494491,
+     "swap_used_max_mib": 3,
+     "psnr": 23.74,
+     "ssim": 0.8774,
+     "quality_pairs": 8,
+     "identical": 0
+    },
+    "t2i_native": {
+     "size": "1024x1024",
+     "n": 8,
+     "ok": 8,
+     "failed": 0,
+     "oom": 0,
+     "stalled": 0,
+     "sec_mean": 1.85,
+     "sec_min": 1.84,
+     "sec_max": 1.87,
+     "engine_sec_mean": 1.84,
+     "step_sec_mean": 0.242,
+     "images_per_min": 32.35,
+     "warmup_sec": 1.86,
+     "warmup_ram_peak_mib": 8450,
+     "vram_peak_smi_mib": 44989,
+     "vram_peak_server_mib": 44146.0,
+     "ram_peak_mib": 8457,
+     "mem_available_min_mib": 494840,
+     "swap_used_max_mib": 3,
+     "psnr": 23.87,
+     "ssim": 0.8637,
+     "quality_pairs": 8,
+     "identical": 0
+    },
+    "ref": {
+     "size": "1024x1024",
+     "n": 4,
+     "ok": 4,
+     "failed": 0,
+     "oom": 0,
+     "stalled": 0,
+     "sec_mean": 8.87,
+     "sec_min": 8.85,
+     "sec_max": 8.88,
+     "engine_sec_mean": 8.85,
+     "step_sec_mean": 1.14,
+     "images_per_min": 6.77,
+     "warmup_sec": 8.87,
+     "warmup_ram_peak_mib": 8504,
+     "vram_peak_smi_mib": 45329,
+     "vram_peak_server_mib": 44486.0,
+     "ram_peak_mib": 8521,
+     "mem_available_min_mib": 494754,
+     "swap_used_max_mib": 3,
+     "psnr": 38.39,
+     "ssim": 0.9913,
+     "quality_pairs": 4,
+     "identical": 0
+    },
+    "ref2": {
+     "size": "1024x1024",
+     "n": 2,
+     "ok": 2,
+     "failed": 0,
+     "oom": 0,
+     "stalled": 0,
+     "sec_mean": 12.64,
+     "sec_min": 12.63,
+     "sec_max": 12.65,
+     "engine_sec_mean": 12.62,
+     "step_sec_mean": 1.6,
+     "images_per_min": 4.75,
+     "warmup_sec": 12.69,
+     "warmup_ram_peak_mib": 8620,
+     "vram_peak_smi_mib": 45329,
+     "vram_peak_server_mib": 44486.0,
+     "ram_peak_mib": 8623,
+     "mem_available_min_mib": 494671,
+     "swap_used_max_mib": 3,
+     "psnr": 39.18,
+     "ssim": 0.9932,
+     "quality_pairs": 2,
+     "identical": 0
+    }
+   }
+  },
+  {
+   "quant": "BF16",
+   "te_quant": "IQ3_S",
+   "offload": "none",
+   "state": "ready",
+   "load_sec": 62.0,
+   "ram_source": "cgroup",
+   "before": {
+    "ram_mib": 18,
+    "settle_sec": 0.0,
+    "settled": true
+   },
+   "load": {
+    "vram_peak_smi_mib": 59821,
+    "ram_peak_mib": 8048,
+    "mem_available_min_mib": 493990,
+    "swap_used_max_mib": 3
+   },
+   "text": {
+    "describe": {
+     "label": "説明文（画像 1 枚・200 トークンまで）",
+     "records": [
+      {
+       "ok": true,
+       "sec": 40.68,
+       "server_sec": 40.67,
+       "prompt_tokens": 1043,
+       "completion_tokens": 200,
+       "sec_per_token": 0.203,
+       "resident_layers": 0,
+       "text": "この画像は、自然光が差し込む静かな室内で撮影された、一つの赤いリンゴのクローズアップ写真です。以下に画像の詳細な要素を分解して説明します。\n\n---\n\n### 1. **主な被写体：リンゴ**\n- **色と質感**：リンゴは鮮やかな赤色で、表面にはわずかな黄色や緑が混じったストライプ模様が見られます。これは「ジョナゴールド」や「フジ」など、赤みが強い品種の特徴です。皮は滑らかで、微細な斑点（ドット）が散在しており、自然な質感を強調しています。\n- **光沢**：表面には柔らかな光が反射しており、特に左上側に明るいハイライトが見られます。これは自然光（おそらく窓からの光）が当",
+       "vram_peak_smi_mib": 60687,
+       "ram_peak_mib": 7782,
+       "mem_available_min_mib": 495508,
+       "swap_used_max_mib": 3
+      },
+      {
+       "ok": true,
+       "sec": 40.44,
+       "server_sec": 40.44,
+       "prompt_tokens": 1043,
+       "completion_tokens": 200,
+       "sec_per_token": 0.202,
+       "resident_layers": 0,
+       "text": "この画像は、自然光が差し込む静かな室内で撮影された、一つの赤いリンゴのクローズアップ写真です。以下に画像の詳細な要素を分解して説明します。\n\n---\n\n### 1. **主な被写体：リンゴ**\n- **色と質感**：リンゴは鮮やかな赤色で、表面にはわずかな黄色や緑が混じったストライプ模様が見られます。これは「ジョナゴールド」や「フジ」など、赤みが強い品種の特徴です。皮は滑らかで、微細な斑点（ドット）が散在しており、自然な質感を強調しています。\n- **光沢**：表面には柔らかな光が反射しており、特に左上側に明るいハイライトが見られます。これは自然光（おそらく窓からの光）が当",
+       "vram_peak_smi_mib": 60531,
+       "ram_peak_mib": 7435,
+       "mem_available_min_mib": 495883,
+       "swap_used_max_mib": 3
+      }
+     ]
+    },
+    "translate": {
+     "label": "翻訳（日本語→英語）",
+     "records": [
+      {
+       "ok": true,
+       "sec": 4.23,
+       "server_sec": 4.23,
+       "prompt_tokens": 142,
+       "completion_tokens": 12,
+       "sec_per_token": 0.353,
+       "resident_layers": 0,
+       "text": "Twilight alley in Kyoto, cobblestones and lanterns",
+       "vram_peak_smi_mib": 59663,
+       "ram_peak_mib": 7255,
+       "mem_available_min_mib": 495487,
+       "swap_used_max_mib": 3
+      },
+      {
+       "ok": true,
+       "sec": 4.19,
+       "server_sec": 4.19,
+       "prompt_tokens": 142,
+       "completion_tokens": 12,
+       "sec_per_token": 0.349,
+       "resident_layers": 0,
+       "text": "Twilight alley in Kyoto, cobblestones and lanterns",
+       "vram_peak_smi_mib": 59663,
+       "ram_peak_mib": 7377,
+       "mem_available_min_mib": 495157,
+       "swap_used_max_mib": 3
+      }
+     ]
+    }
+   },
+   "first_latency_sec": 67.1,
+   "restarts": 0,
+   "log": "logs/serve-20261118-182028.log",
+   "h3_text": true,
+   "sets": [
+    "accuracy:dit-fixed",
+    "balance:dit-fixed"
+   ],
+   "estimate": {
+    "vram_gib": 62.5,
+    "ram_gib": 11.7,
+    "quality": 24.9
+   },
+   "scores": {
+    "t2i": {
+     "size": "1024x1024",
+     "n": 8,
+     "ok": 8,
+     "failed": 0,
+     "oom": 0,
+     "stalled": 0,
+     "sec_mean": 5.01,
+     "sec_min": 4.93,
+     "sec_max": 5.06,
+     "engine_sec_mean": 5.0,
+     "step_sec_mean": 0.639,
+     "images_per_min": 11.98,
+     "warmup_sec": 5.02,
+     "warmup_ram_peak_mib": 6863,
+     "vram_peak_smi_mib": 56539,
+     "vram_peak_server_mib": 55696.0,
+     "ram_peak_mib": 6896,
+     "mem_available_min_mib": 495375,
+     "swap_used_max_mib": 3,
+     "psnr": 22.63,
+     "ssim": 0.8589,
+     "quality_pairs": 8,
+     "identical": 0
+    },
+    "t2i_native": {
+     "size": "1024x1024",
+     "n": 8,
+     "ok": 8,
+     "failed": 0,
+     "oom": 0,
+     "stalled": 0,
+     "sec_mean": 1.48,
+     "sec_min": 1.47,
+     "sec_max": 1.49,
+     "engine_sec_mean": 1.46,
+     "step_sec_mean": 0.178,
+     "images_per_min": 40.64,
+     "warmup_sec": 1.48,
+     "warmup_ram_peak_mib": 6896,
+     "vram_peak_smi_mib": 56539,
+     "vram_peak_server_mib": 55696.0,
+     "ram_peak_mib": 6903,
+     "mem_available_min_mib": 496475,
+     "swap_used_max_mib": 3,
+     "psnr": 25.98,
+     "ssim": 0.8884,
+     "quality_pairs": 8,
+     "identical": 0
+    },
+    "ref": {
+     "size": "1024x1024",
+     "n": 4,
+     "ok": 4,
+     "failed": 0,
+     "oom": 0,
+     "stalled": 0,
+     "sec_mean": 8.44,
+     "sec_min": 8.42,
+     "sec_max": 8.46,
+     "engine_sec_mean": 8.43,
+     "step_sec_mean": 1.04,
+     "images_per_min": 7.11,
+     "warmup_sec": 8.44,
+     "warmup_ram_peak_mib": 6950,
+     "vram_peak_smi_mib": 57239,
+     "vram_peak_server_mib": 56396.0,
+     "ram_peak_mib": 6967,
+     "mem_available_min_mib": 496313,
+     "swap_used_max_mib": 3,
+     "psnr": 36.44,
+     "ssim": 0.9847,
+     "quality_pairs": 4,
+     "identical": 0
+    },
+    "ref2": {
+     "size": "1024x1024",
+     "n": 2,
+     "ok": 2,
+     "failed": 0,
+     "oom": 0,
+     "stalled": 0,
+     "sec_mean": 12.21,
+     "sec_min": 12.2,
+     "sec_max": 12.21,
+     "engine_sec_mean": 12.18,
+     "step_sec_mean": 1.48,
+     "images_per_min": 4.92,
+     "warmup_sec": 12.26,
+     "warmup_ram_peak_mib": 7070,
+     "vram_peak_smi_mib": 57671,
+     "vram_peak_server_mib": 56828.0,
+     "ram_peak_mib": 7073,
+     "mem_available_min_mib": 496223,
+     "swap_used_max_mib": 3,
+     "psnr": 38.0,
+     "ssim": 0.9914,
+     "quality_pairs": 2,
+     "identical": 0
+    }
+   }
+  },
+  {
+   "quant": "BF16",
+   "te_quant": "Q4_K_M",
+   "offload": "none",
+   "state": "ready",
+   "load_sec": 61.0,
+   "ram_source": "cgroup",
+   "before": {
+    "ram_mib": 18,
+    "settle_sec": 0.0,
+    "settled": true
+   },
+   "load": {
+    "vram_peak_smi_mib": 65709,
+    "ram_peak_mib": 8931,
+    "mem_available_min_mib": 494231,
+    "swap_used_max_mib": 3
+   },
+   "text": {
+    "describe": {
+     "label": "説明文（画像 1 枚・200 トークンまで）",
+     "records": [
+      {
+       "ok": true,
+       "sec": 33.47,
+       "server_sec": 33.46,
+       "prompt_tokens": 1043,
+       "completion_tokens": 200,
+       "sec_per_token": 0.167,
+       "resident_layers": 0,
+       "text": "この画像は、自然光が差し込む静かな室内で撮影された、一つの赤いリンゴのクローズアップ写真です。以下に、画像の詳細な要素を分解して説明します。\n\n---\n\n### **1. 主体：リンゴ**\n- **色と質感**：リンゴは鮮やかな赤色で、表面は滑らかで光沢があり、自然な光を反射しています。一部に黄色がかったストライプや、細かい白い斑点（果皮の自然な模様）が見られ、リアルな質感を強調しています。\n- **形状**：ほぼ球形で、やや上部がくぼんでおり、茎が生えている部分（果柄）が中心に位置しています。\n- **茎**：短く、茶色で乾燥した質感の茎が、リンゴの頂点からわずかに突き",
+       "vram_peak_smi_mib": 65785,
+       "ram_peak_mib": 7401,
+       "mem_available_min_mib": 495907,
+       "swap_used_max_mib": 3
+      },
+      {
+       "ok": true,
+       "sec": 33.39,
+       "server_sec": 33.38,
+       "prompt_tokens": 1043,
+       "completion_tokens": 200,
+       "sec_per_token": 0.167,
+       "resident_layers": 0,
+       "text": "この画像は、自然光が差し込む静かな室内で撮影された、一つの赤いリンゴのクローズアップ写真です。以下に、画像の詳細な要素を分解して説明します。\n\n---\n\n### **1. 主体：リンゴ**\n- **色と質感**：リンゴは鮮やかな赤色で、表面は滑らかで光沢があり、自然な光を反射しています。一部に黄色がかったストライプや、細かい白い斑点（果皮の自然な模様）が見られ、リアルな質感を強調しています。\n- **形状**：ほぼ球形で、やや上部がくぼんでおり、茎が生えている部分（果柄）が中心に位置しています。\n- **茎**：短く、茶色で乾燥した質感の茎が、リンゴの頂点からわずかに突き",
+       "vram_peak_smi_mib": 65843,
+       "ram_peak_mib": 8114,
+       "mem_available_min_mib": 495000,
+       "swap_used_max_mib": 3
+      }
+     ]
+    },
+    "translate": {
+     "label": "翻訳（日本語→英語）",
+     "records": [
+      {
+       "ok": true,
+       "sec": 4.53,
+       "server_sec": 4.53,
+       "prompt_tokens": 142,
+       "completion_tokens": 14,
+       "sec_per_token": 0.324,
+       "resident_layers": 0,
+       "text": "Twilight in a Kyoto alley, cobblestone path and lanterns",
+       "vram_peak_smi_mib": 64149,
+       "ram_peak_mib": 7851,
+       "mem_available_min_mib": 495042,
+       "swap_used_max_mib": 3
+      },
+      {
+       "ok": true,
+       "sec": 4.51,
+       "server_sec": 4.51,
+       "prompt_tokens": 142,
+       "completion_tokens": 14,
+       "sec_per_token": 0.322,
+       "resident_layers": 0,
+       "text": "Twilight in a Kyoto alley, cobblestone path and lanterns",
+       "vram_peak_smi_mib": 64149,
+       "ram_peak_mib": 8416,
+       "mem_available_min_mib": 495014,
+       "swap_used_max_mib": 3
+      }
+     ]
+    }
+   },
+   "first_latency_sec": 66.1,
+   "restarts": 0,
+   "log": "logs/serve-20261118-181119.log",
+   "h3_text": true,
+   "sets": [
+    "accuracy:dit-fixed",
+    "balance:dit-fixed"
+   ],
+   "estimate": {
+    "vram_gib": 66.4,
+    "ram_gib": 12.9,
+    "quality": 24.43
+   },
+   "scores": {
+    "t2i": {
+     "size": "1024x1024",
+     "n": 8,
+     "ok": 8,
+     "failed": 0,
+     "oom": 0,
+     "stalled": 0,
+     "sec_mean": 4.97,
+     "sec_min": 4.91,
+     "sec_max": 5.03,
+     "engine_sec_mean": 4.96,
+     "step_sec_mean": 0.637,
+     "images_per_min": 12.06,
+     "warmup_sec": 4.99,
+     "warmup_ram_peak_mib": 7318,
+     "vram_peak_smi_mib": 59599,
+     "vram_peak_server_mib": 58756.0,
+     "ram_peak_mib": 7365,
+     "mem_available_min_mib": 495689,
+     "swap_used_max_mib": 3,
+     "psnr": 21.83,
+     "ssim": 0.8396,
+     "quality_pairs": 8,
+     "identical": 0
+    },
+    "t2i_native": {
+     "size": "1024x1024",
+     "n": 8,
+     "ok": 8,
+     "failed": 0,
+     "oom": 0,
+     "stalled": 0,
+     "sec_mean": 1.44,
+     "sec_min": 1.43,
+     "sec_max": 1.46,
+     "engine_sec_mean": 1.43,
+     "step_sec_mean": 0.177,
+     "images_per_min": 41.59,
+     "warmup_sec": 1.44,
+     "warmup_ram_peak_mib": 7365,
+     "vram_peak_smi_mib": 59599,
+     "vram_peak_server_mib": 58756.0,
+     "ram_peak_mib": 7373,
+     "mem_available_min_mib": 495902,
+     "swap_used_max_mib": 3,
+     "psnr": 25.67,
+     "ssim": 0.8753,
+     "quality_pairs": 8,
+     "identical": 0
+    },
+    "ref": {
+     "size": "1024x1024",
+     "n": 4,
+     "ok": 4,
+     "failed": 0,
+     "oom": 0,
+     "stalled": 0,
+     "sec_mean": 8.4,
+     "sec_min": 8.38,
+     "sec_max": 8.42,
+     "engine_sec_mean": 8.39,
+     "step_sec_mean": 1.038,
+     "images_per_min": 7.14,
+     "warmup_sec": 8.4,
+     "warmup_ram_peak_mib": 7420,
+     "vram_peak_smi_mib": 60299,
+     "vram_peak_server_mib": 59456.0,
+     "ram_peak_mib": 7458,
+     "mem_available_min_mib": 495855,
+     "swap_used_max_mib": 3,
+     "psnr": 39.73,
+     "ssim": 0.9923,
+     "quality_pairs": 4,
+     "identical": 0
+    },
+    "ref2": {
+     "size": "1024x1024",
+     "n": 2,
+     "ok": 2,
+     "failed": 0,
+     "oom": 0,
+     "stalled": 0,
+     "sec_mean": 12.21,
+     "sec_min": 12.2,
+     "sec_max": 12.22,
+     "engine_sec_mean": 12.19,
+     "step_sec_mean": 1.48,
+     "images_per_min": 4.91,
+     "warmup_sec": 12.22,
+     "warmup_ram_peak_mib": 7494,
+     "vram_peak_smi_mib": 60731,
+     "vram_peak_server_mib": 59888.0,
+     "ram_peak_mib": 7497,
+     "mem_available_min_mib": 495769,
+     "swap_used_max_mib": 3,
+     "psnr": 40.95,
+     "ssim": 0.9954,
+     "quality_pairs": 2,
+     "identical": 0
+    }
+   }
+  },
+  {
+   "quant": "BF16",
+   "te_quant": "IQ3_XXS",
+   "offload": "none",
+   "state": "ready",
+   "load_sec": 61.0,
+   "ram_source": "cgroup",
+   "before": {
+    "ram_mib": 18,
+    "settle_sec": 0.0,
+    "settled": true
+   },
+   "load": {
+    "vram_peak_smi_mib": 58081,
+    "ram_peak_mib": 7655,
+    "mem_available_min_mib": 495413,
+    "swap_used_max_mib": 3
+   },
+   "text": {
+    "describe": {
+     "label": "説明文（画像 1 枚・200 トークンまで）",
+     "records": [
+      {
+       "ok": true,
+       "sec": 33.12,
+       "server_sec": 33.11,
+       "prompt_tokens": 1043,
+       "completion_tokens": 200,
+       "sec_per_token": 0.166,
+       "resident_layers": 0,
+       "text": "この画像は、木製のテーブルの上に置かれた一つの赤いリンゴを、クローズアップで捉えた静物写真です。\n\n---\n\n### 1. **主な被写体：リンゴ**\n- **色**: リンゴは鮮やかな赤色で、一部に黄色やオレンジ色のグラデーションが見られます。特に茎の周囲や側面に黄色みが混じり、自然な熟した印象を与えます。\n- **表面**: 光沢があり、滑らかで、細かい斑点（果肉の粒）がわずかに見えます。これは「シャインマスカット」や「ジョナサン」のような品種を連想させます。\n- **形状**: 丸みを帯びた完璧な球形で、茎の部分はやや凹んでおり、自然な形をしています。\n-",
+       "vram_peak_smi_mib": 59331,
+       "ram_peak_mib": 6623,
+       "mem_available_min_mib": 496724,
+       "swap_used_max_mib": 3
+      },
+      {
+       "ok": true,
+       "sec": 32.87,
+       "server_sec": 32.86,
+       "prompt_tokens": 1043,
+       "completion_tokens": 200,
+       "sec_per_token": 0.164,
+       "resident_layers": 0,
+       "text": "この画像は、木製のテーブルの上に置かれた一つの赤いリンゴを、クローズアップで捉えた静物写真です。\n\n---\n\n### 1. **主な被写体：リンゴ**\n- **色**: リンゴは鮮やかな赤色で、一部に黄色やオレンジ色のグラデーションが見られます。特に茎の周囲や側面に黄色みが混じり、自然な熟した印象を与えます。\n- **表面**: 光沢があり、滑らかで、細かい斑点（果肉の粒）がわずかに見えます。これは「シャインマスカット」や「ジョナサン」のような品種を連想させます。\n- **形状**: 丸みを帯びた完璧な球形で、茎の部分はやや凹んでおり、自然な形をしています。\n-",
+       "vram_peak_smi_mib": 59091,
+       "ram_peak_mib": 7436,
+       "mem_available_min_mib": 495672,
+       "swap_used_max_mib": 3
+      }
+     ]
+    },
+    "translate": {
+     "label": "翻訳（日本語→英語）",
+     "records": [
+      {
+       "ok": true,
+       "sec": 3.87,
+       "server_sec": 3.87,
+       "prompt_tokens": 142,
+       "completion_tokens": 14,
+       "sec_per_token": 0.276,
+       "resident_layers": 0,
+       "text": "Twilight in Kyoto's alley, cobblestone path and lanterns",
+       "vram_peak_smi_mib": 57713,
+       "ram_peak_mib": 7632,
+       "mem_available_min_mib": 494209,
+       "swap_used_max_mib": 3
+      },
+      {
+       "ok": true,
+       "sec": 3.82,
+       "server_sec": 3.82,
+       "prompt_tokens": 142,
+       "completion_tokens": 14,
+       "sec_per_token": 0.273,
+       "resident_layers": 0,
+       "text": "Twilight in Kyoto's alley, cobblestone path and lanterns",
+       "vram_peak_smi_mib": 57713,
+       "ram_peak_mib": 7291,
+       "mem_available_min_mib": 494570,
+       "swap_used_max_mib": 3
+      }
+     ]
+    }
+   },
+   "first_latency_sec": 66.1,
+   "restarts": 0,
+   "log": "logs/serve-20261118-182518.log",
+   "h3_text": true,
+   "sets": [
+    "accuracy:dit-fixed",
+    "balance:dit-fixed"
+   ],
+   "estimate": {
+    "vram_gib": 61.3,
+    "ram_gib": 11.4,
+    "quality": 23.58
+   },
+   "scores": {
+    "t2i": {
+     "size": "1024x1024",
+     "n": 8,
+     "ok": 8,
+     "failed": 0,
+     "oom": 0,
+     "stalled": 0,
+     "sec_mean": 4.98,
+     "sec_min": 4.91,
+     "sec_max": 5.03,
+     "engine_sec_mean": 4.96,
+     "step_sec_mean": 0.637,
+     "images_per_min": 12.05,
+     "warmup_sec": 4.99,
+     "warmup_ram_peak_mib": 6499,
+     "vram_peak_smi_mib": 54939,
+     "vram_peak_server_mib": 54096.0,
+     "ram_peak_mib": 6534,
+     "mem_available_min_mib": 496758,
+     "swap_used_max_mib": 3,
+     "psnr": 20.39,
+     "ssim": 0.8062,
+     "quality_pairs": 8,
+     "identical": 0
+    },
+    "t2i_native": {
+     "size": "1024x1024",
+     "n": 8,
+     "ok": 8,
+     "failed": 0,
+     "oom": 0,
+     "stalled": 0,
+     "sec_mean": 1.45,
+     "sec_min": 1.44,
+     "sec_max": 1.46,
+     "engine_sec_mean": 1.43,
+     "step_sec_mean": 0.177,
+     "images_per_min": 41.42,
+     "warmup_sec": 1.45,
+     "warmup_ram_peak_mib": 6534,
+     "vram_peak_smi_mib": 54939,
+     "vram_peak_server_mib": 54096.0,
+     "ram_peak_mib": 6538,
+     "mem_available_min_mib": 496883,
+     "swap_used_max_mib": 3,
+     "psnr": 23.46,
+     "ssim": 0.8399,
+     "quality_pairs": 8,
+     "identical": 0
+    },
+    "ref": {
+     "size": "1024x1024",
+     "n": 4,
+     "ok": 4,
+     "failed": 0,
+     "oom": 0,
+     "stalled": 0,
+     "sec_mean": 8.41,
+     "sec_min": 8.39,
+     "sec_max": 8.43,
+     "engine_sec_mean": 8.4,
+     "step_sec_mean": 1.04,
+     "images_per_min": 7.13,
+     "warmup_sec": 8.42,
+     "warmup_ram_peak_mib": 6589,
+     "vram_peak_smi_mib": 55639,
+     "vram_peak_server_mib": 54796.0,
+     "ram_peak_mib": 6602,
+     "mem_available_min_mib": 496793,
+     "swap_used_max_mib": 3,
+     "psnr": 37.01,
+     "ssim": 0.9913,
+     "quality_pairs": 4,
+     "identical": 0
+    },
+    "ref2": {
+     "size": "1024x1024",
+     "n": 2,
+     "ok": 2,
+     "failed": 0,
+     "oom": 0,
+     "stalled": 0,
+     "sec_mean": 12.19,
+     "sec_min": 12.18,
+     "sec_max": 12.2,
+     "engine_sec_mean": 12.17,
+     "step_sec_mean": 1.48,
+     "images_per_min": 4.92,
+     "warmup_sec": 12.23,
+     "warmup_ram_peak_mib": 6705,
+     "vram_peak_smi_mib": 56071,
+     "vram_peak_server_mib": 55228.0,
+     "ram_peak_mib": 6708,
+     "mem_available_min_mib": 496586,
+     "swap_used_max_mib": 3,
+     "psnr": 39.61,
+     "ssim": 0.9927,
+     "quality_pairs": 2,
+     "identical": 0
+    }
+   }
+  },
+  {
+   "quant": "Q5_K_M",
+   "te_quant": "Q8_0",
+   "offload": "none",
+   "state": "ready",
+   "load_sec": 58.0,
+   "ram_source": "cgroup",
+   "before": {
+    "ram_mib": 40,
+    "settle_sec": 0.0,
+    "settled": true
+   },
+   "load": {
+    "vram_peak_smi_mib": 52697,
+    "ram_peak_mib": 10121,
+    "mem_available_min_mib": 492433,
+    "swap_used_max_mib": 3
+   },
+   "text": {
+    "describe": {
+     "label": "説明文（画像 1 枚・200 トークンまで）",
+     "records": [
+      {
+       "ok": true,
+       "sec": 33.98,
+       "server_sec": 33.97,
+       "prompt_tokens": 1043,
+       "completion_tokens": 200,
+       "sec_per_token": 0.17,
+       "resident_layers": 0,
+       "text": "この画像は、自然光が差し込む静かな室内で撮影された、一つの赤いリンゴのクローズアップ写真です。\n\n---\n\n### **主な被写体：リンゴ**\n- **色**：鮮やかな赤色が主で、表面には黄色やオレンジがかったストライプやグラデーションが見られます。特にリンゴの上部（茎の周囲）に黄色みが強く、熟した印象を与えます。\n- **質感**：皮は滑らかで、微細な斑点（ドット状の小さな点）が全体に散らばっており、リアルな果物の質感を表現しています。表面は光沢があり、柔らかい光を反射して輝いています。\n- **形状**：丸みを帯びた典型的なリンゴの形をしており、やや上部が細くなっています。茎の部分",
+       "vram_peak_smi_mib": 55577,
+       "ram_peak_mib": 10337,
+       "mem_available_min_mib": 492997,
+       "swap_used_max_mib": 3
+      },
+      {
+       "ok": true,
+       "sec": 33.84,
+       "server_sec": 33.84,
+       "prompt_tokens": 1043,
+       "completion_tokens": 200,
+       "sec_per_token": 0.169,
+       "resident_layers": 0,
+       "text": "この画像は、自然光が差し込む静かな室内で撮影された、一つの赤いリンゴのクローズアップ写真です。\n\n---\n\n### **主な被写体：リンゴ**\n- **色**：鮮やかな赤色が主で、表面には黄色やオレンジがかったストライプやグラデーションが見られます。特にリンゴの上部（茎の周囲）に黄色みが強く、熟した印象を与えます。\n- **質感**：皮は滑らかで、微細な斑点（ドット状の小さな点）が全体に散らばっており、リアルな果物の質感を表現しています。表面は光沢があり、柔らかい光を反射して輝いています。\n- **形状**：丸みを帯びた典型的なリンゴの形をしており、やや上部が細くなっています。茎の部分",
+       "vram_peak_smi_mib": 55441,
+       "ram_peak_mib": 9503,
+       "mem_available_min_mib": 493107,
+       "swap_used_max_mib": 3
+      }
+     ]
+    },
+    "translate": {
+     "label": "翻訳（日本語→英語）",
+     "records": [
+      {
+       "ok": true,
+       "sec": 6.21,
+       "server_sec": 6.21,
+       "prompt_tokens": 142,
+       "completion_tokens": 14,
+       "sec_per_token": 0.444,
+       "resident_layers": 0,
+       "text": "Twilight in a Kyoto alley, cobblestone path and lanterns",
+       "vram_peak_smi_mib": 54711,
+       "ram_peak_mib": 9642,
+       "mem_available_min_mib": 492837,
+       "swap_used_max_mib": 3
+      },
+      {
+       "ok": true,
+       "sec": 6.15,
+       "server_sec": 6.15,
+       "prompt_tokens": 142,
+       "completion_tokens": 14,
+       "sec_per_token": 0.439,
+       "resident_layers": 0,
+       "text": "Twilight in a Kyoto alley, cobblestone path and lanterns",
+       "vram_peak_smi_mib": 54711,
+       "ram_peak_mib": 9905,
+       "mem_available_min_mib": 491889,
+       "swap_used_max_mib": 3
+      }
+     ]
+    }
+   },
+   "first_latency_sec": 63.5,
+   "restarts": 0,
+   "log": "logs/serve-20261118-185308.log",
+   "h3_text": true,
+   "sets": [
+    "accuracy:te-fixed",
+    "balance:te-fixed"
+   ],
+   "estimate": {
+    "vram_gib": 53.9,
+    "ram_gib": 15.8,
+    "quality": 23.37
+   },
+   "scores": {
+    "t2i": {
+     "size": "1024x1024",
+     "n": 8,
+     "ok": 8,
+     "failed": 0,
+     "oom": 0,
+     "stalled": 0,
+     "sec_mean": 5.41,
+     "sec_min": 5.32,
+     "sec_max": 5.47,
+     "engine_sec_mean": 5.39,
+     "step_sec_mean": 0.71,
+     "images_per_min": 11.1,
+     "warmup_sec": 5.41,
+     "warmup_ram_peak_mib": 10167,
+     "vram_peak_smi_mib": 47857,
+     "vram_peak_server_mib": 47014.0,
+     "ram_peak_mib": 10202,
+     "mem_available_min_mib": 493024,
+     "swap_used_max_mib": 3,
+     "psnr": 21.94,
+     "ssim": 0.845,
+     "quality_pairs": 8,
+     "identical": 0
+    },
+    "t2i_native": {
+     "size": "1024x1024",
+     "n": 8,
+     "ok": 8,
+     "failed": 0,
+     "oom": 0,
+     "stalled": 0,
+     "sec_mean": 1.85,
+     "sec_min": 1.84,
+     "sec_max": 1.86,
+     "engine_sec_mean": 1.84,
+     "step_sec_mean": 0.241,
+     "images_per_min": 32.43,
+     "warmup_sec": 1.85,
+     "warmup_ram_peak_mib": 10202,
+     "vram_peak_smi_mib": 47857,
+     "vram_peak_server_mib": 47014.0,
+     "ram_peak_mib": 10209,
+     "mem_available_min_mib": 493106,
+     "swap_used_max_mib": 3,
+     "psnr": 23.84,
+     "ssim": 0.8438,
+     "quality_pairs": 8,
+     "identical": 0
+    },
+    "ref": {
+     "size": "1024x1024",
+     "n": 4,
+     "ok": 4,
+     "failed": 0,
+     "oom": 0,
+     "stalled": 0,
+     "sec_mean": 8.85,
+     "sec_min": 8.83,
+     "sec_max": 8.87,
+     "engine_sec_mean": 8.84,
+     "step_sec_mean": 1.137,
+     "images_per_min": 6.78,
+     "warmup_sec": 8.86,
+     "warmup_ram_peak_mib": 10256,
+     "vram_peak_smi_mib": 48197,
+     "vram_peak_server_mib": 47354.0,
+     "ram_peak_mib": 10273,
+     "mem_available_min_mib": 492983,
+     "swap_used_max_mib": 3,
+     "psnr": 36.96,
+     "ssim": 0.9894,
+     "quality_pairs": 4,
+     "identical": 0
+    },
+    "ref2": {
+     "size": "1024x1024",
+     "n": 2,
+     "ok": 2,
+     "failed": 0,
+     "oom": 0,
+     "stalled": 0,
+     "sec_mean": 12.61,
+     "sec_min": 12.61,
+     "sec_max": 12.61,
+     "engine_sec_mean": 12.59,
+     "step_sec_mean": 1.595,
+     "images_per_min": 4.76,
+     "warmup_sec": 12.64,
+     "warmup_ram_peak_mib": 10378,
+     "vram_peak_smi_mib": 48197,
+     "vram_peak_server_mib": 47354.0,
+     "ram_peak_mib": 10381,
+     "mem_available_min_mib": 492876,
+     "swap_used_max_mib": 3,
+     "psnr": 35.4,
+     "ssim": 0.9878,
+     "quality_pairs": 2,
+     "identical": 0
+    }
+   }
+  },
+  {
+   "quant": "Q5_K_M",
+   "te_quant": "Q5_K_M",
+   "offload": "none",
+   "state": "ready",
+   "load_sec": 54.0,
+   "ram_source": "cgroup",
+   "before": {
+    "ram_mib": 18,
+    "settle_sec": 0.0,
+    "settled": true
+   },
+   "load": {
+    "vram_peak_smi_mib": 56247,
+    "ram_peak_mib": 9417,
+    "mem_available_min_mib": 493248,
+    "swap_used_max_mib": 3
+   },
+   "text": {
+    "describe": {
+     "label": "説明文（画像 1 枚・200 トークンまで）",
+     "records": [
+      {
+       "ok": true,
+       "sec": 34.43,
+       "server_sec": 34.42,
+       "prompt_tokens": 1043,
+       "completion_tokens": 200,
+       "sec_per_token": 0.172,
+       "resident_layers": 0,
+       "text": "この画像は、自然光が差し込む静かな室内で撮影された、一つの赤いリンゴのクローズアップ写真です。\n\n---\n\n### **主な被写体：リンゴ**\n- **色**：鮮やかな赤色が主で、表面には黄色がかったストライプや淡い緑がかった部分がわずかに混ざっています。これは「富士」や「ジョナゴールド」のような品種に似た特徴です。\n- **質感**：皮は滑らかで、微細な斑点（ドット）が点在しており、自然な果実の質感を表現しています。表面は光を反射しており、**艶やかで瑞々しい印象**を与えます。\n- **形状**：ほぼ球形で、やや上部がくぼんだ典型的なリンゴの形。茎の部分はやや緑がかった黄色",
+       "vram_peak_smi_mib": 44605,
+       "ram_peak_mib": 9406,
+       "mem_available_min_mib": 493822,
+       "swap_used_max_mib": 3
+      },
+      {
+       "ok": true,
+       "sec": 34.33,
+       "server_sec": 34.32,
+       "prompt_tokens": 1043,
+       "completion_tokens": 200,
+       "sec_per_token": 0.172,
+       "resident_layers": 0,
+       "text": "この画像は、自然光が差し込む静かな室内で撮影された、一つの赤いリンゴのクローズアップ写真です。\n\n---\n\n### **主な被写体：リンゴ**\n- **色**：鮮やかな赤色が主で、表面には黄色がかったストライプや淡い緑がかった部分がわずかに混ざっています。これは「富士」や「ジョナゴールド」のような品種に似た特徴です。\n- **質感**：皮は滑らかで、微細な斑点（ドット）が点在しており、自然な果実の質感を表現しています。表面は光を反射しており、**艶やかで瑞々しい印象**を与えます。\n- **形状**：ほぼ球形で、やや上部がくぼんだ典型的なリンゴの形。茎の部分はやや緑がかった黄色",
+       "vram_peak_smi_mib": 44503,
+       "ram_peak_mib": 8562,
+       "mem_available_min_mib": 494125,
+       "swap_used_max_mib": 3
+      }
+     ]
+    },
+    "translate": {
+     "label": "翻訳（日本語→英語）",
+     "records": [
+      {
+       "ok": true,
+       "sec": 4.96,
+       "server_sec": 4.95,
+       "prompt_tokens": 142,
+       "completion_tokens": 13,
+       "sec_per_token": 0.381,
+       "resident_layers": 0,
+       "text": "Twilight in Kyoto's alley, cobblestones and lanterns",
+       "vram_peak_smi_mib": 42927,
+       "ram_peak_mib": 9180,
+       "mem_available_min_mib": 493072,
+       "swap_used_max_mib": 3
+      },
+      {
+       "ok": true,
+       "sec": 4.86,
+       "server_sec": 4.85,
+       "prompt_tokens": 142,
+       "completion_tokens": 13,
+       "sec_per_token": 0.373,
+       "resident_layers": 0,
+       "text": "Twilight in Kyoto's alley, cobblestones and lanterns",
+       "vram_peak_smi_mib": 42927,
+       "ram_peak_mib": 9137,
+       "mem_available_min_mib": 493568,
+       "swap_used_max_mib": 3
+      }
+     ]
+    }
+   },
+   "first_latency_sec": 59.5,
+   "restarts": 0,
+   "log": "logs/serve-20261118-185755.log",
+   "h3_text": true,
+   "sets": [
+    "same"
+   ],
+   "estimate": {
+    "vram_gib": 45.4,
+    "ram_gib": 13.5,
+    "quality": 22.97
+   },
+   "scores": {
+    "t2i": {
+     "size": "1024x1024",
+     "n": 8,
+     "ok": 8,
+     "failed": 0,
+     "oom": 0,
+     "stalled": 0,
+     "sec_mean": 5.42,
+     "sec_min": 5.34,
+     "sec_max": 5.48,
+     "engine_sec_mean": 5.41,
+     "step_sec_mean": 0.712,
+     "images_per_min": 11.07,
+     "warmup_sec": 5.43,
+     "warmup_ram_peak_mib": 8533,
+     "vram_peak_smi_mib": 38593,
+     "vram_peak_server_mib": 37750.0,
+     "ram_peak_mib": 8580,
+     "mem_available_min_mib": 493938,
+     "swap_used_max_mib": 3,
+     "psnr": 21.07,
+     "ssim": 0.8363,
+     "quality_pairs": 8,
+     "identical": 0
+    },
+    "t2i_native": {
+     "size": "1024x1024",
+     "n": 8,
+     "ok": 8,
+     "failed": 0,
+     "oom": 0,
+     "stalled": 0,
+     "sec_mean": 1.86,
+     "sec_min": 1.85,
+     "sec_max": 1.87,
+     "engine_sec_mean": 1.85,
+     "step_sec_mean": 0.242,
+     "images_per_min": 32.26,
+     "warmup_sec": 1.86,
+     "warmup_ram_peak_mib": 8580,
+     "vram_peak_smi_mib": 38593,
+     "vram_peak_server_mib": 37750.0,
+     "ram_peak_mib": 8587,
+     "mem_available_min_mib": 494358,
+     "swap_used_max_mib": 3,
+     "psnr": 22.82,
+     "ssim": 0.8344,
+     "quality_pairs": 8,
+     "identical": 0
+    },
+    "ref": {
+     "size": "1024x1024",
+     "n": 4,
+     "ok": 4,
+     "failed": 0,
+     "oom": 0,
+     "stalled": 0,
+     "sec_mean": 8.88,
+     "sec_min": 8.86,
+     "sec_max": 8.9,
+     "engine_sec_mean": 8.87,
+     "step_sec_mean": 1.14,
+     "images_per_min": 6.76,
+     "warmup_sec": 8.88,
+     "warmup_ram_peak_mib": 8635,
+     "vram_peak_smi_mib": 38933,
+     "vram_peak_server_mib": 38090.0,
+     "ram_peak_mib": 8652,
+     "mem_available_min_mib": 494347,
+     "swap_used_max_mib": 3,
+     "psnr": 36.07,
+     "ssim": 0.9888,
+     "quality_pairs": 4,
+     "identical": 0
+    },
+    "ref2": {
+     "size": "1024x1024",
+     "n": 2,
+     "ok": 2,
+     "failed": 0,
+     "oom": 0,
+     "stalled": 0,
+     "sec_mean": 12.63,
+     "sec_min": 12.62,
+     "sec_max": 12.64,
+     "engine_sec_mean": 12.61,
+     "step_sec_mean": 1.595,
+     "images_per_min": 4.75,
+     "warmup_sec": 12.67,
+     "warmup_ram_peak_mib": 8746,
+     "vram_peak_smi_mib": 38933,
+     "vram_peak_server_mib": 38090.0,
+     "ram_peak_mib": 8749,
+     "mem_available_min_mib": 494554,
+     "swap_used_max_mib": 3,
+     "psnr": 32.55,
+     "ssim": 0.9848,
+     "quality_pairs": 2,
+     "identical": 0
+    }
+   }
+  },
+  {
+   "quant": "Q4_K_M",
+   "te_quant": "Q8_0",
+   "offload": "none",
+   "state": "ready",
+   "load_sec": 56.0,
+   "ram_source": "cgroup",
+   "before": {
+    "ram_mib": 18,
+    "settle_sec": 0.0,
+    "settled": true
+   },
+   "load": {
+    "vram_peak_smi_mib": 50341,
+    "ram_peak_mib": 10279,
+    "mem_available_min_mib": 492199,
+    "swap_used_max_mib": 3
+   },
+   "text": {
+    "describe": {
+     "label": "説明文（画像 1 枚・200 トークンまで）",
+     "records": [
+      {
+       "ok": true,
+       "sec": 33.87,
+       "server_sec": 33.86,
+       "prompt_tokens": 1043,
+       "completion_tokens": 200,
+       "sec_per_token": 0.169,
+       "resident_layers": 0,
+       "text": "この画像は、自然光が差し込む静かな室内で撮影された、一つの赤いリンゴのクローズアップ写真です。\n\n---\n\n### **主な被写体：リンゴ**\n- **色**：鮮やかな赤色が主で、表面には黄色やオレンジがかったストライプやグラデーションが見られます。特にリンゴの上部（茎の周囲）に黄色みが強く、熟した印象を与えます。\n- **質感**：皮は滑らかで、微細な斑点（ドット状の小さな点）が全体に散らばっており、リアルな果物の質感を表現しています。表面は光沢があり、柔らかい光を反射して輝いています。\n- **形状**：丸みを帯びた典型的なリンゴの形をしており、やや上部が細くなっています。茎の部分",
+       "vram_peak_smi_mib": 53037,
+       "ram_peak_mib": 10038,
+       "mem_available_min_mib": 493299,
+       "swap_used_max_mib": 3
+      },
+      {
+       "ok": true,
+       "sec": 33.78,
+       "server_sec": 33.78,
+       "prompt_tokens": 1043,
+       "completion_tokens": 200,
+       "sec_per_token": 0.169,
+       "resident_layers": 0,
+       "text": "この画像は、自然光が差し込む静かな室内で撮影された、一つの赤いリンゴのクローズアップ写真です。\n\n---\n\n### **主な被写体：リンゴ**\n- **色**：鮮やかな赤色が主で、表面には黄色やオレンジがかったストライプやグラデーションが見られます。特にリンゴの上部（茎の周囲）に黄色みが強く、熟した印象を与えます。\n- **質感**：皮は滑らかで、微細な斑点（ドット状の小さな点）が全体に散らばっており、リアルな果物の質感を表現しています。表面は光沢があり、柔らかい光を反射して輝いています。\n- **形状**：丸みを帯びた典型的なリンゴの形をしており、やや上部が細くなっています。茎の部分",
+       "vram_peak_smi_mib": 52901,
+       "ram_peak_mib": 9284,
+       "mem_available_min_mib": 493941,
+       "swap_used_max_mib": 3
+      }
+     ]
+    },
+    "translate": {
+     "label": "翻訳（日本語→英語）",
+     "records": [
+      {
+       "ok": true,
+       "sec": 6.13,
+       "server_sec": 6.13,
+       "prompt_tokens": 142,
+       "completion_tokens": 14,
+       "sec_per_token": 0.438,
+       "resident_layers": 0,
+       "text": "Twilight in a Kyoto alley, cobblestone path and lanterns",
+       "vram_peak_smi_mib": 52477,
+       "ram_peak_mib": 9757,
+       "mem_available_min_mib": 492880,
+       "swap_used_max_mib": 3
+      },
+      {
+       "ok": true,
+       "sec": 6.12,
+       "server_sec": 6.12,
+       "prompt_tokens": 142,
+       "completion_tokens": 14,
+       "sec_per_token": 0.437,
+       "resident_layers": 0,
+       "text": "Twilight in a Kyoto alley, cobblestone path and lanterns",
+       "vram_peak_smi_mib": 52477,
+       "ram_peak_mib": 9958,
+       "mem_available_min_mib": 492517,
+       "swap_used_max_mib": 3
+      }
+     ]
+    }
+   },
+   "first_latency_sec": 61.5,
+   "restarts": 0,
+   "log": "logs/serve-20261118-190237.log",
+   "h3_text": true,
+   "sets": [
+    "accuracy:te-fixed",
+    "balance:te-fixed"
+   ],
+   "estimate": {
+    "vram_gib": 51.8,
+    "ram_gib": 15.8,
+    "quality": 21.54
+   },
+   "scores": {
+    "t2i": {
+     "size": "1024x1024",
+     "n": 8,
+     "ok": 8,
+     "failed": 0,
+     "oom": 0,
+     "stalled": 0,
+     "sec_mean": 5.41,
+     "sec_min": 5.32,
+     "sec_max": 5.47,
+     "engine_sec_mean": 5.39,
+     "step_sec_mean": 0.71,
+     "images_per_min": 11.1,
+     "warmup_sec": 5.4,
+     "warmup_ram_peak_mib": 10183,
+     "vram_peak_smi_mib": 45623,
+     "vram_peak_server_mib": 44780.0,
+     "ram_peak_mib": 10215,
+     "mem_available_min_mib": 492763,
+     "swap_used_max_mib": 3,
+     "psnr": 19.52,
+     "ssim": 0.7861,
+     "quality_pairs": 8,
+     "identical": 0
+    },
+    "t2i_native": {
+     "size": "1024x1024",
+     "n": 8,
+     "ok": 8,
+     "failed": 0,
+     "oom": 0,
+     "stalled": 0,
+     "sec_mean": 1.85,
+     "sec_min": 1.84,
+     "sec_max": 1.86,
+     "engine_sec_mean": 1.83,
+     "step_sec_mean": 0.24,
+     "images_per_min": 32.45,
+     "warmup_sec": 1.85,
+     "warmup_ram_peak_mib": 10215,
+     "vram_peak_smi_mib": 45623,
+     "vram_peak_server_mib": 44780.0,
+     "ram_peak_mib": 10222,
+     "mem_available_min_mib": 492950,
+     "swap_used_max_mib": 3,
+     "psnr": 22.41,
+     "ssim": 0.8005,
+     "quality_pairs": 8,
+     "identical": 0
+    },
+    "ref": {
+     "size": "1024x1024",
+     "n": 4,
+     "ok": 4,
+     "failed": 0,
+     "oom": 0,
+     "stalled": 0,
+     "sec_mean": 8.84,
+     "sec_min": 8.83,
+     "sec_max": 8.86,
+     "engine_sec_mean": 8.83,
+     "step_sec_mean": 1.137,
+     "images_per_min": 6.78,
+     "warmup_sec": 8.85,
+     "warmup_ram_peak_mib": 10270,
+     "vram_peak_smi_mib": 45963,
+     "vram_peak_server_mib": 45120.0,
+     "ram_peak_mib": 10286,
+     "mem_available_min_mib": 492964,
+     "swap_used_max_mib": 3,
+     "psnr": 32.8,
+     "ssim": 0.976,
+     "quality_pairs": 4,
+     "identical": 0
+    },
+    "ref2": {
+     "size": "1024x1024",
+     "n": 2,
+     "ok": 2,
+     "failed": 0,
+     "oom": 0,
+     "stalled": 0,
+     "sec_mean": 12.59,
+     "sec_min": 12.59,
+     "sec_max": 12.6,
+     "engine_sec_mean": 12.57,
+     "step_sec_mean": 1.59,
+     "images_per_min": 4.76,
+     "warmup_sec": 12.64,
+     "warmup_ram_peak_mib": 10389,
+     "vram_peak_smi_mib": 45963,
+     "vram_peak_server_mib": 45120.0,
+     "ram_peak_mib": 10393,
+     "mem_available_min_mib": 492913,
+     "swap_used_max_mib": 3,
+     "psnr": 30.69,
+     "ssim": 0.9634,
+     "quality_pairs": 2,
+     "identical": 0
+    }
+   }
+  },
+  {
+   "quant": "IQ4_XS",
+   "te_quant": "Q8_0",
+   "offload": "none",
+   "state": "ready",
+   "load_sec": 56.0,
+   "ram_source": "cgroup",
+   "before": {
+    "ram_mib": 18,
+    "settle_sec": 0.0,
+    "settled": true
+   },
+   "load": {
+    "vram_peak_smi_mib": 62105,
+    "ram_peak_mib": 10119,
+    "mem_available_min_mib": 492455,
+    "swap_used_max_mib": 3
+   },
+   "text": {
+    "describe": {
+     "label": "説明文（画像 1 枚・200 トークンまで）",
+     "records": [
+      {
+       "ok": true,
+       "sec": 33.9,
+       "server_sec": 33.89,
+       "prompt_tokens": 1043,
+       "completion_tokens": 200,
+       "sec_per_token": 0.169,
+       "resident_layers": 0,
+       "text": "この画像は、自然光が差し込む静かな室内で撮影された、一つの赤いリンゴのクローズアップ写真です。\n\n---\n\n### **主な被写体：リンゴ**\n- **色**：鮮やかな赤色が主で、表面には黄色やオレンジがかったストライプやグラデーションが見られます。特にリンゴの上部（茎の周囲）に黄色みが強く、熟した印象を与えます。\n- **質感**：皮は滑らかで、微細な斑点（ドット状の小さな点）が全体に散らばっており、リアルな果物の質感を表現しています。表面は光沢があり、柔らかい光を反射して輝いています。\n- **形状**：丸みを帯びた典型的なリンゴの形をしており、やや上部が細くなっています。茎の部分",
+       "vram_peak_smi_mib": 51713,
+       "ram_peak_mib": 10330,
+       "mem_available_min_mib": 492986,
+       "swap_used_max_mib": 3
+      },
+      {
+       "ok": true,
+       "sec": 33.8,
+       "server_sec": 33.8,
+       "prompt_tokens": 1043,
+       "completion_tokens": 200,
+       "sec_per_token": 0.169,
+       "resident_layers": 0,
+       "text": "この画像は、自然光が差し込む静かな室内で撮影された、一つの赤いリンゴのクローズアップ写真です。\n\n---\n\n### **主な被写体：リンゴ**\n- **色**：鮮やかな赤色が主で、表面には黄色やオレンジがかったストライプやグラデーションが見られます。特にリンゴの上部（茎の周囲）に黄色みが強く、熟した印象を与えます。\n- **質感**：皮は滑らかで、微細な斑点（ドット状の小さな点）が全体に散らばっており、リアルな果物の質感を表現しています。表面は光沢があり、柔らかい光を反射して輝いています。\n- **形状**：丸みを帯びた典型的なリンゴの形をしており、やや上部が細くなっています。茎の部分",
+       "vram_peak_smi_mib": 51613,
+       "ram_peak_mib": 9986,
+       "mem_available_min_mib": 493303,
+       "swap_used_max_mib": 3
+      }
+     ]
+    },
+    "translate": {
+     "label": "翻訳（日本語→英語）",
+     "records": [
+      {
+       "ok": true,
+       "sec": 6.13,
+       "server_sec": 6.13,
+       "prompt_tokens": 142,
+       "completion_tokens": 14,
+       "sec_per_token": 0.438,
+       "resident_layers": 0,
+       "text": "Twilight in a Kyoto alley, cobblestone path and lanterns",
+       "vram_peak_smi_mib": 50643,
+       "ram_peak_mib": 10302,
+       "mem_available_min_mib": 493011,
+       "swap_used_max_mib": 3
+      },
+      {
+       "ok": true,
+       "sec": 6.12,
+       "server_sec": 6.12,
+       "prompt_tokens": 142,
+       "completion_tokens": 14,
+       "sec_per_token": 0.437,
+       "resident_layers": 0,
+       "text": "Twilight in a Kyoto alley, cobblestone path and lanterns",
+       "vram_peak_smi_mib": 50643,
+       "ram_peak_mib": 9361,
+       "mem_available_min_mib": 493911,
+       "swap_used_max_mib": 3
+      }
+     ]
+    }
+   },
+   "first_latency_sec": 61.5,
+   "restarts": 0,
+   "log": "logs/serve-20261118-191157.log",
+   "h3_text": true,
+   "sets": [
+    "accuracy:te-fixed",
+    "balance:te-fixed"
+   ],
+   "estimate": {
+    "vram_gib": 50.0,
+    "ram_gib": 15.8,
+    "quality": 20.22
+   },
+   "scores": {
+    "t2i": {
+     "size": "1024x1024",
+     "n": 8,
+     "ok": 8,
+     "failed": 0,
+     "oom": 0,
+     "stalled": 0,
+     "sec_mean": 5.41,
+     "sec_min": 5.33,
+     "sec_max": 5.47,
+     "engine_sec_mean": 5.4,
+     "step_sec_mean": 0.71,
+     "images_per_min": 11.09,
+     "warmup_sec": 5.4,
+     "warmup_ram_peak_mib": 10164,
+     "vram_peak_smi_mib": 43735,
+     "vram_peak_server_mib": 42892.0,
+     "ram_peak_mib": 10205,
+     "mem_available_min_mib": 492529,
+     "swap_used_max_mib": 3,
+     "psnr": 19.18,
+     "ssim": 0.7604,
+     "quality_pairs": 8,
+     "identical": 0
+    },
+    "t2i_native": {
+     "size": "1024x1024",
+     "n": 8,
+     "ok": 8,
+     "failed": 0,
+     "oom": 0,
+     "stalled": 0,
+     "sec_mean": 1.85,
+     "sec_min": 1.83,
+     "sec_max": 1.86,
+     "engine_sec_mean": 1.83,
+     "step_sec_mean": 0.24,
+     "images_per_min": 32.52,
+     "warmup_sec": 1.85,
+     "warmup_ram_peak_mib": 10206,
+     "vram_peak_smi_mib": 43735,
+     "vram_peak_server_mib": 42892.0,
+     "ram_peak_mib": 10208,
+     "mem_available_min_mib": 492874,
+     "swap_used_max_mib": 3,
+     "psnr": 19.9,
+     "ssim": 0.7455,
+     "quality_pairs": 8,
+     "identical": 0
+    },
+    "ref": {
+     "size": "1024x1024",
+     "n": 4,
+     "ok": 4,
+     "failed": 0,
+     "oom": 0,
+     "stalled": 0,
+     "sec_mean": 8.85,
+     "sec_min": 8.84,
+     "sec_max": 8.87,
+     "engine_sec_mean": 8.84,
+     "step_sec_mean": 1.14,
+     "images_per_min": 6.78,
+     "warmup_sec": 8.85,
+     "warmup_ram_peak_mib": 10256,
+     "vram_peak_smi_mib": 44075,
+     "vram_peak_server_mib": 43232.0,
+     "ram_peak_mib": 10268,
+     "mem_available_min_mib": 492914,
+     "swap_used_max_mib": 3,
+     "psnr": 28.35,
+     "ssim": 0.9618,
+     "quality_pairs": 4,
+     "identical": 0
+    },
+    "ref2": {
+     "size": "1024x1024",
+     "n": 2,
+     "ok": 2,
+     "failed": 0,
+     "oom": 0,
+     "stalled": 0,
+     "sec_mean": 12.61,
+     "sec_min": 12.61,
+     "sec_max": 12.62,
+     "engine_sec_mean": 12.59,
+     "step_sec_mean": 1.595,
+     "images_per_min": 4.76,
+     "warmup_sec": 12.65,
+     "warmup_ram_peak_mib": 10367,
+     "vram_peak_smi_mib": 44075,
+     "vram_peak_server_mib": 43232.0,
+     "ram_peak_mib": 10374,
+     "mem_available_min_mib": 492873,
+     "swap_used_max_mib": 3,
+     "psnr": 29.65,
+     "ssim": 0.9539,
+     "quality_pairs": 2,
+     "identical": 0
+    }
+   }
+  },
+  {
+   "quant": "Q4_K_M",
+   "te_quant": "Q4_K_M",
+   "offload": "none",
+   "state": "ready",
+   "load_sec": 51.0,
+   "ram_source": "cgroup",
+   "before": {
+    "ram_mib": 18,
+    "settle_sec": 0.0,
+    "settled": true
+   },
+   "load": {
+    "vram_peak_smi_mib": 37041,
+    "ram_peak_mib": 7706,
+    "mem_available_min_mib": 494631,
+    "swap_used_max_mib": 3
+   },
+   "text": {
+    "describe": {
+     "label": "説明文（画像 1 枚・200 トークンまで）",
+     "records": [
+      {
+       "ok": true,
+       "sec": 33.55,
+       "server_sec": 33.54,
+       "prompt_tokens": 1043,
+       "completion_tokens": 200,
+       "sec_per_token": 0.168,
+       "resident_layers": 0,
+       "text": "この画像は、自然光が差し込む静かな室内で撮影された、一つの赤いリンゴのクローズアップ写真です。以下に、画像の詳細な要素を分解して説明します。\n\n---\n\n### **1. 主体：リンゴ**\n- **色と質感**：リンゴは鮮やかな赤色で、表面は滑らかで光沢があり、自然な光を反射しています。一部に黄色がかったストライプや、細かい白い斑点（果皮の自然な模様）が見られ、リアルな質感を強調しています。\n- **形状**：ほぼ球形で、やや上部がくぼんでおり、茎が生えている部分（果柄）が中心に位置しています。\n- **茎**：短く、茶色で乾燥した質感の茎が、リンゴの頂点からわずかに突き",
+       "vram_peak_smi_mib": 39667,
+       "ram_peak_mib": 7707,
+       "mem_available_min_mib": 495675,
+       "swap_used_max_mib": 3
+      },
+      {
+       "ok": true,
+       "sec": 33.41,
+       "server_sec": 33.41,
+       "prompt_tokens": 1043,
+       "completion_tokens": 200,
+       "sec_per_token": 0.167,
+       "resident_layers": 0,
+       "text": "この画像は、自然光が差し込む静かな室内で撮影された、一つの赤いリンゴのクローズアップ写真です。以下に、画像の詳細な要素を分解して説明します。\n\n---\n\n### **1. 主体：リンゴ**\n- **色と質感**：リンゴは鮮やかな赤色で、表面は滑らかで光沢があり、自然な光を反射しています。一部に黄色がかったストライプや、細かい白い斑点（果皮の自然な模様）が見られ、リアルな質感を強調しています。\n- **形状**：ほぼ球形で、やや上部がくぼんでおり、茎が生えている部分（果柄）が中心に位置しています。\n- **茎**：短く、茶色で乾燥した質感の茎が、リンゴの頂点からわずかに突き",
+       "vram_peak_smi_mib": 39481,
+       "ram_peak_mib": 7879,
+       "mem_available_min_mib": 494805,
+       "swap_used_max_mib": 3
+      }
+     ]
+    },
+    "translate": {
+     "label": "翻訳（日本語→英語）",
+     "records": [
+      {
+       "ok": true,
+       "sec": 4.54,
+       "server_sec": 4.54,
+       "prompt_tokens": 142,
+       "completion_tokens": 14,
+       "sec_per_token": 0.324,
+       "resident_layers": 0,
+       "text": "Twilight in a Kyoto alley, cobblestone path and lanterns",
+       "vram_peak_smi_mib": 38027,
+       "ram_peak_mib": 8219,
+       "mem_available_min_mib": 494563,
+       "swap_used_max_mib": 3
+      },
+      {
+       "ok": true,
+       "sec": 4.48,
+       "server_sec": 4.48,
+       "prompt_tokens": 142,
+       "completion_tokens": 14,
+       "sec_per_token": 0.32,
+       "resident_layers": 0,
+       "text": "Twilight in a Kyoto alley, cobblestone path and lanterns",
+       "vram_peak_smi_mib": 38027,
+       "ram_peak_mib": 7477,
+       "mem_available_min_mib": 495306,
+       "swap_used_max_mib": 3
+      }
+     ]
+    }
+   },
+   "first_latency_sec": 56.5,
+   "restarts": 0,
+   "log": "logs/serve-20261118-190721.log",
+   "h3_text": true,
+   "sets": [
+    "same"
+   ],
+   "estimate": {
+    "vram_gib": 40.7,
+    "ram_gib": 12.9,
+    "quality": 19.87
+   },
+   "scores": {
+    "t2i": {
+     "size": "1024x1024",
+     "n": 8,
+     "ok": 8,
+     "failed": 0,
+     "oom": 0,
+     "stalled": 0,
+     "sec_mean": 5.41,
+     "sec_min": 5.33,
+     "sec_max": 5.45,
+     "engine_sec_mean": 5.39,
+     "step_sec_mean": 0.71,
+     "images_per_min": 11.1,
+     "warmup_sec": 5.41,
+     "warmup_ram_peak_mib": 7215,
+     "vram_peak_smi_mib": 34151,
+     "vram_peak_server_mib": 33308.0,
+     "ram_peak_mib": 7247,
+     "mem_available_min_mib": 495685,
+     "swap_used_max_mib": 3,
+     "psnr": 19.06,
+     "ssim": 0.7732,
+     "quality_pairs": 8,
+     "identical": 0
+    },
+    "t2i_native": {
+     "size": "1024x1024",
+     "n": 8,
+     "ok": 8,
+     "failed": 0,
+     "oom": 0,
+     "stalled": 0,
+     "sec_mean": 1.85,
+     "sec_min": 1.84,
+     "sec_max": 1.86,
+     "engine_sec_mean": 1.83,
+     "step_sec_mean": 0.24,
+     "images_per_min": 32.45,
+     "warmup_sec": 1.85,
+     "warmup_ram_peak_mib": 7247,
+     "vram_peak_smi_mib": 34151,
+     "vram_peak_server_mib": 33308.0,
+     "ram_peak_mib": 7254,
+     "mem_available_min_mib": 496043,
+     "swap_used_max_mib": 3,
+     "psnr": 22.2,
+     "ssim": 0.8013,
+     "quality_pairs": 8,
+     "identical": 0
+    },
+    "ref": {
+     "size": "1024x1024",
+     "n": 4,
+     "ok": 4,
+     "failed": 0,
+     "oom": 0,
+     "stalled": 0,
+     "sec_mean": 8.86,
+     "sec_min": 8.84,
+     "sec_max": 8.89,
+     "engine_sec_mean": 8.84,
+     "step_sec_mean": 1.137,
+     "images_per_min": 6.77,
+     "warmup_sec": 8.86,
+     "warmup_ram_peak_mib": 7301,
+     "vram_peak_smi_mib": 34491,
+     "vram_peak_server_mib": 33648.0,
+     "ram_peak_mib": 7338,
+     "mem_available_min_mib": 495861,
+     "swap_used_max_mib": 3,
+     "psnr": 33.11,
+     "ssim": 0.9768,
+     "quality_pairs": 4,
+     "identical": 0
+    },
+    "ref2": {
+     "size": "1024x1024",
+     "n": 2,
+     "ok": 2,
+     "failed": 0,
+     "oom": 0,
+     "stalled": 0,
+     "sec_mean": 12.65,
+     "sec_min": 12.64,
+     "sec_max": 12.66,
+     "engine_sec_mean": 12.64,
+     "step_sec_mean": 1.59,
+     "images_per_min": 4.74,
+     "warmup_sec": 12.67,
+     "warmup_ram_peak_mib": 7374,
+     "vram_peak_smi_mib": 34943,
+     "vram_peak_server_mib": 34100.0,
+     "ram_peak_mib": 7377,
+     "mem_available_min_mib": 495873,
+     "swap_used_max_mib": 3,
+     "psnr": 30.51,
+     "ssim": 0.9622,
+     "quality_pairs": 2,
+     "identical": 0
+    }
+   }
+  },
+  {
+   "quant": "IQ4_XS",
+   "te_quant": "IQ4_XS",
+   "offload": "none",
+   "state": "ready",
+   "load_sec": 49.0,
+   "ram_source": "cgroup",
+   "before": {
+    "ram_mib": 18,
+    "settle_sec": 0.0,
+    "settled": true
+   },
+   "load": {
+    "vram_peak_smi_mib": 43011,
+    "ram_peak_mib": 9206,
+    "mem_available_min_mib": 494117,
+    "swap_used_max_mib": 3
+   },
+   "text": {
+    "describe": {
+     "label": "説明文（画像 1 枚・200 トークンまで）",
+     "records": [
+      {
+       "ok": true,
+       "sec": 33.49,
+       "server_sec": 33.48,
+       "prompt_tokens": 1043,
+       "completion_tokens": 200,
+       "sec_per_token": 0.167,
+       "resident_layers": 0,
+       "text": "この画像は、自然光が差し込む室内で撮影された、一つの赤いリンゴをクローズアップした静物写真です。\n\n---\n\n### **主な被写体：リンゴ**\n- **色と質感**：リンゴは鮮やかな赤色で、表面は滑らかで光沢があり、自然な光を反射しています。赤色の上に淡い黄色やオレンジ色の縞模様が見られ、熟したリンゴの特徴を示しています。また、皮の表面には細かい白い斑点（ドット）が散りばめられており、リアルな質感を強調しています。\n- **形状**：丸みを帯びた典型的なリンゴの形をしており、上部には短い茶色の茎が残っています。茎の周りの果柄部分はやや緑がかった黄色で、新",
+       "vram_peak_smi_mib": 36309,
+       "ram_peak_mib": 8566,
+       "mem_available_min_mib": 494715,
+       "swap_used_max_mib": 3
+      },
+      {
+       "ok": true,
+       "sec": 33.38,
+       "server_sec": 33.37,
+       "prompt_tokens": 1043,
+       "completion_tokens": 200,
+       "sec_per_token": 0.167,
+       "resident_layers": 0,
+       "text": "この画像は、自然光が差し込む室内で撮影された、一つの赤いリンゴをクローズアップした静物写真です。\n\n---\n\n### **主な被写体：リンゴ**\n- **色と質感**：リンゴは鮮やかな赤色で、表面は滑らかで光沢があり、自然な光を反射しています。赤色の上に淡い黄色やオレンジ色の縞模様が見られ、熟したリンゴの特徴を示しています。また、皮の表面には細かい白い斑点（ドット）が散りばめられており、リアルな質感を強調しています。\n- **形状**：丸みを帯びた典型的なリンゴの形をしており、上部には短い茶色の茎が残っています。茎の周りの果柄部分はやや緑がかった黄色で、新",
+       "vram_peak_smi_mib": 36153,
+       "ram_peak_mib": 7754,
+       "mem_available_min_mib": 494798,
+       "swap_used_max_mib": 3
+      }
+     ]
+    },
+    "translate": {
+     "label": "翻訳（日本語→英語）",
+     "records": [
+      {
+       "ok": true,
+       "sec": 4.43,
+       "server_sec": 4.43,
+       "prompt_tokens": 142,
+       "completion_tokens": 14,
+       "sec_per_token": 0.316,
+       "resident_layers": 0,
+       "text": "Twilight in Kyoto's alley, cobblestone path and lanterns",
+       "vram_peak_smi_mib": 34797,
+       "ram_peak_mib": 8849,
+       "mem_available_min_mib": 493413,
+       "swap_used_max_mib": 3
+      },
+      {
+       "ok": true,
+       "sec": 4.42,
+       "server_sec": 4.42,
+       "prompt_tokens": 142,
+       "completion_tokens": 14,
+       "sec_per_token": 0.316,
+       "resident_layers": 0,
+       "text": "Twilight in Kyoto's alley, cobblestone path and lanterns",
+       "vram_peak_smi_mib": 34797,
+       "ram_peak_mib": 7887,
+       "mem_available_min_mib": 493912,
+       "swap_used_max_mib": 3
+      }
+     ]
+    }
+   },
+   "first_latency_sec": 54.5,
+   "restarts": 0,
+   "log": "logs/serve-20261118-191642.log",
+   "h3_text": true,
+   "sets": [
+    "same"
+   ],
+   "estimate": {
+    "vram_gib": 37.5,
+    "ram_gib": 12.4,
+    "quality": 19.76
+   },
+   "scores": {
+    "t2i": {
+     "size": "1024x1024",
+     "n": 8,
+     "ok": 8,
+     "failed": 0,
+     "oom": 0,
+     "stalled": 0,
+     "sec_mean": 5.42,
+     "sec_min": 5.33,
+     "sec_max": 5.46,
+     "engine_sec_mean": 5.41,
+     "step_sec_mean": 0.711,
+     "images_per_min": 11.08,
+     "warmup_sec": 5.42,
+     "warmup_ram_peak_mib": 7672,
+     "vram_peak_smi_mib": 31423,
+     "vram_peak_server_mib": 30580.0,
+     "ram_peak_mib": 7719,
+     "mem_available_min_mib": 495254,
+     "swap_used_max_mib": 3,
+     "psnr": 18.91,
+     "ssim": 0.7667,
+     "quality_pairs": 8,
+     "identical": 0
+    },
+    "t2i_native": {
+     "size": "1024x1024",
+     "n": 8,
+     "ok": 8,
+     "failed": 0,
+     "oom": 0,
+     "stalled": 0,
+     "sec_mean": 1.85,
+     "sec_min": 1.84,
+     "sec_max": 1.86,
+     "engine_sec_mean": 1.84,
+     "step_sec_mean": 0.24,
+     "images_per_min": 32.45,
+     "warmup_sec": 1.85,
+     "warmup_ram_peak_mib": 7719,
+     "vram_peak_smi_mib": 31423,
+     "vram_peak_server_mib": 30580.0,
+     "ram_peak_mib": 7727,
+     "mem_available_min_mib": 495547,
+     "swap_used_max_mib": 3,
+     "psnr": 18.97,
+     "ssim": 0.7126,
+     "quality_pairs": 8,
+     "identical": 0
+    },
+    "ref": {
+     "size": "1024x1024",
+     "n": 4,
+     "ok": 4,
+     "failed": 0,
+     "oom": 0,
+     "stalled": 0,
+     "sec_mean": 8.87,
+     "sec_min": 8.85,
+     "sec_max": 8.89,
+     "engine_sec_mean": 8.86,
+     "step_sec_mean": 1.137,
+     "images_per_min": 6.77,
+     "warmup_sec": 8.87,
+     "warmup_ram_peak_mib": 7774,
+     "vram_peak_smi_mib": 31763,
+     "vram_peak_server_mib": 30920.0,
+     "ram_peak_mib": 7792,
+     "mem_available_min_mib": 495461,
+     "swap_used_max_mib": 3,
+     "psnr": 28.88,
+     "ssim": 0.9632,
+     "quality_pairs": 4,
+     "identical": 0
+    },
+    "ref2": {
+     "size": "1024x1024",
+     "n": 2,
+     "ok": 2,
+     "failed": 0,
+     "oom": 0,
+     "stalled": 0,
+     "sec_mean": 12.61,
+     "sec_min": 12.6,
+     "sec_max": 12.62,
+     "engine_sec_mean": 12.59,
+     "step_sec_mean": 1.59,
+     "images_per_min": 4.76,
+     "warmup_sec": 12.65,
+     "warmup_ram_peak_mib": 7885,
+     "vram_peak_smi_mib": 32215,
+     "vram_peak_server_mib": 31372.0,
+     "ram_peak_mib": 7888,
+     "mem_available_min_mib": 495380,
+     "swap_used_max_mib": 3,
+     "psnr": 29.58,
+     "ssim": 0.9533,
+     "quality_pairs": 2,
+     "identical": 0
+    }
+   }
+  },
+  {
+   "quant": "BF16",
+   "te_quant": "IQ2_S",
+   "offload": "none",
+   "state": "ready",
+   "load_sec": 61.0,
+   "ram_source": "cgroup",
+   "before": {
+    "ram_mib": 18,
+    "settle_sec": 0.0,
+    "settled": true
+   },
+   "load": {
+    "vram_peak_smi_mib": 55491,
+    "ram_peak_mib": 7773,
+    "mem_available_min_mib": 494867,
+    "swap_used_max_mib": 3
+   },
+   "text": {
+    "describe": {
+     "label": "説明文（画像 1 枚・200 トークンまで）",
+     "records": [
+      {
+       "ok": true,
+       "sec": 32.78,
+       "server_sec": 32.77,
+       "prompt_tokens": 1043,
+       "completion_tokens": 200,
+       "sec_per_token": 0.164,
+       "resident_layers": 0,
+       "text": "この画像は、**赤いリンゴ**が木製のテーブルの上に置かれている、静物写真です。以下に詳細な説明をします。\n\n---\n\n### **1. 主体：赤いリンゴ**\n- **色**: 鮮やかな赤色で、一部に黄色がかった部分（特に茎の周囲）があり、自然な色合いをしています。\n- **表面**: 光沢があり、滑らかで、わずかに細かい斑点（ドット）が見られ、リアルな果物の質感を表現しています。\n- **形状**: 丸みを帯びた典型的なリンゴの形で、上部に短い**茎**が残っています。\n- **光の反射**: リンゴの左側（画像上では右側）に光が当たっており、表面に明るいハイライトが現れ",
+       "vram_peak_smi_mib": 57283,
+       "ram_peak_mib": 6902,
+       "mem_available_min_mib": 496461,
+       "swap_used_max_mib": 3
+      },
+      {
+       "ok": true,
+       "sec": 32.68,
+       "server_sec": 32.68,
+       "prompt_tokens": 1043,
+       "completion_tokens": 200,
+       "sec_per_token": 0.163,
+       "resident_layers": 0,
+       "text": "この画像は、**赤いリンゴ**が木製のテーブルの上に置かれている、静物写真です。以下に詳細な説明をします。\n\n---\n\n### **1. 主体：赤いリンゴ**\n- **色**: 鮮やかな赤色で、一部に黄色がかった部分（特に茎の周囲）があり、自然な色合いをしています。\n- **表面**: 光沢があり、滑らかで、わずかに細かい斑点（ドット）が見られ、リアルな果物の質感を表現しています。\n- **形状**: 丸みを帯びた典型的なリンゴの形で、上部に短い**茎**が残っています。\n- **光の反射**: リンゴの左側（画像上では右側）に光が当たっており、表面に明るいハイライトが現れ",
+       "vram_peak_smi_mib": 57163,
+       "ram_peak_mib": 6300,
+       "mem_available_min_mib": 496315,
+       "swap_used_max_mib": 3
+      }
+     ]
+    },
+    "translate": {
+     "label": "翻訳（日本語→英語）",
+     "records": [
+      {
+       "ok": true,
+       "sec": 3.43,
+       "server_sec": 3.43,
+       "prompt_tokens": 142,
+       "completion_tokens": 14,
+       "sec_per_token": 0.245,
+       "resident_layers": 0,
+       "text": "Twilight in Kyoto's alley, cobblestone path and lanterns",
+       "vram_peak_smi_mib": 55639,
+       "ram_peak_mib": 6907,
+       "mem_available_min_mib": 495455,
+       "swap_used_max_mib": 3
+      },
+      {
+       "ok": true,
+       "sec": 3.33,
+       "server_sec": 3.32,
+       "prompt_tokens": 142,
+       "completion_tokens": 14,
+       "sec_per_token": 0.237,
+       "resident_layers": 0,
+       "text": "Twilight in Kyoto's alley, cobblestone path and lanterns",
+       "vram_peak_smi_mib": 55639,
+       "ram_peak_mib": 6361,
+       "mem_available_min_mib": 496300,
+       "swap_used_max_mib": 3
+      }
+     ]
+    }
+   },
+   "first_latency_sec": 66.1,
+   "restarts": 0,
+   "log": "logs/serve-20261118-182950.log",
+   "h3_text": true,
+   "sets": [
+    "accuracy:dit-fixed",
+    "balance:dit-fixed"
+   ],
+   "estimate": {
+    "vram_gib": 59.6,
+    "ram_gib": 10.9,
+    "quality": 19.49
+   },
+   "scores": {
+    "t2i": {
+     "size": "1024x1024",
+     "n": 8,
+     "ok": 8,
+     "failed": 0,
+     "oom": 0,
+     "stalled": 0,
+     "sec_mean": 4.98,
+     "sec_min": 4.9,
+     "sec_max": 5.03,
+     "engine_sec_mean": 4.96,
+     "step_sec_mean": 0.638,
+     "images_per_min": 12.05,
+     "warmup_sec": 5.0,
+     "warmup_ram_peak_mib": 5877,
+     "vram_peak_smi_mib": 53151,
+     "vram_peak_server_mib": 52308.0,
+     "ram_peak_mib": 5927,
+     "mem_available_min_mib": 497026,
+     "swap_used_max_mib": 3,
+     "psnr": 19.66,
+     "ssim": 0.7969,
+     "quality_pairs": 8,
+     "identical": 0
+    },
+    "t2i_native": {
+     "size": "1024x1024",
+     "n": 8,
+     "ok": 8,
+     "failed": 0,
+     "oom": 0,
+     "stalled": 0,
+     "sec_mean": 1.45,
+     "sec_min": 1.44,
+     "sec_max": 1.46,
+     "engine_sec_mean": 1.44,
+     "step_sec_mean": 0.177,
+     "images_per_min": 41.42,
+     "warmup_sec": 1.45,
+     "warmup_ram_peak_mib": 5928,
+     "vram_peak_smi_mib": 53151,
+     "vram_peak_server_mib": 52308.0,
+     "ram_peak_mib": 5931,
+     "mem_available_min_mib": 497193,
+     "swap_used_max_mib": 3,
+     "psnr": 20.13,
+     "ssim": 0.7795,
+     "quality_pairs": 8,
+     "identical": 0
+    },
+    "ref": {
+     "size": "1024x1024",
+     "n": 4,
+     "ok": 4,
+     "failed": 0,
+     "oom": 0,
+     "stalled": 0,
+     "sec_mean": 8.42,
+     "sec_min": 8.39,
+     "sec_max": 8.44,
+     "engine_sec_mean": 8.4,
+     "step_sec_mean": 1.04,
+     "images_per_min": 7.13,
+     "warmup_sec": 8.41,
+     "warmup_ram_peak_mib": 5981,
+     "vram_peak_smi_mib": 53851,
+     "vram_peak_server_mib": 53008.0,
+     "ram_peak_mib": 6016,
+     "mem_available_min_mib": 497241,
+     "swap_used_max_mib": 3,
+     "psnr": 36.08,
+     "ssim": 0.9896,
+     "quality_pairs": 4,
+     "identical": 0
+    },
+    "ref2": {
+     "size": "1024x1024",
+     "n": 2,
+     "ok": 2,
+     "failed": 0,
+     "oom": 0,
+     "stalled": 0,
+     "sec_mean": 12.22,
+     "sec_min": 12.21,
+     "sec_max": 12.23,
+     "engine_sec_mean": 12.21,
+     "step_sec_mean": 1.48,
+     "images_per_min": 4.91,
+     "warmup_sec": 12.24,
+     "warmup_ram_peak_mib": 6052,
+     "vram_peak_smi_mib": 54283,
+     "vram_peak_server_mib": 53440.0,
+     "ram_peak_mib": 6055,
+     "mem_available_min_mib": 497167,
+     "swap_used_max_mib": 3,
+     "psnr": 37.99,
+     "ssim": 0.9896,
+     "quality_pairs": 2,
+     "identical": 0
+    }
+   }
+  },
+  {
+   "quant": "BF16",
+   "te_quant": "IQ2_XS",
+   "offload": "none",
+   "state": "ready",
+   "load_sec": 54.0,
+   "ram_source": "cgroup",
+   "before": {
+    "ram_mib": 18,
+    "settle_sec": 0.0,
+    "settled": true
+   },
+   "load": {
+    "vram_peak_smi_mib": 55031,
+    "ram_peak_mib": 7997,
+    "mem_available_min_mib": 494888,
+    "swap_used_max_mib": 3
+   },
+   "text": {
+    "describe": {
+     "label": "説明文（画像 1 枚・200 トークンまで）",
+     "records": [
+      {
+       "ok": true,
+       "sec": 31.71,
+       "server_sec": 31.7,
+       "prompt_tokens": 1043,
+       "completion_tokens": 200,
+       "sec_per_token": 0.159,
+       "resident_layers": 0,
+       "text": "この画像は、シンプルで洗練された構図で、赤いリンゴが中心に配置された静物写真です。以下に詳細な説明をします。\n\n---\n\n### **1. 主体：赤いリンゴ**\n- **色と質感**：リンゴは鮮やかな赤色で、表面には微細な斑点（ドット）が見られ、自然な果実の質感を表現しています。光の反射により、表面に滑らかな光沢があり、リアルな立体感を生み出しています。\n- **形状**：丸みを帯びた典型的なリンゴの形状で、上部に短い茶色の茎が残っています。茎の根元は緑がかった黄色の部分（萼）がわずかに見え、自然な収穫状態を示しています。\n- **サイズ感**：中程度の大きさで、",
+       "vram_peak_smi_mib": 56759,
+       "ram_peak_mib": 6548,
+       "mem_available_min_mib": 496765,
+       "swap_used_max_mib": 3
+      },
+      {
+       "ok": true,
+       "sec": 31.52,
+       "server_sec": 31.51,
+       "prompt_tokens": 1043,
+       "completion_tokens": 200,
+       "sec_per_token": 0.158,
+       "resident_layers": 0,
+       "text": "この画像は、シンプルで洗練された構図で、赤いリンゴが中心に配置された静物写真です。以下に詳細な説明をします。\n\n---\n\n### **1. 主体：赤いリンゴ**\n- **色と質感**：リンゴは鮮やかな赤色で、表面には微細な斑点（ドット）が見られ、自然な果実の質感を表現しています。光の反射により、表面に滑らかな光沢があり、リアルな立体感を生み出しています。\n- **形状**：丸みを帯びた典型的なリンゴの形状で、上部に短い茶色の茎が残っています。茎の根元は緑がかった黄色の部分（萼）がわずかに見え、自然な収穫状態を示しています。\n- **サイズ感**：中程度の大きさで、",
+       "vram_peak_smi_mib": 56677,
+       "ram_peak_mib": 6316,
+       "mem_available_min_mib": 496502,
+       "swap_used_max_mib": 3
+      }
+     ]
+    },
+    "translate": {
+     "label": "翻訳（日本語→英語）",
+     "records": [
+      {
+       "ok": true,
+       "sec": 3.09,
+       "server_sec": 3.09,
+       "prompt_tokens": 142,
+       "completion_tokens": 13,
+       "sec_per_token": 0.238,
+       "resident_layers": 0,
+       "text": "Twilight in Kyoto's alley, cobblestone and lanterns",
+       "vram_peak_smi_mib": 55169,
+       "ram_peak_mib": 6644,
+       "mem_available_min_mib": 495553,
+       "swap_used_max_mib": 3
+      },
+      {
+       "ok": true,
+       "sec": 3.07,
+       "server_sec": 3.06,
+       "prompt_tokens": 142,
+       "completion_tokens": 13,
+       "sec_per_token": 0.235,
+       "resident_layers": 0,
+       "text": "Twilight in Kyoto's alley, cobblestone and lanterns",
+       "vram_peak_smi_mib": 55169,
+       "ram_peak_mib": 6392,
+       "mem_available_min_mib": 495919,
+       "swap_used_max_mib": 3
+      }
+     ]
+    }
+   },
+   "first_latency_sec": 59.1,
+   "restarts": 0,
+   "log": "logs/serve-20261118-183421.log",
+   "h3_text": true,
+   "sets": [
+    "accuracy:dit-fixed",
+    "balance:dit-fixed"
+   ],
+   "estimate": {
+    "vram_gib": 59.2,
+    "ram_gib": 10.9,
+    "quality": 18.87
+   },
+   "scores": {
+    "t2i": {
+     "size": "1024x1024",
+     "n": 8,
+     "ok": 8,
+     "failed": 0,
+     "oom": 0,
+     "stalled": 0,
+     "sec_mean": 4.98,
+     "sec_min": 4.91,
+     "sec_max": 5.04,
+     "engine_sec_mean": 4.97,
+     "step_sec_mean": 0.638,
+     "images_per_min": 12.04,
+     "warmup_sec": 4.99,
+     "warmup_ram_peak_mib": 6008,
+     "vram_peak_smi_mib": 52719,
+     "vram_peak_server_mib": 51876.0,
+     "ram_peak_mib": 6040,
+     "mem_available_min_mib": 496042,
+     "swap_used_max_mib": 3,
+     "psnr": 18.9,
+     "ssim": 0.7665,
+     "quality_pairs": 8,
+     "identical": 0
+    },
+    "t2i_native": {
+     "size": "1024x1024",
+     "n": 8,
+     "ok": 8,
+     "failed": 0,
+     "oom": 0,
+     "stalled": 0,
+     "sec_mean": 1.44,
+     "sec_min": 1.43,
+     "sec_max": 1.46,
+     "engine_sec_mean": 1.43,
+     "step_sec_mean": 0.177,
+     "images_per_min": 41.63,
+     "warmup_sec": 1.45,
+     "warmup_ram_peak_mib": 6040,
+     "vram_peak_smi_mib": 52719,
+     "vram_peak_server_mib": 51876.0,
+     "ram_peak_mib": 6048,
+     "mem_available_min_mib": 496636,
+     "swap_used_max_mib": 3,
+     "psnr": 20.21,
+     "ssim": 0.7742,
+     "quality_pairs": 8,
+     "identical": 0
+    },
+    "ref": {
+     "size": "1024x1024",
+     "n": 4,
+     "ok": 4,
+     "failed": 0,
+     "oom": 0,
+     "stalled": 0,
+     "sec_mean": 8.41,
+     "sec_min": 8.39,
+     "sec_max": 8.42,
+     "engine_sec_mean": 8.39,
+     "step_sec_mean": 1.04,
+     "images_per_min": 7.14,
+     "warmup_sec": 8.41,
+     "warmup_ram_peak_mib": 6095,
+     "vram_peak_smi_mib": 53419,
+     "vram_peak_server_mib": 52576.0,
+     "ram_peak_mib": 6131,
+     "mem_available_min_mib": 496816,
+     "swap_used_max_mib": 3,
+     "psnr": 36.0,
+     "ssim": 0.9899,
+     "quality_pairs": 4,
+     "identical": 0
+    },
+    "ref2": {
+     "size": "1024x1024",
+     "n": 2,
+     "ok": 2,
+     "failed": 0,
+     "oom": 0,
+     "stalled": 0,
+     "sec_mean": 12.22,
+     "sec_min": 12.21,
+     "sec_max": 12.23,
+     "engine_sec_mean": 12.2,
+     "step_sec_mean": 1.48,
+     "images_per_min": 4.91,
+     "warmup_sec": 12.24,
+     "warmup_ram_peak_mib": 6167,
+     "vram_peak_smi_mib": 53851,
+     "vram_peak_server_mib": 53008.0,
+     "ram_peak_mib": 6171,
+     "mem_available_min_mib": 497050,
+     "swap_used_max_mib": 3,
+     "psnr": 37.97,
+     "ssim": 0.99,
+     "quality_pairs": 2,
+     "identical": 0
+    }
+   }
+  },
+  {
+   "quant": "IQ3_S",
+   "te_quant": "Q8_0",
+   "offload": "none",
+   "state": "ready",
+   "load_sec": 55.0,
+   "ram_source": "cgroup",
+   "before": {
+    "ram_mib": 18,
+    "settle_sec": 0.0,
+    "settled": true
+   },
+   "load": {
+    "vram_peak_smi_mib": 58561,
+    "ram_peak_mib": 10164,
+    "mem_available_min_mib": 491807,
+    "swap_used_max_mib": 3
+   },
+   "text": {
+    "describe": {
+     "label": "説明文（画像 1 枚・200 トークンまで）",
+     "records": [
+      {
+       "ok": true,
+       "sec": 33.91,
+       "server_sec": 33.9,
+       "prompt_tokens": 1043,
+       "completion_tokens": 200,
+       "sec_per_token": 0.169,
+       "resident_layers": 0,
+       "text": "この画像は、自然光が差し込む静かな室内で撮影された、一つの赤いリンゴのクローズアップ写真です。\n\n---\n\n### **主な被写体：リンゴ**\n- **色**：鮮やかな赤色が主で、表面には黄色やオレンジがかったストライプやグラデーションが見られます。特にリンゴの上部（茎の周囲）に黄色みが強く、熟した印象を与えます。\n- **質感**：皮は滑らかで、微細な斑点（ドット状の小さな点）が全体に散らばっており、リアルな果物の質感を表現しています。表面は光沢があり、柔らかい光を反射して輝いています。\n- **形状**：丸みを帯びた典型的なリンゴの形をしており、やや上部が細くなっています。茎の部分",
+       "vram_peak_smi_mib": 49821,
+       "ram_peak_mib": 9228,
+       "mem_available_min_mib": 494027,
+       "swap_used_max_mib": 3
+      },
+      {
+       "ok": true,
+       "sec": 33.81,
+       "server_sec": 33.8,
+       "prompt_tokens": 1043,
+       "completion_tokens": 200,
+       "sec_per_token": 0.169,
+       "resident_layers": 0,
+       "text": "この画像は、自然光が差し込む静かな室内で撮影された、一つの赤いリンゴのクローズアップ写真です。\n\n---\n\n### **主な被写体：リンゴ**\n- **色**：鮮やかな赤色が主で、表面には黄色やオレンジがかったストライプやグラデーションが見られます。特にリンゴの上部（茎の周囲）に黄色みが強く、熟した印象を与えます。\n- **質感**：皮は滑らかで、微細な斑点（ドット状の小さな点）が全体に散らばっており、リアルな果物の質感を表現しています。表面は光沢があり、柔らかい光を反射して輝いています。\n- **形状**：丸みを帯びた典型的なリンゴの形をしており、やや上部が細くなっています。茎の部分",
+       "vram_peak_smi_mib": 49721,
+       "ram_peak_mib": 10356,
+       "mem_available_min_mib": 492896,
+       "swap_used_max_mib": 3
+      }
+     ]
+    },
+    "translate": {
+     "label": "翻訳（日本語→英語）",
+     "records": [
+      {
+       "ok": true,
+       "sec": 6.16,
+       "server_sec": 6.16,
+       "prompt_tokens": 142,
+       "completion_tokens": 14,
+       "sec_per_token": 0.44,
+       "resident_layers": 0,
+       "text": "Twilight in a Kyoto alley, cobblestone path and lanterns",
+       "vram_peak_smi_mib": 48751,
+       "ram_peak_mib": 9950,
+       "mem_available_min_mib": 492655,
+       "swap_used_max_mib": 3
+      },
+      {
+       "ok": true,
+       "sec": 6.14,
+       "server_sec": 6.14,
+       "prompt_tokens": 142,
+       "completion_tokens": 14,
+       "sec_per_token": 0.439,
+       "resident_layers": 0,
+       "text": "Twilight in a Kyoto alley, cobblestone path and lanterns",
+       "vram_peak_smi_mib": 48751,
+       "ram_peak_mib": 10236,
+       "mem_available_min_mib": 492372,
+       "swap_used_max_mib": 3
+      }
+     ]
+    }
+   },
+   "first_latency_sec": 60.6,
+   "restarts": 0,
+   "log": "logs/serve-20261118-192115.log",
+   "h3_text": true,
+   "sets": [
+    "accuracy:te-fixed",
+    "balance:te-fixed"
+   ],
+   "estimate": {
+    "vram_gib": 48.1,
+    "ram_gib": 15.8,
+    "quality": 17.4
+   },
+   "scores": {
+    "t2i": {
+     "size": "1024x1024",
+     "n": 8,
+     "ok": 8,
+     "failed": 0,
+     "oom": 0,
+     "stalled": 0,
+     "sec_mean": 5.55,
+     "sec_min": 5.46,
+     "sec_max": 5.6,
+     "engine_sec_mean": 5.54,
+     "step_sec_mean": 0.72,
+     "images_per_min": 10.81,
+     "warmup_sec": 5.53,
+     "warmup_ram_peak_mib": 10209,
+     "vram_peak_smi_mib": 41843,
+     "vram_peak_server_mib": 41000.0,
+     "ram_peak_mib": 10241,
+     "mem_available_min_mib": 492631,
+     "swap_used_max_mib": 3,
+     "psnr": 16.33,
+     "ssim": 0.6651,
+     "quality_pairs": 8,
+     "identical": 0
+    },
+    "t2i_native": {
+     "size": "1024x1024",
+     "n": 8,
+     "ok": 8,
+     "failed": 0,
+     "oom": 0,
+     "stalled": 0,
+     "sec_mean": 2.0,
+     "sec_min": 1.99,
+     "sec_max": 2.02,
+     "engine_sec_mean": 1.99,
+     "step_sec_mean": 0.257,
+     "images_per_min": 29.93,
+     "warmup_sec": 2.01,
+     "warmup_ram_peak_mib": 10241,
+     "vram_peak_smi_mib": 41843,
+     "vram_peak_server_mib": 41000.0,
+     "ram_peak_mib": 10248,
+     "mem_available_min_mib": 492898,
+     "swap_used_max_mib": 3,
+     "psnr": 17.85,
+     "ssim": 0.6808,
+     "quality_pairs": 8,
+     "identical": 0
+    },
+    "ref": {
+     "size": "1024x1024",
+     "n": 4,
+     "ok": 4,
+     "failed": 0,
+     "oom": 0,
+     "stalled": 0,
+     "sec_mean": 8.99,
+     "sec_min": 8.97,
+     "sec_max": 9.0,
+     "engine_sec_mean": 8.98,
+     "step_sec_mean": 1.123,
+     "images_per_min": 6.68,
+     "warmup_sec": 9.0,
+     "warmup_ram_peak_mib": 10296,
+     "vram_peak_smi_mib": 42183,
+     "vram_peak_server_mib": 41340.0,
+     "ram_peak_mib": 10312,
+     "mem_available_min_mib": 492877,
+     "swap_used_max_mib": 3,
+     "psnr": 27.73,
+     "ssim": 0.9444,
+     "quality_pairs": 4,
+     "identical": 0
+    },
+    "ref2": {
+     "size": "1024x1024",
+     "n": 2,
+     "ok": 2,
+     "failed": 0,
+     "oom": 0,
+     "stalled": 0,
+     "sec_mean": 12.73,
+     "sec_min": 12.72,
+     "sec_max": 12.73,
+     "engine_sec_mean": 12.71,
+     "step_sec_mean": 1.565,
+     "images_per_min": 4.72,
+     "warmup_sec": 12.77,
+     "warmup_ram_peak_mib": 10396,
+     "vram_peak_smi_mib": 42183,
+     "vram_peak_server_mib": 41340.0,
+     "ram_peak_mib": 10399,
+     "mem_available_min_mib": 492905,
+     "swap_used_max_mib": 3,
+     "psnr": 26.21,
+     "ssim": 0.9061,
+     "quality_pairs": 2,
+     "identical": 0
+    }
+   }
+  },
+  {
+   "quant": "IQ3_XXS",
+   "te_quant": "Q8_0",
+   "offload": "none",
+   "state": "ready",
+   "load_sec": 54.0,
+   "ram_source": "cgroup",
+   "before": {
+    "ram_mib": 18,
+    "settle_sec": 0.0,
+    "settled": true
+   },
+   "load": {
+    "vram_peak_smi_mib": 57625,
+    "ram_peak_mib": 11204,
+    "mem_available_min_mib": 491242,
+    "swap_used_max_mib": 3
+   },
+   "text": {
+    "describe": {
+     "label": "説明文（画像 1 枚・200 トークンまで）",
+     "records": [
+      {
+       "ok": true,
+       "sec": 33.96,
+       "server_sec": 33.95,
+       "prompt_tokens": 1043,
+       "completion_tokens": 200,
+       "sec_per_token": 0.17,
+       "resident_layers": 0,
+       "text": "この画像は、自然光が差し込む静かな室内で撮影された、一つの赤いリンゴのクローズアップ写真です。\n\n---\n\n### **主な被写体：リンゴ**\n- **色**：鮮やかな赤色が主で、表面には黄色やオレンジがかったストライプやグラデーションが見られます。特にリンゴの上部（茎の周囲）に黄色みが強く、熟した印象を与えます。\n- **質感**：皮は滑らかで、微細な斑点（ドット状の小さな点）が全体に散らばっており、リアルな果物の質感を表現しています。表面は光沢があり、柔らかい光を反射して輝いています。\n- **形状**：丸みを帯びた典型的なリンゴの形をしており、やや上部が細くなっています。茎の部分",
+       "vram_peak_smi_mib": 49073,
+       "ram_peak_mib": 9702,
+       "mem_available_min_mib": 493590,
+       "swap_used_max_mib": 3
+      },
+      {
+       "ok": true,
+       "sec": 33.81,
+       "server_sec": 33.8,
+       "prompt_tokens": 1043,
+       "completion_tokens": 200,
+       "sec_per_token": 0.169,
+       "resident_layers": 0,
+       "text": "この画像は、自然光が差し込む静かな室内で撮影された、一つの赤いリンゴのクローズアップ写真です。\n\n---\n\n### **主な被写体：リンゴ**\n- **色**：鮮やかな赤色が主で、表面には黄色やオレンジがかったストライプやグラデーションが見られます。特にリンゴの上部（茎の周囲）に黄色みが強く、熟した印象を与えます。\n- **質感**：皮は滑らかで、微細な斑点（ドット状の小さな点）が全体に散らばっており、リアルな果物の質感を表現しています。表面は光沢があり、柔らかい光を反射して輝いています。\n- **形状**：丸みを帯びた典型的なリンゴの形をしており、やや上部が細くなっています。茎の部分",
+       "vram_peak_smi_mib": 48973,
+       "ram_peak_mib": 10218,
+       "mem_available_min_mib": 492420,
+       "swap_used_max_mib": 3
+      }
+     ]
+    },
+    "translate": {
+     "label": "翻訳（日本語→英語）",
+     "records": [
+      {
+       "ok": true,
+       "sec": 6.15,
+       "server_sec": 6.15,
+       "prompt_tokens": 142,
+       "completion_tokens": 14,
+       "sec_per_token": 0.439,
+       "resident_layers": 0,
+       "text": "Twilight in a Kyoto alley, cobblestone path and lanterns",
+       "vram_peak_smi_mib": 48003,
+       "ram_peak_mib": 9189,
+       "mem_available_min_mib": 493500,
+       "swap_used_max_mib": 3
+      },
+      {
+       "ok": true,
+       "sec": 6.12,
+       "server_sec": 6.12,
+       "prompt_tokens": 142,
+       "completion_tokens": 14,
+       "sec_per_token": 0.437,
+       "resident_layers": 0,
+       "text": "Twilight in a Kyoto alley, cobblestone path and lanterns",
+       "vram_peak_smi_mib": 48003,
+       "ram_peak_mib": 10355,
+       "mem_available_min_mib": 492204,
+       "swap_used_max_mib": 3
+      }
+     ]
+    }
+   },
+   "first_latency_sec": 59.5,
+   "restarts": 0,
+   "log": "logs/serve-20261118-193055.log",
+   "h3_text": true,
+   "sets": [
+    "accuracy:te-fixed",
+    "balance:te-fixed"
+   ],
+   "estimate": {
+    "vram_gib": 47.3,
+    "ram_gib": 15.8,
+    "quality": 16.88
+   },
+   "scores": {
+    "t2i": {
+     "size": "1024x1024",
+     "n": 8,
+     "ok": 8,
+     "failed": 0,
+     "oom": 0,
+     "stalled": 0,
+     "sec_mean": 5.41,
+     "sec_min": 5.32,
+     "sec_max": 5.45,
+     "engine_sec_mean": 5.39,
+     "step_sec_mean": 0.71,
+     "images_per_min": 11.1,
+     "warmup_sec": 5.4,
+     "warmup_ram_peak_mib": 10208,
+     "vram_peak_smi_mib": 41095,
+     "vram_peak_server_mib": 40252.0,
+     "ram_peak_mib": 10240,
+     "mem_available_min_mib": 492363,
+     "swap_used_max_mib": 3,
+     "psnr": 14.73,
+     "ssim": 0.5542,
+     "quality_pairs": 8,
+     "identical": 0
+    },
+    "t2i_native": {
+     "size": "1024x1024",
+     "n": 8,
+     "ok": 8,
+     "failed": 0,
+     "oom": 0,
+     "stalled": 0,
+     "sec_mean": 1.84,
+     "sec_min": 1.83,
+     "sec_max": 1.85,
+     "engine_sec_mean": 1.83,
+     "step_sec_mean": 0.239,
+     "images_per_min": 32.63,
+     "warmup_sec": 1.84,
+     "warmup_ram_peak_mib": 10243,
+     "vram_peak_smi_mib": 41095,
+     "vram_peak_server_mib": 40252.0,
+     "ram_peak_mib": 10248,
+     "mem_available_min_mib": 492636,
+     "swap_used_max_mib": 3,
+     "psnr": 17.31,
+     "ssim": 0.6215,
+     "quality_pairs": 8,
+     "identical": 0
+    },
+    "ref": {
+     "size": "1024x1024",
+     "n": 4,
+     "ok": 4,
+     "failed": 0,
+     "oom": 0,
+     "stalled": 0,
+     "sec_mean": 8.84,
+     "sec_min": 8.82,
+     "sec_max": 8.86,
+     "engine_sec_mean": 8.83,
+     "step_sec_mean": 1.137,
+     "images_per_min": 6.79,
+     "warmup_sec": 8.86,
+     "warmup_ram_peak_mib": 10296,
+     "vram_peak_smi_mib": 41435,
+     "vram_peak_server_mib": 40592.0,
+     "ram_peak_mib": 10308,
+     "mem_available_min_mib": 492762,
+     "swap_used_max_mib": 3,
+     "psnr": 24.14,
+     "ssim": 0.888,
+     "quality_pairs": 4,
+     "identical": 0
+    },
+    "ref2": {
+     "size": "1024x1024",
+     "n": 2,
+     "ok": 2,
+     "failed": 0,
+     "oom": 0,
+     "stalled": 0,
+     "sec_mean": 12.61,
+     "sec_min": 12.6,
+     "sec_max": 12.61,
+     "engine_sec_mean": 12.59,
+     "step_sec_mean": 1.59,
+     "images_per_min": 4.76,
+     "warmup_sec": 12.63,
+     "warmup_ram_peak_mib": 10391,
+     "vram_peak_smi_mib": 41435,
+     "vram_peak_server_mib": 40592.0,
+     "ram_peak_mib": 10399,
+     "mem_available_min_mib": 492793,
+     "swap_used_max_mib": 3,
+     "psnr": 23.15,
+     "ssim": 0.8243,
+     "quality_pairs": 2,
+     "identical": 0
+    }
+   }
+  },
+  {
+   "quant": "IQ3_S",
+   "te_quant": "IQ3_S",
+   "offload": "none",
+   "state": "ready",
+   "load_sec": 49.0,
+   "ram_source": "cgroup",
+   "before": {
+    "ram_mib": 18,
+    "settle_sec": 0.0,
+    "settled": true
+   },
+   "load": {
+    "vram_peak_smi_mib": 35579,
+    "ram_peak_mib": 6785,
+    "mem_available_min_mib": 495636,
+    "swap_used_max_mib": 3
+   },
+   "text": {
+    "describe": {
+     "label": "説明文（画像 1 枚・200 トークンまで）",
+     "records": [
+      {
+       "ok": true,
+       "sec": 40.6,
+       "server_sec": 40.59,
+       "prompt_tokens": 1043,
+       "completion_tokens": 200,
+       "sec_per_token": 0.203,
+       "resident_layers": 0,
+       "text": "この画像は、自然光が差し込む静かな室内で撮影された、一つの赤いリンゴのクローズアップ写真です。以下に画像の詳細な要素を分解して説明します。\n\n---\n\n### 1. **主な被写体：リンゴ**\n- **色と質感**：リンゴは鮮やかな赤色で、表面にはわずかな黄色や緑が混じったストライプ模様が見られます。これは「ジョナゴールド」や「フジ」など、赤みが強い品種の特徴です。皮は滑らかで、微細な斑点（ドット）が散在しており、自然な質感を強調しています。\n- **光沢**：表面には柔らかな光が反射しており、特に左上側に明るいハイライトが見られます。これは自然光（おそらく窓からの光）が当",
+       "vram_peak_smi_mib": 31167,
+       "ram_peak_mib": 7917,
+       "mem_available_min_mib": 495447,
+       "swap_used_max_mib": 3
+      },
+      {
+       "ok": true,
+       "sec": 40.46,
+       "server_sec": 40.46,
+       "prompt_tokens": 1043,
+       "completion_tokens": 200,
+       "sec_per_token": 0.202,
+       "resident_layers": 0,
+       "text": "この画像は、自然光が差し込む静かな室内で撮影された、一つの赤いリンゴのクローズアップ写真です。以下に画像の詳細な要素を分解して説明します。\n\n---\n\n### 1. **主な被写体：リンゴ**\n- **色と質感**：リンゴは鮮やかな赤色で、表面にはわずかな黄色や緑が混じったストライプ模様が見られます。これは「ジョナゴールド」や「フジ」など、赤みが強い品種の特徴です。皮は滑らかで、微細な斑点（ドット）が散在しており、自然な質感を強調しています。\n- **光沢**：表面には柔らかな光が反射しており、特に左上側に明るいハイライトが見られます。これは自然光（おそらく窓からの光）が当",
+       "vram_peak_smi_mib": 31007,
+       "ram_peak_mib": 7550,
+       "mem_available_min_mib": 495263,
+       "swap_used_max_mib": 3
+      }
+     ]
+    },
+    "translate": {
+     "label": "翻訳（日本語→英語）",
+     "records": [
+      {
+       "ok": true,
+       "sec": 4.22,
+       "server_sec": 4.21,
+       "prompt_tokens": 142,
+       "completion_tokens": 12,
+       "sec_per_token": 0.351,
+       "resident_layers": 0,
+       "text": "Twilight alley in Kyoto, cobblestones and lanterns",
+       "vram_peak_smi_mib": 29593,
+       "ram_peak_mib": 7387,
+       "mem_available_min_mib": 494715,
+       "swap_used_max_mib": 3
+      },
+      {
+       "ok": true,
+       "sec": 4.17,
+       "server_sec": 4.17,
+       "prompt_tokens": 142,
+       "completion_tokens": 12,
+       "sec_per_token": 0.347,
+       "resident_layers": 0,
+       "text": "Twilight alley in Kyoto, cobblestones and lanterns",
+       "vram_peak_smi_mib": 29593,
+       "ram_peak_mib": 7456,
+       "mem_available_min_mib": 494078,
+       "swap_used_max_mib": 3
+      }
+     ]
+    }
+   },
+   "first_latency_sec": 54.6,
+   "restarts": 0,
+   "log": "logs/serve-20261118-192603.log",
+   "h3_text": true,
+   "sets": [
+    "same"
+   ],
+   "estimate": {
+    "vram_gib": 33.2,
+    "ram_gib": 11.7,
+    "quality": 16.75
+   },
+   "scores": {
+    "t2i": {
+     "size": "1024x1024",
+     "n": 8,
+     "ok": 8,
+     "failed": 0,
+     "oom": 0,
+     "stalled": 0,
+     "sec_mean": 5.58,
+     "sec_min": 5.49,
+     "sec_max": 5.63,
+     "engine_sec_mean": 5.56,
+     "step_sec_mean": 0.72,
+     "images_per_min": 10.76,
+     "warmup_sec": 5.57,
+     "warmup_ram_peak_mib": 6830,
+     "vram_peak_smi_mib": 26915,
+     "vram_peak_server_mib": 26072.0,
+     "ram_peak_mib": 6880,
+     "mem_available_min_mib": 496435,
+     "swap_used_max_mib": 3,
+     "psnr": 16.83,
+     "ssim": 0.6648,
+     "quality_pairs": 8,
+     "identical": 0
+    },
+    "t2i_native": {
+     "size": "1024x1024",
+     "n": 8,
+     "ok": 8,
+     "failed": 0,
+     "oom": 0,
+     "stalled": 0,
+     "sec_mean": 2.03,
+     "sec_min": 2.02,
+     "sec_max": 2.04,
+     "engine_sec_mean": 2.02,
+     "step_sec_mean": 0.257,
+     "images_per_min": 29.52,
+     "warmup_sec": 2.04,
+     "warmup_ram_peak_mib": 6880,
+     "vram_peak_smi_mib": 26915,
+     "vram_peak_server_mib": 26072.0,
+     "ram_peak_mib": 6885,
+     "mem_available_min_mib": 496390,
+     "swap_used_max_mib": 3,
+     "psnr": 17.23,
+     "ssim": 0.6751,
+     "quality_pairs": 8,
+     "identical": 0
+    },
+    "ref": {
+     "size": "1024x1024",
+     "n": 4,
+     "ok": 4,
+     "failed": 0,
+     "oom": 0,
+     "stalled": 0,
+     "sec_mean": 9.02,
+     "sec_min": 9.01,
+     "sec_max": 9.05,
+     "engine_sec_mean": 9.01,
+     "step_sec_mean": 1.123,
+     "images_per_min": 6.65,
+     "warmup_sec": 9.03,
+     "warmup_ram_peak_mib": 6936,
+     "vram_peak_smi_mib": 27255,
+     "vram_peak_server_mib": 26412.0,
+     "ram_peak_mib": 6948,
+     "mem_available_min_mib": 496321,
+     "swap_used_max_mib": 3,
+     "psnr": 29.23,
+     "ssim": 0.9457,
+     "quality_pairs": 4,
+     "identical": 0
+    },
+    "ref2": {
+     "size": "1024x1024",
+     "n": 2,
+     "ok": 2,
+     "failed": 0,
+     "oom": 0,
+     "stalled": 0,
+     "sec_mean": 12.78,
+     "sec_min": 12.78,
+     "sec_max": 12.78,
+     "engine_sec_mean": 12.76,
+     "step_sec_mean": 1.56,
+     "images_per_min": 4.69,
+     "warmup_sec": 12.8,
+     "warmup_ram_peak_mib": 7042,
+     "vram_peak_smi_mib": 27707,
+     "vram_peak_server_mib": 26864.0,
+     "ram_peak_mib": 7021,
+     "mem_available_min_mib": 496263,
+     "swap_used_max_mib": 3,
+     "psnr": 26.13,
+     "ssim": 0.9053,
+     "quality_pairs": 2,
+     "identical": 0
+    }
+   }
+  },
+  {
+   "quant": "IQ3_XXS",
+   "te_quant": "IQ3_XXS",
+   "offload": "none",
+   "state": "ready",
+   "load_sec": 52.0,
+   "ram_source": "cgroup",
+   "before": {
+    "ram_mib": 18,
+    "settle_sec": 0.0,
+    "settled": true
+   },
+   "load": {
+    "vram_peak_smi_mib": 32903,
+    "ram_peak_mib": 7650,
+    "mem_available_min_mib": 495626,
+    "swap_used_max_mib": 3
+   },
+   "text": {
+    "describe": {
+     "label": "説明文（画像 1 枚・200 トークンまで）",
+     "records": [
+      {
+       "ok": true,
+       "sec": 33.1,
+       "server_sec": 33.09,
+       "prompt_tokens": 1043,
+       "completion_tokens": 200,
+       "sec_per_token": 0.165,
+       "resident_layers": 0,
+       "text": "この画像は、木製のテーブルの上に置かれた一つの赤いリンゴを、クローズアップで捉えた静物写真です。\n\n---\n\n### 1. **主な被写体：リンゴ**\n- **色**: リンゴは鮮やかな赤色で、一部に黄色やオレンジ色のグラデーションが見られます。特に茎の周囲や側面に黄色みが混じり、自然な熟した印象を与えます。\n- **表面**: 光沢があり、滑らかで、細かい斑点（果肉の粒）がわずかに見えます。これは「シャインマスカット」や「ジョナサン」のような品種を連想させます。\n- **形状**: 丸みを帯びた完璧な球形で、茎の部分はやや凹んでおり、自然な形をしています。\n-",
+       "vram_peak_smi_mib": 29069,
+       "ram_peak_mib": 5488,
+       "mem_available_min_mib": 497838,
+       "swap_used_max_mib": 3
+      },
+      {
+       "ok": true,
+       "sec": 32.87,
+       "server_sec": 32.86,
+       "prompt_tokens": 1043,
+       "completion_tokens": 200,
+       "sec_per_token": 0.164,
+       "resident_layers": 0,
+       "text": "この画像は、木製のテーブルの上に置かれた一つの赤いリンゴを、クローズアップで捉えた静物写真です。\n\n---\n\n### 1. **主な被写体：リンゴ**\n- **色**: リンゴは鮮やかな赤色で、一部に黄色やオレンジ色のグラデーションが見られます。特に茎の周囲や側面に黄色みが混じり、自然な熟した印象を与えます。\n- **表面**: 光沢があり、滑らかで、細かい斑点（果肉の粒）がわずかに見えます。これは「シャインマスカット」や「ジョナサン」のような品種を連想させます。\n- **形状**: 丸みを帯びた完璧な球形で、茎の部分はやや凹んでおり、自然な形をしています。\n-",
+       "vram_peak_smi_mib": 28927,
+       "ram_peak_mib": 5810,
+       "mem_available_min_mib": 496948,
+       "swap_used_max_mib": 3
+      }
+     ]
+    },
+    "translate": {
+     "label": "翻訳（日本語→英語）",
+     "records": [
+      {
+       "ok": true,
+       "sec": 3.88,
+       "server_sec": 3.88,
+       "prompt_tokens": 142,
+       "completion_tokens": 14,
+       "sec_per_token": 0.277,
+       "resident_layers": 0,
+       "text": "Twilight in Kyoto's alley, cobblestone path and lanterns",
+       "vram_peak_smi_mib": 27495,
+       "ram_peak_mib": 5220,
+       "mem_available_min_mib": 497248,
+       "swap_used_max_mib": 3
+      },
+      {
+       "ok": true,
+       "sec": 3.83,
+       "server_sec": 3.83,
+       "prompt_tokens": 142,
+       "completion_tokens": 14,
+       "sec_per_token": 0.274,
+       "resident_layers": 0,
+       "text": "Twilight in Kyoto's alley, cobblestone path and lanterns",
+       "vram_peak_smi_mib": 27495,
+       "ram_peak_mib": 6121,
+       "mem_available_min_mib": 496355,
+       "swap_used_max_mib": 3
+      }
+     ]
+    }
+   },
+   "first_latency_sec": 57.5,
+   "restarts": 0,
+   "log": "logs/serve-20261118-193537.log",
+   "h3_text": true,
+   "sets": [
+    "same"
+   ],
+   "estimate": {
+    "vram_gib": 31.1,
+    "ram_gib": 11.4,
+    "quality": 16.09
+   },
+   "scores": {
+    "t2i": {
+     "size": "1024x1024",
+     "n": 8,
+     "ok": 8,
+     "failed": 0,
+     "oom": 0,
+     "stalled": 0,
+     "sec_mean": 5.4,
+     "sec_min": 5.32,
+     "sec_max": 5.47,
+     "engine_sec_mean": 5.39,
+     "step_sec_mean": 0.71,
+     "images_per_min": 11.11,
+     "warmup_sec": 5.4,
+     "warmup_ram_peak_mib": 5643,
+     "vram_peak_smi_mib": 25149,
+     "vram_peak_server_mib": 24306.0,
+     "ram_peak_mib": 5675,
+     "mem_available_min_mib": 497535,
+     "swap_used_max_mib": 3,
+     "psnr": 14.61,
+     "ssim": 0.5522,
+     "quality_pairs": 8,
+     "identical": 0
+    },
+    "t2i_native": {
+     "size": "1024x1024",
+     "n": 8,
+     "ok": 8,
+     "failed": 0,
+     "oom": 0,
+     "stalled": 0,
+     "sec_mean": 1.84,
+     "sec_min": 1.83,
+     "sec_max": 1.85,
+     "engine_sec_mean": 1.83,
+     "step_sec_mean": 0.239,
+     "images_per_min": 32.63,
+     "warmup_sec": 1.84,
+     "warmup_ram_peak_mib": 5675,
+     "vram_peak_smi_mib": 25149,
+     "vram_peak_server_mib": 24306.0,
+     "ram_peak_mib": 5682,
+     "mem_available_min_mib": 497591,
+     "swap_used_max_mib": 3,
+     "psnr": 16.81,
+     "ssim": 0.6089,
+     "quality_pairs": 8,
+     "identical": 0
+    },
+    "ref": {
+     "size": "1024x1024",
+     "n": 4,
+     "ok": 4,
+     "failed": 0,
+     "oom": 0,
+     "stalled": 0,
+     "sec_mean": 8.85,
+     "sec_min": 8.83,
+     "sec_max": 8.88,
+     "engine_sec_mean": 8.84,
+     "step_sec_mean": 1.137,
+     "images_per_min": 6.78,
+     "warmup_sec": 8.85,
+     "warmup_ram_peak_mib": 5729,
+     "vram_peak_smi_mib": 25489,
+     "vram_peak_server_mib": 24646.0,
+     "ram_peak_mib": 5746,
+     "mem_available_min_mib": 497511,
+     "swap_used_max_mib": 3,
+     "psnr": 23.96,
+     "ssim": 0.8903,
+     "quality_pairs": 4,
+     "identical": 0
+    },
+    "ref2": {
+     "size": "1024x1024",
+     "n": 2,
+     "ok": 2,
+     "failed": 0,
+     "oom": 0,
+     "stalled": 0,
+     "sec_mean": 12.58,
+     "sec_min": 12.57,
+     "sec_max": 12.59,
+     "engine_sec_mean": 12.57,
+     "step_sec_mean": 1.59,
+     "images_per_min": 4.77,
+     "warmup_sec": 12.63,
+     "warmup_ram_peak_mib": 5846,
+     "vram_peak_smi_mib": 25941,
+     "vram_peak_server_mib": 25098.0,
+     "ram_peak_mib": 5849,
+     "mem_available_min_mib": 497484,
+     "swap_used_max_mib": 3,
+     "psnr": 23.25,
+     "ssim": 0.827,
+     "quality_pairs": 2,
+     "identical": 0
+    }
+   }
+  },
+  {
+   "quant": "IQ2_S",
+   "te_quant": "Q8_0",
+   "offload": "none",
+   "state": "ready",
+   "load_sec": 53.0,
+   "ram_source": "cgroup",
+   "before": {
+    "ram_mib": 18,
+    "settle_sec": 0.0,
+    "settled": true
+   },
+   "load": {
+    "vram_peak_smi_mib": 55017,
+    "ram_peak_mib": 10122,
+    "mem_available_min_mib": 492117,
+    "swap_used_max_mib": 3
+   },
+   "text": {
+    "describe": {
+     "label": "説明文（画像 1 枚・200 トークンまで）",
+     "records": [
+      {
+       "ok": true,
+       "sec": 33.91,
+       "server_sec": 33.9,
+       "prompt_tokens": 1043,
+       "completion_tokens": 200,
+       "sec_per_token": 0.169,
+       "resident_layers": 0,
+       "text": "この画像は、自然光が差し込む静かな室内で撮影された、一つの赤いリンゴのクローズアップ写真です。\n\n---\n\n### **主な被写体：リンゴ**\n- **色**：鮮やかな赤色が主で、表面には黄色やオレンジがかったストライプやグラデーションが見られます。特にリンゴの上部（茎の周囲）に黄色みが強く、熟した印象を与えます。\n- **質感**：皮は滑らかで、微細な斑点（ドット状の小さな点）が全体に散らばっており、リアルな果物の質感を表現しています。表面は光沢があり、柔らかい光を反射して輝いています。\n- **形状**：丸みを帯びた典型的なリンゴの形をしており、やや上部が細くなっています。茎の部分",
+       "vram_peak_smi_mib": 47355,
+       "ram_peak_mib": 10333,
+       "mem_available_min_mib": 492981,
+       "swap_used_max_mib": 3
+      },
+      {
+       "ok": true,
+       "sec": 33.83,
+       "server_sec": 33.82,
+       "prompt_tokens": 1043,
+       "completion_tokens": 200,
+       "sec_per_token": 0.169,
+       "resident_layers": 0,
+       "text": "この画像は、自然光が差し込む静かな室内で撮影された、一つの赤いリンゴのクローズアップ写真です。\n\n---\n\n### **主な被写体：リンゴ**\n- **色**：鮮やかな赤色が主で、表面には黄色やオレンジがかったストライプやグラデーションが見られます。特にリンゴの上部（茎の周囲）に黄色みが強く、熟した印象を与えます。\n- **質感**：皮は滑らかで、微細な斑点（ドット状の小さな点）が全体に散らばっており、リアルな果物の質感を表現しています。表面は光沢があり、柔らかい光を反射して輝いています。\n- **形状**：丸みを帯びた典型的なリンゴの形をしており、やや上部が細くなっています。茎の部分",
+       "vram_peak_smi_mib": 47153,
+       "ram_peak_mib": 9917,
+       "mem_available_min_mib": 492579,
+       "swap_used_max_mib": 3
+      }
+     ]
+    },
+    "translate": {
+     "label": "翻訳（日本語→英語）",
+     "records": [
+      {
+       "ok": true,
+       "sec": 6.12,
+       "server_sec": 6.11,
+       "prompt_tokens": 142,
+       "completion_tokens": 14,
+       "sec_per_token": 0.436,
+       "resident_layers": 0,
+       "text": "Twilight in a Kyoto alley, cobblestone path and lanterns",
+       "vram_peak_smi_mib": 46183,
+       "ram_peak_mib": 10264,
+       "mem_available_min_mib": 491319,
+       "swap_used_max_mib": 3
+      },
+      {
+       "ok": true,
+       "sec": 6.15,
+       "server_sec": 6.14,
+       "prompt_tokens": 142,
+       "completion_tokens": 14,
+       "sec_per_token": 0.439,
+       "resident_layers": 0,
+       "text": "Twilight in a Kyoto alley, cobblestone path and lanterns",
+       "vram_peak_smi_mib": 46183,
+       "ram_peak_mib": 9244,
+       "mem_available_min_mib": 492377,
+       "swap_used_max_mib": 3
+      }
+     ]
+    }
+   },
+   "first_latency_sec": 58.5,
+   "restarts": 0,
+   "log": "logs/serve-20261118-194011.log",
+   "h3_text": true,
+   "sets": [
+    "accuracy:te-fixed",
+    "balance:te-fixed"
+   ],
+   "estimate": {
+    "vram_gib": 46.1,
+    "ram_gib": 15.8,
+    "quality": 14.73
+   },
+   "scores": {
+    "t2i": {
+     "size": "1024x1024",
+     "n": 8,
+     "ok": 8,
+     "failed": 0,
+     "oom": 0,
+     "stalled": 0,
+     "sec_mean": 5.41,
+     "sec_min": 5.32,
+     "sec_max": 5.47,
+     "engine_sec_mean": 5.39,
+     "step_sec_mean": 0.71,
+     "images_per_min": 11.1,
+     "warmup_sec": 5.39,
+     "warmup_ram_peak_mib": 10167,
+     "vram_peak_smi_mib": 39275,
+     "vram_peak_server_mib": 38432.0,
+     "ram_peak_mib": 10204,
+     "mem_available_min_mib": 492774,
+     "swap_used_max_mib": 3,
+     "psnr": 14.22,
+     "ssim": 0.4962,
+     "quality_pairs": 8,
+     "identical": 0
+    },
+    "t2i_native": {
+     "size": "1024x1024",
+     "n": 8,
+     "ok": 8,
+     "failed": 0,
+     "oom": 0,
+     "stalled": 0,
+     "sec_mean": 1.83,
+     "sec_min": 1.82,
+     "sec_max": 1.85,
+     "engine_sec_mean": 1.82,
+     "step_sec_mean": 0.239,
+     "images_per_min": 32.72,
+     "warmup_sec": 1.84,
+     "warmup_ram_peak_mib": 10207,
+     "vram_peak_smi_mib": 39275,
+     "vram_peak_server_mib": 38432.0,
+     "ram_peak_mib": 10211,
+     "mem_available_min_mib": 493021,
+     "swap_used_max_mib": 3,
+     "psnr": 15.05,
+     "ssim": 0.5464,
+     "quality_pairs": 8,
+     "identical": 0
+    },
+    "ref": {
+     "size": "1024x1024",
+     "n": 4,
+     "ok": 4,
+     "failed": 0,
+     "oom": 0,
+     "stalled": 0,
+     "sec_mean": 8.84,
+     "sec_min": 8.83,
+     "sec_max": 8.86,
+     "engine_sec_mean": 8.83,
+     "step_sec_mean": 1.137,
+     "images_per_min": 6.79,
+     "warmup_sec": 8.86,
+     "warmup_ram_peak_mib": 10259,
+     "vram_peak_smi_mib": 39615,
+     "vram_peak_server_mib": 38772.0,
+     "ram_peak_mib": 10271,
+     "mem_available_min_mib": 492985,
+     "swap_used_max_mib": 3,
+     "psnr": 21.22,
+     "ssim": 0.798,
+     "quality_pairs": 4,
+     "identical": 0
+    },
+    "ref2": {
+     "size": "1024x1024",
+     "n": 2,
+     "ok": 2,
+     "failed": 0,
+     "oom": 0,
+     "stalled": 0,
+     "sec_mean": 12.59,
+     "sec_min": 12.58,
+     "sec_max": 12.6,
+     "engine_sec_mean": 12.57,
+     "step_sec_mean": 1.59,
+     "images_per_min": 4.77,
+     "warmup_sec": 12.64,
+     "warmup_ram_peak_mib": 10370,
+     "vram_peak_smi_mib": 39615,
+     "vram_peak_server_mib": 38772.0,
+     "ram_peak_mib": 10377,
+     "mem_available_min_mib": 492880,
+     "swap_used_max_mib": 3,
+     "psnr": 20.24,
+     "ssim": 0.695,
+     "quality_pairs": 2,
+     "identical": 0
+    }
+   }
+  },
+  {
+   "quant": "IQ2_XS",
+   "te_quant": "Q8_0",
+   "offload": "none",
+   "state": "ready",
+   "load_sec": 53.0,
+   "ram_source": "cgroup",
+   "before": {
+    "ram_mib": 18,
+    "settle_sec": 0.0,
+    "settled": true
+   },
+   "load": {
+    "vram_peak_smi_mib": 39231,
+    "ram_peak_mib": 13124,
+    "mem_available_min_mib": 490191,
+    "swap_used_max_mib": 3
+   },
+   "text": {
+    "describe": {
+     "label": "説明文（画像 1 枚・200 トークンまで）",
+     "records": [
+      {
+       "ok": true,
+       "sec": 33.95,
+       "server_sec": 33.94,
+       "prompt_tokens": 1043,
+       "completion_tokens": 200,
+       "sec_per_token": 0.17,
+       "resident_layers": 0,
+       "text": "この画像は、自然光が差し込む静かな室内で撮影された、一つの赤いリンゴのクローズアップ写真です。\n\n---\n\n### **主な被写体：リンゴ**\n- **色**：鮮やかな赤色が主で、表面には黄色やオレンジがかったストライプやグラデーションが見られます。特にリンゴの上部（茎の周囲）に黄色みが強く、熟した印象を与えます。\n- **質感**：皮は滑らかで、微細な斑点（ドット状の小さな点）が全体に散らばっており、リアルな果物の質感を表現しています。表面は光沢があり、柔らかい光を反射して輝いています。\n- **形状**：丸みを帯びた典型的なリンゴの形をしており、やや上部が細くなっています。茎の部分",
+       "vram_peak_smi_mib": 46731,
+       "ram_peak_mib": 13183,
+       "mem_available_min_mib": 490122,
+       "swap_used_max_mib": 3
+      },
+      {
+       "ok": true,
+       "sec": 33.83,
+       "server_sec": 33.83,
+       "prompt_tokens": 1043,
+       "completion_tokens": 200,
+       "sec_per_token": 0.169,
+       "resident_layers": 0,
+       "text": "この画像は、自然光が差し込む静かな室内で撮影された、一つの赤いリンゴのクローズアップ写真です。\n\n---\n\n### **主な被写体：リンゴ**\n- **色**：鮮やかな赤色が主で、表面には黄色やオレンジがかったストライプやグラデーションが見られます。特にリンゴの上部（茎の周囲）に黄色みが強く、熟した印象を与えます。\n- **質感**：皮は滑らかで、微細な斑点（ドット状の小さな点）が全体に散らばっており、リアルな果物の質感を表現しています。表面は光沢があり、柔らかい光を反射して輝いています。\n- **形状**：丸みを帯びた典型的なリンゴの形をしており、やや上部が細くなっています。茎の部分",
+       "vram_peak_smi_mib": 46529,
+       "ram_peak_mib": 12330,
+       "mem_available_min_mib": 490986,
+       "swap_used_max_mib": 3
+      }
+     ]
+    },
+    "translate": {
+     "label": "翻訳（日本語→英語）",
+     "records": [
+      {
+       "ok": true,
+       "sec": 6.11,
+       "server_sec": 6.11,
+       "prompt_tokens": 142,
+       "completion_tokens": 14,
+       "sec_per_token": 0.436,
+       "resident_layers": 0,
+       "text": "Twilight in a Kyoto alley, cobblestone path and lanterns",
+       "vram_peak_smi_mib": 45559,
+       "ram_peak_mib": 12630,
+       "mem_available_min_mib": 490682,
+       "swap_used_max_mib": 3
+      },
+      {
+       "ok": true,
+       "sec": 6.09,
+       "server_sec": 6.08,
+       "prompt_tokens": 142,
+       "completion_tokens": 14,
+       "sec_per_token": 0.434,
+       "resident_layers": 0,
+       "text": "Twilight in a Kyoto alley, cobblestone path and lanterns",
+       "vram_peak_smi_mib": 45559,
+       "ram_peak_mib": 13066,
+       "mem_available_min_mib": 490219,
+       "swap_used_max_mib": 3
+      }
+     ]
+    }
+   },
+   "first_latency_sec": 58.5,
+   "restarts": 0,
+   "log": "logs/serve-20261118-194923.log",
+   "h3_text": true,
+   "sets": [
+    "accuracy:te-fixed",
+    "balance:te-fixed"
+   ],
+   "estimate": {
+    "vram_gib": 45.5,
+    "ram_gib": 15.8,
+    "quality": 14.14
+   },
+   "scores": {
+    "t2i": {
+     "size": "1024x1024",
+     "n": 8,
+     "ok": 8,
+     "failed": 0,
+     "oom": 0,
+     "stalled": 0,
+     "sec_mean": 5.39,
+     "sec_min": 5.32,
+     "sec_max": 5.44,
+     "engine_sec_mean": 5.38,
+     "step_sec_mean": 0.708,
+     "images_per_min": 11.12,
+     "warmup_sec": 5.39,
+     "warmup_ram_peak_mib": 13170,
+     "vram_peak_smi_mib": 38651,
+     "vram_peak_server_mib": 37808.0,
+     "ram_peak_mib": 13201,
+     "mem_available_min_mib": 490205,
+     "swap_used_max_mib": 3,
+     "psnr": 13.15,
+     "ssim": 0.4277,
+     "quality_pairs": 8,
+     "identical": 0
+    },
+    "t2i_native": {
+     "size": "1024x1024",
+     "n": 8,
+     "ok": 8,
+     "failed": 0,
+     "oom": 0,
+     "stalled": 0,
+     "sec_mean": 1.83,
+     "sec_min": 1.82,
+     "sec_max": 1.85,
+     "engine_sec_mean": 1.82,
+     "step_sec_mean": 0.238,
+     "images_per_min": 32.76,
+     "warmup_sec": 1.84,
+     "warmup_ram_peak_mib": 13201,
+     "vram_peak_smi_mib": 38651,
+     "vram_peak_server_mib": 37808.0,
+     "ram_peak_mib": 13209,
+     "mem_available_min_mib": 490228,
+     "swap_used_max_mib": 3,
+     "psnr": 13.99,
+     "ssim": 0.4839,
+     "quality_pairs": 8,
+     "identical": 0
+    },
+    "ref": {
+     "size": "1024x1024",
+     "n": 4,
+     "ok": 4,
+     "failed": 0,
+     "oom": 0,
+     "stalled": 0,
+     "sec_mean": 8.83,
+     "sec_min": 8.81,
+     "sec_max": 8.85,
+     "engine_sec_mean": 8.82,
+     "step_sec_mean": 1.132,
+     "images_per_min": 6.79,
+     "warmup_sec": 8.83,
+     "warmup_ram_peak_mib": 13256,
+     "vram_peak_smi_mib": 38991,
+     "vram_peak_server_mib": 38148.0,
+     "ram_peak_mib": 13293,
+     "mem_available_min_mib": 490164,
+     "swap_used_max_mib": 3,
+     "psnr": 16.8,
+     "ssim": 0.6221,
+     "quality_pairs": 4,
+     "identical": 0
+    },
+    "ref2": {
+     "size": "1024x1024",
+     "n": 2,
+     "ok": 2,
+     "failed": 0,
+     "oom": 0,
+     "stalled": 0,
+     "sec_mean": 12.62,
+     "sec_min": 12.61,
+     "sec_max": 12.63,
+     "engine_sec_mean": 12.6,
+     "step_sec_mean": 1.59,
+     "images_per_min": 4.75,
+     "warmup_sec": 12.64,
+     "warmup_ram_peak_mib": 13328,
+     "vram_peak_smi_mib": 38991,
+     "vram_peak_server_mib": 38148.0,
+     "ram_peak_mib": 13332,
+     "mem_available_min_mib": 490161,
+     "swap_used_max_mib": 3,
+     "psnr": 18.42,
+     "ssim": 0.6025,
+     "quality_pairs": 2,
+     "identical": 0
+    }
+   }
+  },
+  {
+   "quant": "IQ2_S",
+   "te_quant": "IQ2_S",
+   "offload": "none",
+   "state": "ready",
+   "load_sec": 50.0,
+   "ram_source": "cgroup",
+   "before": {
+    "ram_mib": 18,
+    "settle_sec": 0.0,
+    "settled": true
+   },
+   "load": {
+    "vram_peak_smi_mib": 27809,
+    "ram_peak_mib": 6595,
+    "mem_available_min_mib": 495517,
+    "swap_used_max_mib": 3
+   },
+   "text": {
+    "describe": {
+     "label": "説明文（画像 1 枚・200 トークンまで）",
+     "records": [
+      {
+       "ok": true,
+       "sec": 32.68,
+       "server_sec": 32.67,
+       "prompt_tokens": 1043,
+       "completion_tokens": 200,
+       "sec_per_token": 0.163,
+       "resident_layers": 0,
+       "text": "この画像は、**赤いリンゴ**が木製のテーブルの上に置かれている、静物写真です。以下に詳細な説明をします。\n\n---\n\n### **1. 主体：赤いリンゴ**\n- **色**: 鮮やかな赤色で、一部に黄色がかった部分（特に茎の周囲）があり、自然な色合いをしています。\n- **表面**: 光沢があり、滑らかで、わずかに細かい斑点（ドット）が見られ、リアルな果物の質感を表現しています。\n- **形状**: 丸みを帯びた典型的なリンゴの形で、上部に短い**茎**が残っています。\n- **光の反射**: リンゴの左側（画像上では右側）に光が当たっており、表面に明るいハイライトが現れ",
+       "vram_peak_smi_mib": 25633,
+       "ram_peak_mib": 4538,
+       "mem_available_min_mib": 498685,
+       "swap_used_max_mib": 3
+      },
+      {
+       "ok": true,
+       "sec": 32.68,
+       "server_sec": 32.67,
+       "prompt_tokens": 1043,
+       "completion_tokens": 200,
+       "sec_per_token": 0.163,
+       "resident_layers": 0,
+       "text": "この画像は、**赤いリンゴ**が木製のテーブルの上に置かれている、静物写真です。以下に詳細な説明をします。\n\n---\n\n### **1. 主体：赤いリンゴ**\n- **色**: 鮮やかな赤色で、一部に黄色がかった部分（特に茎の周囲）があり、自然な色合いをしています。\n- **表面**: 光沢があり、滑らかで、わずかに細かい斑点（ドット）が見られ、リアルな果物の質感を表現しています。\n- **形状**: 丸みを帯びた典型的なリンゴの形で、上部に短い**茎**が残っています。\n- **光の反射**: リンゴの左側（画像上では右側）に光が当たっており、表面に明るいハイライトが現れ",
+       "vram_peak_smi_mib": 25545,
+       "ram_peak_mib": 5304,
+       "mem_available_min_mib": 497437,
+       "swap_used_max_mib": 3
+      }
+     ]
+    },
+    "translate": {
+     "label": "翻訳（日本語→英語）",
+     "records": [
+      {
+       "ok": true,
+       "sec": 3.59,
+       "server_sec": 3.59,
+       "prompt_tokens": 142,
+       "completion_tokens": 14,
+       "sec_per_token": 0.256,
+       "resident_layers": 0,
+       "text": "Twilight in Kyoto's alley, cobblestone path and lanterns",
+       "vram_peak_smi_mib": 24113,
+       "ram_peak_mib": 5381,
+       "mem_available_min_mib": 497869,
+       "swap_used_max_mib": 3
+      },
+      {
+       "ok": true,
+       "sec": 3.6,
+       "server_sec": 3.6,
+       "prompt_tokens": 142,
+       "completion_tokens": 14,
+       "sec_per_token": 0.257,
+       "resident_layers": 0,
+       "text": "Twilight in Kyoto's alley, cobblestone path and lanterns",
+       "vram_peak_smi_mib": 24113,
+       "ram_peak_mib": 5698,
+       "mem_available_min_mib": 496883,
+       "swap_used_max_mib": 3
+      }
+     ]
+    }
+   },
+   "first_latency_sec": 55.5,
+   "restarts": 0,
+   "log": "logs/serve-20261118-194453.log",
+   "h3_text": true,
+   "sets": [
+    "same"
+   ],
+   "estimate": {
+    "vram_gib": 28.3,
+    "ram_gib": 10.9,
+    "quality": 13.51
+   },
+   "scores": {
+    "t2i": {
+     "size": "1024x1024",
+     "n": 8,
+     "ok": 8,
+     "failed": 0,
+     "oom": 0,
+     "stalled": 0,
+     "sec_mean": 5.39,
+     "sec_min": 5.31,
+     "sec_max": 5.44,
+     "engine_sec_mean": 5.38,
+     "step_sec_mean": 0.709,
+     "images_per_min": 11.12,
+     "warmup_sec": 5.4,
+     "warmup_ram_peak_mib": 5353,
+     "vram_peak_smi_mib": 22215,
+     "vram_peak_server_mib": 21372.0,
+     "ram_peak_mib": 5385,
+     "mem_available_min_mib": 497302,
+     "swap_used_max_mib": 3,
+     "psnr": 14.23,
+     "ssim": 0.5041,
+     "quality_pairs": 8,
+     "identical": 0
+    },
+    "t2i_native": {
+     "size": "1024x1024",
+     "n": 8,
+     "ok": 8,
+     "failed": 0,
+     "oom": 0,
+     "stalled": 0,
+     "sec_mean": 1.84,
+     "sec_min": 1.83,
+     "sec_max": 1.85,
+     "engine_sec_mean": 1.83,
+     "step_sec_mean": 0.239,
+     "images_per_min": 32.65,
+     "warmup_sec": 1.84,
+     "warmup_ram_peak_mib": 5385,
+     "vram_peak_smi_mib": 22215,
+     "vram_peak_server_mib": 21372.0,
+     "ram_peak_mib": 5392,
+     "mem_available_min_mib": 497883,
+     "swap_used_max_mib": 3,
+     "psnr": 14.82,
+     "ssim": 0.5442,
+     "quality_pairs": 8,
+     "identical": 0
+    },
+    "ref": {
+     "size": "1024x1024",
+     "n": 4,
+     "ok": 4,
+     "failed": 0,
+     "oom": 0,
+     "stalled": 0,
+     "sec_mean": 8.85,
+     "sec_min": 8.83,
+     "sec_max": 8.87,
+     "engine_sec_mean": 8.84,
+     "step_sec_mean": 1.135,
+     "images_per_min": 6.78,
+     "warmup_sec": 8.85,
+     "warmup_ram_peak_mib": 5440,
+     "vram_peak_smi_mib": 22555,
+     "vram_peak_server_mib": 21712.0,
+     "ram_peak_mib": 5456,
+     "mem_available_min_mib": 497787,
+     "swap_used_max_mib": 3,
+     "psnr": 21.95,
+     "ssim": 0.8364,
+     "quality_pairs": 4,
+     "identical": 0
+    },
+    "ref2": {
+     "size": "1024x1024",
+     "n": 2,
+     "ok": 2,
+     "failed": 0,
+     "oom": 0,
+     "stalled": 0,
+     "sec_mean": 12.59,
+     "sec_min": 12.58,
+     "sec_max": 12.6,
+     "engine_sec_mean": 12.57,
+     "step_sec_mean": 1.59,
+     "images_per_min": 4.77,
+     "warmup_sec": 12.63,
+     "warmup_ram_peak_mib": 5516,
+     "vram_peak_smi_mib": 23007,
+     "vram_peak_server_mib": 22164.0,
+     "ram_peak_mib": 5519,
+     "mem_available_min_mib": 497736,
+     "swap_used_max_mib": 3,
+     "psnr": 19.46,
+     "ssim": 0.6606,
+     "quality_pairs": 2,
+     "identical": 0
+    }
+   }
+  },
+  {
+   "quant": "IQ2_XS",
+   "te_quant": "IQ2_XS",
+   "offload": "none",
+   "state": "ready",
+   "load_sec": 43.0,
+   "ram_source": "cgroup",
+   "before": {
+    "ram_mib": 18,
+    "settle_sec": 0.0,
+    "settled": true
+   },
+   "load": {
+    "vram_peak_smi_mib": 26443,
+    "ram_peak_mib": 6975,
+    "mem_available_min_mib": 495415,
+    "swap_used_max_mib": 3
+   },
+   "text": {
+    "describe": {
+     "label": "説明文（画像 1 枚・200 トークンまで）",
+     "records": [
+      {
+       "ok": true,
+       "sec": 31.7,
+       "server_sec": 31.69,
+       "prompt_tokens": 1043,
+       "completion_tokens": 200,
+       "sec_per_token": 0.158,
+       "resident_layers": 0,
+       "text": "この画像は、シンプルで洗練された構図で、赤いリンゴが中心に配置された静物写真です。以下に詳細な説明をします。\n\n---\n\n### **1. 主体：赤いリンゴ**\n- **色と質感**：リンゴは鮮やかな赤色で、表面には微細な斑点（ドット）が見られ、自然な果実の質感を表現しています。光の反射により、表面に滑らかな光沢があり、リアルな立体感を生み出しています。\n- **形状**：丸みを帯びた典型的なリンゴの形状で、上部に短い茶色の茎が残っています。茎の根元は緑がかった黄色の部分（萼）がわずかに見え、自然な収穫状態を示しています。\n- **サイズ感**：中程度の大きさで、",
+       "vram_peak_smi_mib": 24475,
+       "ram_peak_mib": 5420,
+       "mem_available_min_mib": 497934,
+       "swap_used_max_mib": 3
+      },
+      {
+       "ok": true,
+       "sec": 31.55,
+       "server_sec": 31.55,
+       "prompt_tokens": 1043,
+       "completion_tokens": 200,
+       "sec_per_token": 0.158,
+       "resident_layers": 0,
+       "text": "この画像は、シンプルで洗練された構図で、赤いリンゴが中心に配置された静物写真です。以下に詳細な説明をします。\n\n---\n\n### **1. 主体：赤いリンゴ**\n- **色と質感**：リンゴは鮮やかな赤色で、表面には微細な斑点（ドット）が見られ、自然な果実の質感を表現しています。光の反射により、表面に滑らかな光沢があり、リアルな立体感を生み出しています。\n- **形状**：丸みを帯びた典型的なリンゴの形状で、上部に短い茶色の茎が残っています。茎の根元は緑がかった黄色の部分（萼）がわずかに見え、自然な収穫状態を示しています。\n- **サイズ感**：中程度の大きさで、",
+       "vram_peak_smi_mib": 24401,
+       "ram_peak_mib": 5189,
+       "mem_available_min_mib": 498084,
+       "swap_used_max_mib": 3
+      }
+     ]
+    },
+    "translate": {
+     "label": "翻訳（日本語→英語）",
+     "records": [
+      {
+       "ok": true,
+       "sec": 3.4,
+       "server_sec": 3.39,
+       "prompt_tokens": 142,
+       "completion_tokens": 13,
+       "sec_per_token": 0.261,
+       "resident_layers": 0,
+       "text": "Twilight in Kyoto's alley, cobblestone and lanterns",
+       "vram_peak_smi_mib": 22969,
+       "ram_peak_mib": 5724,
+       "mem_available_min_mib": 496749,
+       "swap_used_max_mib": 3
+      },
+      {
+       "ok": true,
+       "sec": 3.34,
+       "server_sec": 3.34,
+       "prompt_tokens": 142,
+       "completion_tokens": 13,
+       "sec_per_token": 0.257,
+       "resident_layers": 0,
+       "text": "Twilight in Kyoto's alley, cobblestone and lanterns",
+       "vram_peak_smi_mib": 22969,
+       "ram_peak_mib": 5369,
+       "mem_available_min_mib": 497152,
+       "swap_used_max_mib": 3
+      }
+     ]
+    }
+   },
+   "first_latency_sec": 48.4,
+   "restarts": 0,
+   "log": "logs/serve-20261118-195405.log",
+   "h3_text": true,
+   "sets": [
+    "same"
+   ],
+   "estimate": {
+    "vram_gib": 27.2,
+    "ram_gib": 10.9,
+    "quality": 12.91
+   },
+   "scores": {
+    "t2i": {
+     "size": "1024x1024",
+     "n": 8,
+     "ok": 8,
+     "failed": 0,
+     "oom": 0,
+     "stalled": 0,
+     "sec_mean": 5.39,
+     "sec_min": 5.31,
+     "sec_max": 5.44,
+     "engine_sec_mean": 5.38,
+     "step_sec_mean": 0.708,
+     "images_per_min": 11.12,
+     "warmup_sec": 5.39,
+     "warmup_ram_peak_mib": 5064,
+     "vram_peak_smi_mib": 21227,
+     "vram_peak_server_mib": 20384.0,
+     "ram_peak_mib": 5096,
+     "mem_available_min_mib": 497860,
+     "swap_used_max_mib": 3,
+     "psnr": 13.21,
+     "ssim": 0.4323,
+     "quality_pairs": 8,
+     "identical": 0
+    },
+    "t2i_native": {
+     "size": "1024x1024",
+     "n": 8,
+     "ok": 8,
+     "failed": 0,
+     "oom": 0,
+     "stalled": 0,
+     "sec_mean": 1.83,
+     "sec_min": 1.82,
+     "sec_max": 1.84,
+     "engine_sec_mean": 1.82,
+     "step_sec_mean": 0.238,
+     "images_per_min": 32.79,
+     "warmup_sec": 1.84,
+     "warmup_ram_peak_mib": 5096,
+     "vram_peak_smi_mib": 21227,
+     "vram_peak_server_mib": 20384.0,
+     "ram_peak_mib": 5104,
+     "mem_available_min_mib": 498240,
+     "swap_used_max_mib": 3,
+     "psnr": 13.94,
+     "ssim": 0.4818,
+     "quality_pairs": 8,
+     "identical": 0
+    },
+    "ref": {
+     "size": "1024x1024",
+     "n": 4,
+     "ok": 4,
+     "failed": 0,
+     "oom": 0,
+     "stalled": 0,
+     "sec_mean": 8.83,
+     "sec_min": 8.82,
+     "sec_max": 8.85,
+     "engine_sec_mean": 8.82,
+     "step_sec_mean": 1.132,
+     "images_per_min": 6.8,
+     "warmup_sec": 8.84,
+     "warmup_ram_peak_mib": 5151,
+     "vram_peak_smi_mib": 21567,
+     "vram_peak_server_mib": 20724.0,
+     "ram_peak_mib": 5167,
+     "mem_available_min_mib": 498123,
+     "swap_used_max_mib": 3,
+     "psnr": 17.25,
+     "ssim": 0.6395,
+     "quality_pairs": 4,
+     "identical": 0
+    },
+    "ref2": {
+     "size": "1024x1024",
+     "n": 2,
+     "ok": 2,
+     "failed": 0,
+     "oom": 0,
+     "stalled": 0,
+     "sec_mean": 12.56,
+     "sec_min": 12.55,
+     "sec_max": 12.57,
+     "engine_sec_mean": 12.54,
+     "step_sec_mean": 1.59,
+     "images_per_min": 4.78,
+     "warmup_sec": 12.6,
+     "warmup_ram_peak_mib": 5251,
+     "vram_peak_smi_mib": 22019,
+     "vram_peak_server_mib": 21176.0,
+     "ram_peak_mib": 5254,
+     "mem_available_min_mib": 498102,
+     "swap_used_max_mib": 3,
+     "psnr": 18.46,
+     "ssim": 0.6074,
+     "quality_pairs": 2,
+     "identical": 0
+    }
+   }
+  }
+ ],
+ "skipped": [
+  {
+   "set": "accuracy:dit-fixed",
+   "dit": "BF16",
+   "te": "BF16",
+   "reason": "予算に収まらない"
+  },
+  {
+   "set": "balance:dit-fixed",
+   "dit": "BF16",
+   "te": "BF16",
+   "reason": "予算に収まらない"
+  },
+  {
+   "set": "same",
+   "dit": "BF16",
+   "te": "BF16",
+   "reason": "予算に収まらない"
+  }
+ ]
+}

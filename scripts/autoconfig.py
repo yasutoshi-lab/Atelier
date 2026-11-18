@@ -103,6 +103,9 @@ class Model:
     model_type: str = "qwen"  # MODEL_TYPES の名前（--model-type・ATELIER_MODEL_TYPE。#136）
     # 画質の表（ModelType.gen_psnr_by_*）がこの版で測ったものか。False なら DiT の精度の順位で並べる（UC 版）
     measured_quality: bool = True
+    # TE の残層（tail の GGUF。TE の量子化の名前, ファイル名, バイト数）。TE の GGUF を層を切って作った版（H3）で、
+    # 読むと説明文・翻訳が使える（#153）。無ければ空
+    te_tails: tuple[tuple[str, str, int], ...] = ()
 
 
 # TE のビジョン部（llama.cpp の mmproj。F16）。plugin の te_gguf.py が TE の GGUF と同じディレクトリから読む
@@ -171,12 +174,14 @@ MODELS: dict[str, Model] = {
     ),
     # MiniMax-H3-Image（#88）。公式の MiniMaxAI/MiniMax-H3-Image を本プロジェクトで量子化した GGUF（#89）。
     # DiT は AdaLN を 7 時刻の表にし、qkv を sd.cpp の並びにしてある。TE は Qwen3-VL-32B を 50 層に切ったもの。
+    # 切った層 50〜63 は text_encoder_tail/ にあり（#153）、読むと説明文・翻訳が使える。リビジョン 2d29043 で足した
+    # （それより前の d81200f と、text_encoder/ ほかのファイルは同じ）。
     # 6 ステップで CFG を使わない（サンプリングの時刻が決まっているので、ステップ数は変えられない）。サイズは配布しているファイルの値
     "h3": Model(
         "h3",
         "MiniMax-H3-Image",
         "yasutoshi-lab/MiniMax-H3-Image-GGUF",
-        "d81200f86397f94ef3daa87298973a457293777d",
+        "2d29043e58d98f62c4189ee3543912fd9a5b04fe",
         (
             ("BF16", "transformer/DiT-BF16.gguf", 40_321_924_032),
             ("Q8_0", "transformer/DiT-Q8_0.gguf", 21_536_029_632),
@@ -209,6 +214,18 @@ MODELS: dict[str, Model] = {
             ("vae/diffusion_pytorch_model.safetensors", 2_336_964_672),
         ),
         model_type="minimax",
+        te_tails=(
+            ("BF16", "text_encoder_tail/TE-BF16-tail.gguf", 13_653_056_864),
+            ("Q8_0", "text_encoder_tail/TE-Q8_0-tail.gguf", 7_253_466_464),
+            ("Q6_K", "text_encoder_tail/TE-Q6_K-tail.gguf", 5_600_238_944),
+            ("Q5_K_M", "text_encoder_tail/TE-Q5_K_M-tail.gguf", 4_874_673_504),
+            ("Q4_K_M", "text_encoder_tail/TE-Q4_K_M-tail.gguf", 4_191_788_384),
+            ("IQ4_XS", "text_encoder_tail/TE-IQ4_XS-tail.gguf", 3_638_500_704),
+            ("IQ3_S", "text_encoder_tail/TE-IQ3_S-tail.gguf", 2_943_491_424),
+            ("IQ3_XXS", "text_encoder_tail/TE-IQ3_XXS-tail.gguf", 2_613_189_984),
+            ("IQ2_S", "text_encoder_tail/TE-IQ2_S-tail.gguf", 2_076_450_144),
+            ("IQ2_XS", "text_encoder_tail/TE-IQ2_XS-tail.gguf", 1_993_874_784),
+        ),
     ),
 }
 # 2026-11-08 から Turbo 版を既定にする。UC 版は QWEN_MODEL=uc で使える
@@ -533,6 +550,8 @@ class Candidate:
     te_file: str = ""  # TE の GGUF のファイル名（TE_BASE なら空）
     quality: float = 0.0  # 推定の画質（生成の PSNR、dB。Turbo 版のみ。UC 版は精度の順位を負の数で）
     tier: int = 0  # 0 = 段 A、1 = 段 B
+    tail_file: str = ""  # 読む TE の残層（tail の GGUF）。空なら読まない（説明文・翻訳は使えない。#153）
+    tail_bytes: int = 0  # その大きさ（ram_bytes に含めてある）
 
 
 @dataclass
@@ -1159,14 +1178,52 @@ def candidates(
             te_quant = te[0] if te else TE_BASE
             for offload in OFFLOADS:
                 vram, ram = estimate(size, offload, te, dit_quant=quant, model_type=m.model_type)
-                if machine.unified:
-                    # CPU に逃がしても同じメモリを使うので、オフロードしても減らない。none だけを、合計で判定する
-                    fits = offload == "none" and vram + ram <= ram_limit
-                else:
-                    fits = vram <= vram_limit and ram <= ram_limit
-                out.append(Candidate(m.key, quant, fname, offload, vram, ram, fits, te_quant, te[1] if te else "",
-                                     quality(m.key, quant, te_quant), tier(quant, te_quant)))
+
+                def ok(ram: int) -> bool:
+                    if machine.unified:
+                        # CPU に逃がしても同じメモリを使うので、オフロードしても減らない。none だけを、合計で判定する
+                        return offload == "none" and vram + ram <= ram_limit
+                    return vram <= vram_limit and ram <= ram_limit
+
+                # TE の残層（#153）は CPU に置き、説明文・翻訳のときだけ GPU に載せる。RAM にその分を足しても予算に
+                # 収まるときだけ読む（収まらなければ、残層なしで画像の生成だけを使えるようにする）
+                tail = te_tail(m, te_quant)
+                tail_file, tail_bytes = "", 0
+                if tail is not None and text_enabled() and ok(ram + tail_ram(tail)):
+                    tail_file, tail_bytes = tail[1], tail[2]
+                    ram += tail_ram(tail)
+                out.append(Candidate(m.key, quant, fname, offload, vram, ram, ok(ram), te_quant, te[1] if te else "",
+                                     quality(m.key, quant, te_quant), tier(quant, te_quant), tail_file, tail_bytes))
     return out
+
+
+# 1 以外（0 など）にすると、MiniMax-H3-Image で TE の残層を読まない（説明文・翻訳を使わず、RAM を減らす。#153）
+ENV_H3_TEXT = "ATELIER_H3_TEXT"
+
+
+def text_enabled() -> bool:
+    """TE の残層を読むか（環境変数 ``ATELIER_H3_TEXT``。既定は読む）。"""
+    return os.environ.get(ENV_H3_TEXT, "1").strip() in ("", "1")
+
+
+# TE の残層を読んだときに、ファイルの大きさより多く使う RAM。RTX 3060 12GB・RAM 48GB で、IQ3_S の残層（2.74 GiB）を足すと
+# RAM のピークが 3.1〜3.7 GiB 増えた（DiT IQ3_S・Q4_K_M × TE IQ3_S、full-layer。#153）ので、差の最大を切り上げた
+TAIL_RAM_EXTRA = 1 * GIB
+
+
+def tail_ram(tail: tuple[str, str, int]) -> int:
+    """TE の残層を読むと増える RAM の見積もり（ファイルの大きさ＋``TAIL_RAM_EXTRA``）。"""
+    return tail[2] + TAIL_RAM_EXTRA
+
+
+def te_tail(model: Model, te_quant: str) -> tuple[str, str, int] | None:
+    """TE の量子化に対応する TE の残層（名前, ファイル名, バイト数）。無ければ None。"""
+    return next((t for t in model.te_tails if t[0] == te_quant), None)
+
+
+def text_generation(pick: Candidate, model: Model) -> bool:
+    """選んだ組で説明文・翻訳（TE に文章を生成させる）が使えるか。"""
+    return MODEL_TYPES[model.model_type].describe or bool(pick.tail_file)
 
 
 def rank_key(c: Candidate) -> tuple[int, float, int]:
@@ -1540,6 +1597,9 @@ def download_plan(pick: Candidate, model: Model) -> dict[str, int | str]:
     if te and local_gguf(te[1], model.key) is None:
         gguf_needed = True
         gguf_size += te[2]
+    if pick.tail_file and local_gguf(pick.tail_file, model.key) is None:
+        gguf_needed = True
+        gguf_size += pick.tail_bytes
     shared = dict(model.shared_files)
     for f in missing_shared(model.key):
         gguf_needed = True
@@ -1631,6 +1691,7 @@ def main() -> None:
         print(f"PLAN_OFFLOAD={pick.offload}")
         print(f"PLAN_GGUF_FILE={pick.gguf_file}")
         print(f"PLAN_TE_GGUF_FILE={pick.te_file}")
+        print(f"PLAN_TE_TAIL_FILE={pick.tail_file}")
         return
     if args.env:
         print(f"RUN_MODE={b.mode}")
@@ -1639,7 +1700,8 @@ def main() -> None:
         print(f"MODEL_LABEL={shlex.quote(model.label)}")
         print(f"STEPS={model.steps}")
         print(f"CFG_SCALE={model.cfg_scale}")
-        print(f"DESCRIBE={int(mt.describe)}")
+        # 説明文・翻訳が使えるか（H3 は TE の残層を読むときだけ。#153）
+        print(f"DESCRIBE={int(text_generation(pick, model))}")
         print(f"SERVE_NOTE={shlex.quote(mt.serve_note)}")
         print(f"BASE_REPO={mt.base_repo}")
         print(f"BASE_REVISION={mt.base_revision or ''}")
@@ -1652,6 +1714,9 @@ def main() -> None:
         print(f"TE_QUANT={te[0] if te else ''}")
         print(f"TE_GGUF_FILE={te[1] if te else ''}")
         print(f"TE_GGUF_PATH={shlex.quote(str(te_path)) if te_path else ''}")
+        tail_path = local_gguf(pick.tail_file, model.key) if pick.tail_file else None
+        print(f"TE_TAIL_FILE={pick.tail_file}")
+        print(f"TE_TAIL_PATH={shlex.quote(str(tail_path)) if tail_path else ''}")
         print(f"SHARED_FILES={shlex.quote(' '.join(f for f, _ in model.shared_files))}")
         print(f"BASE_IGNORE={shlex.quote(' '.join(base_ignore(model.key)))}")
         print(f"EST_VRAM_GIB={pick.vram_bytes / GIB:.1f}")
@@ -1725,6 +1790,16 @@ def main() -> None:
     print(f"  DiT: {path}" if path else f"  DiT: 未取得（{pick.gguf_file}）")
     if te:
         print(f"  TE : {te_path}" if te_path else f"  TE : 未取得（{te[1]}）")
+    if model.te_tails:
+        # TE の残層（#153）。読めば説明文・翻訳が使える
+        if pick.tail_file:
+            tail_path = local_gguf(pick.tail_file, model.key)
+            print(f"  残層: {tail_path}" if tail_path else f"  残層: 未取得（{pick.tail_file}）")
+            print(f"  説明文・翻訳: 使える（TE の残層 {fmt(pick.tail_bytes)} を RAM に置く。見積もりに含めた）")
+        elif not text_enabled():
+            print(f"  説明文・翻訳: 使わない（{ENV_H3_TEXT}=0）")
+        else:
+            print(f"  説明文・翻訳: 使えない（TE の残層を足すと --mode {b.mode} の予算に収まらない）")
 
 
 TOP_N = 8

@@ -77,7 +77,7 @@ def _layer_bytes(owner) -> int:
 
 
 @contextlib.contextmanager
-def _resident_text_layers(te, requested: int) -> Iterator[int]:
+def _resident_text_layers(te, requested: int, layers: list | None = None) -> Iterator[int]:
     """説明文を作る間だけ、Qwen3-VL の言語モデルの先頭の層を GPU に置いたままにする。
 
     vLLM-Omni の層単位オフロードは、層 ``i`` に付いたフックが、次の層 ``i+1`` の CPU 側の重み（持ち主）を持つ環になっている。
@@ -91,6 +91,8 @@ def _resident_text_layers(te, requested: int) -> Iterator[int]:
     Args:
         te: text encoder（``Qwen3VLForConditionalGeneration``）。
         requested: 常駐させる層数。負なら空き VRAM から自動で決め、0 なら何もしない。
+        layers: 対象の層の並び。None なら ``te.model.language_model.layers``（Qwen-Image-2.1 の TE）。
+            MiniMax-H3-Image の TE は ``te.text_model.layers``（#153）。
 
     Yields:
         int: 実際に常駐させた層数。オフロードしていない構成では 0。
@@ -100,7 +102,7 @@ def _resident_text_layers(te, requested: int) -> Iterator[int]:
     from vllm_omni.platforms import current_omni_platform
 
     hooks = list(getattr(te, "_omni_layerwise_hooks", []) or [])
-    layers = list(te.model.language_model.layers)
+    layers = list(te.model.language_model.layers) if layers is None else list(layers)
     if requested == 0 or not hooks:
         yield 0
         return
@@ -290,6 +292,11 @@ def generate_text(
 
     try:
         pipe = worker.model_runner.pipeline
+        from . import h3_describe
+
+        if h3_describe.is_h3_pipeline(pipe):
+            return _generate_text_h3(pipe, content, max_tokens=max_tokens, temperature=temperature, top_p=top_p,
+                                     seed=seed, resident_layers=resident_layers, label=label, stream_path=stream_path)
         te, processor = pipe.text_encoder, pipe.processor
         inputs = processor.apply_chat_template(
             [{"role": "user", "content": content}],
@@ -352,6 +359,32 @@ def generate_text(
         return {"error": f"{type(e).__name__}: {e}", "status": 500}
     finally:
         torch.cuda.empty_cache()
+
+
+def _generate_text_h3(pipe, content, *, max_tokens, temperature, top_p, seed, resident_layers, label,
+                      stream_path) -> dict[str, Any]:
+    """MiniMax-H3-Image の TE（50 層＋残層）で文章を生成する（#153。``h3_describe.generate``）。"""
+    from . import h3_describe
+
+    if stream_path is not None and not _stream_path_ok(stream_path):
+        return {"error": "stream_path が不正です", "status": 400}
+    streamer = _FileStreamer(pipe.processor, stream_path) if stream_path is not None else None
+    t0 = time.monotonic()
+    try:
+        r = h3_describe.generate(
+            pipe, content, max_tokens=max_tokens, temperature=temperature, top_p=top_p, seed=seed,
+            streamer=streamer, resident_layers=DEFAULT_RESIDENT_LAYERS if resident_layers is None else resident_layers,
+            resident_ctx=_resident_text_layers,
+        )
+    except h3_describe.TailUnavailable as e:
+        return {"error": str(e), "status": 501}
+    seconds = time.monotonic() - t0
+    text = pipe.processor.decode(r["ids"], skip_special_tokens=True).strip().rstrip("\ufffd")
+    _log("%s (H3): %d -> %d tokens, %.1fs (resident %d layers, tail resident %d, setup %.1fs)",
+         label or "generate", r["prompt_tokens"], len(r["ids"]), seconds, r["resident_layers"], r["tail_resident"],
+         r["setup"])
+    return {"text": text, "prompt_tokens": r["prompt_tokens"], "completion_tokens": len(r["ids"]),
+            "seconds": seconds, "resident_layers": r["resident_layers"]}
 
 
 def _worker_describe(

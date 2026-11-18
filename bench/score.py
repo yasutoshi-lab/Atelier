@@ -171,6 +171,45 @@ def fmt(v, suffix: str = "") -> str:
     return "—" if v is None else f"{v:,}{suffix}" if isinstance(v, int) else f"{v}{suffix}"
 
 
+def text_note(res: dict) -> str:
+    """MiniMax-H3-Image の TE の残層の有無（#153）。"""
+    if res.get("h3_text"):
+        return "すべての組に TE の残層（`text_encoder_tail/`）を足して読み込み、説明文・翻訳も測った（`--h3-text`）。"
+    return "TE の残層（説明文・翻訳に使う `text_encoder_tail/`）は読み込んでいない。"
+
+
+def mean_of(recs: list[dict], key: str, nd: int = 2):
+    vals = [x[key] for x in recs if x.get("ok") and x.get(key) is not None]
+    return round(st.mean(vals), nd) if vals else None
+
+
+def text_table(runs: list[dict], name: str | None = None) -> list[str]:
+    """説明文・翻訳の表（TE の残層を足して測った組があるときだけ。#153）。``name`` を渡すと端末の列を付ける。"""
+    rows = [x for x in runs if x.get("text")]
+    if not rows:
+        return []
+    head = "| 端末 " if name else ""
+    lines = ["## 説明文・翻訳（TE の残層あり）", "",
+             "説明文は `bench/assets/ref_apple.jpg` を 200 トークンまで、翻訳は短い日本語 1 文を英語に。各 2 回、貪欲法。"
+             "秒はサーバーが返す生成の時間の平均、1 トークンはそれを生成したトークン数で割った値。常駐は、先頭の 50 層のうち GPU に置いたままにした層の数。", "",
+             f"{head}| DiT | TE | オフロード | 説明文 | 1 トークン | 翻訳 | 1 トークン | 常駐 | VRAM ピーク | RAM ピーク | 失敗 |",
+             f"{'|---' if name else ''}|---|---|---|---:|---:|---:|---:|---:|---:|---:|---:|"]
+    for run in rows:
+        d = run["text"].get("describe", {}).get("records", [])
+        t = run["text"].get("translate", {}).get("records", [])
+        allr = d + t
+        vram = max((x.get("vram_peak_smi_mib") or 0 for x in allr), default=0) or None
+        ram = max((x.get("ram_peak_mib") or 0 for x in allr), default=0) or None
+        res_l = [x.get("resident_layers") for x in d if x.get("ok")]
+        failed = sum(not x.get("ok") for x in allr)
+        lines.append(f"{'| ' + name + ' ' if name else ''}| {run['quant']} | {te_label(run['te_quant'])} | {run['offload']} | "
+                     f"{fmt(mean_of(d, 'server_sec'), ' 秒')} | {fmt(mean_of(d, 'sec_per_token', 3), ' 秒')} | "
+                     f"{fmt(mean_of(t, 'server_sec'), ' 秒')} | {fmt(mean_of(t, 'sec_per_token', 3), ' 秒')} | "
+                     f"{fmt(res_l[0] if res_l else None)} | {fmt(vram)} MiB | {fmt(ram)} MiB | {failed}/{len(allr)} |")
+    lines.append("")
+    return lines
+
+
 def summary_md(res: dict, env: dict) -> str:
     hw, sysinfo = env["hardware"], env["system"]
     gpu = used_gpu(hw)
@@ -201,7 +240,8 @@ def summary_md(res: dict, env: dict) -> str:
         "## 条件",
         "",
         f"モデルは `{res['repo']}`（リビジョン `{res['revision'][:7]}`）。ネガティブプロンプトは空白 1 文字。"
-        f"各条件の最初に計測しない 1 枚を生成してから測る。",
+        f"各条件の最初に計測しない 1 枚を生成してから測る。"
+        + (text_note(res) if autoconfig.get_model(res["model"]).te_tails else ""),
         "",
         "| 条件 | 画像 | ステップ | CFG | 枚数 |",
         "|---|---|---:|---:|---:|",
@@ -255,6 +295,7 @@ def summary_md(res: dict, env: dict) -> str:
             if (Path(res["_out"]) / sheet_name).exists():
                 lines += ["", f"![{c['label']}・{set_label(skey)}]({sheet_name})"]
             lines.append("")
+    lines += text_table(res["runs"])
     ram_src = {r_["ram_source"] for r_ in res["runs"]}
     lines += [
         "## 指標の定義",
@@ -315,6 +356,8 @@ def main() -> None:
             sheet(a.raw, [x for x in runs if skey in x["sets"]], k, a.out / f"sheet_{k}_{skey.replace(':', '-')}.jpg")
     res = {
         "schema": SCHEMA, "name": a.name, "date": a.date, "model": plan["model"], "repo": plan["repo"],
+        # MiniMax-H3-Image で、すべての組に TE の残層を足して測ったか（--h3-text。#153）。それより前の結果には無い（足していない）
+        "h3_text": bool(plan.get("h3_text")),
         "revision": plan["revision"],
         "conditions": {k: {kk: v for kk, v in CONDITIONS[k].items()} for k in conds},
         "sets": plan["sets"], "machine": plan["machine"],

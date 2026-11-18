@@ -75,8 +75,8 @@ import autoconfig as a
 m = a.MODELS[a.get_model_type().default_model]
 snap = a.gguf_snapshot(m.key)
 bad = []
-# ベンチで使う GGUF のリポジトリのファイル（DiT・TE の全量子化と、TE のビジョン部・VAE）
-want = [*m.quants, *m.te_quants, *[("", f, size) for f, size in m.shared_files]]
+# ベンチで使う GGUF のリポジトリのファイル（DiT・TE の全量子化と、TE のビジョン部・VAE、TE の残層（#153））
+want = [*m.quants, *m.te_quants, *m.te_tails, *[("", f, size) for f, size in m.shared_files]]
 for name, fname, size in want:
     p = snap / fname
     if not p.is_file():

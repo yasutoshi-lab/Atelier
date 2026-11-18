@@ -1,0 +1,122 @@
+{
+ "schema": 2,
+ "model_type": "minimax",
+ "model": "h3",
+ "repo": "yasutoshi-lab/MiniMax-H3-Image-GGUF",
+ "revision": "2d29043e58d98f62c4189ee3543912fd9a5b04fe",
+ "serve_mode": "accuracy",
+ "h3_text": true,
+ "machine": {
+  "ram_gib": 46.9,
+  "vram_gib": 12.0,
+  "unified": false,
+  "ram_limit_gib": 42.0
+ },
+ "base_downloaded": true,
+ "sets": {
+  "try": {
+   "mode": "accuracy",
+   "kind": "try",
+   "budget": {
+    "ram_gib": 38.6,
+    "vram_gib": 11.6,
+    "ram_ratio": 0.92,
+    "vram_ratio": 0.97,
+    "limited": true,
+    "describe": "RAM 38.6 GiB（メモリ上限 42.0 GiB の 92%）・VRAM 11.6 GiB（総容量 12.0 GiB の 97%）"
+   },
+   "anchor": null,
+   "members": [
+    {
+     "dit": "Q6_K",
+     "te": "IQ3_S",
+     "offload": "full-layer"
+    },
+    {
+     "dit": "Q4_K_M",
+     "te": "Q4_K_M",
+     "offload": "full-layer"
+    },
+    {
+     "dit": "Q4_K_M",
+     "te": "IQ3_S",
+     "offload": "full-layer"
+    },
+    {
+     "dit": "IQ3_S",
+     "te": "IQ3_S",
+     "offload": "full-layer"
+    }
+   ]
+  }
+ },
+ "runs": [
+  {
+   "dit": "Q6_K",
+   "te": "IQ3_S",
+   "offload": "full-layer",
+   "gguf_file": "transformer/DiT-Q6_K.gguf",
+   "te_file": "text_encoder/TE-IQ3_S.gguf",
+   "tail_file": "text_encoder_tail/TE-IQ3_S-tail.gguf",
+   "est_vram_gib": 9.5,
+   "est_ram_gib": 45.9,
+   "est_quality": 23.33,
+   "missing": [],
+   "sets": [
+    "try"
+   ],
+   "force": true,
+   "downloaded": true
+  },
+  {
+   "dit": "Q4_K_M",
+   "te": "Q4_K_M",
+   "offload": "full-layer",
+   "gguf_file": "transformer/DiT-Q4_K_M.gguf",
+   "te_file": "text_encoder/TE-Q4_K_M.gguf",
+   "tail_file": "text_encoder_tail/TE-Q4_K_M-tail.gguf",
+   "est_vram_gib": 9.2,
+   "est_ram_gib": 47.2,
+   "est_quality": 19.87,
+   "missing": [],
+   "sets": [
+    "try"
+   ],
+   "force": true,
+   "downloaded": true
+  },
+  {
+   "dit": "Q4_K_M",
+   "te": "IQ3_S",
+   "offload": "full-layer",
+   "gguf_file": "transformer/DiT-Q4_K_M.gguf",
+   "te_file": "text_encoder/TE-IQ3_S.gguf",
+   "tail_file": "text_encoder_tail/TE-IQ3_S-tail.gguf",
+   "est_vram_gib": 9.2,
+   "est_ram_gib": 42.3,
+   "est_quality": 20.03,
+   "missing": [],
+   "sets": [
+    "try"
+   ],
+   "downloaded": true
+  },
+  {
+   "dit": "IQ3_S",
+   "te": "IQ3_S",
+   "offload": "full-layer",
+   "gguf_file": "transformer/DiT-IQ3_S.gguf",
+   "te_file": "text_encoder/TE-IQ3_S.gguf",
+   "tail_file": "text_encoder_tail/TE-IQ3_S-tail.gguf",
+   "est_vram_gib": 8.9,
+   "est_ram_gib": 38.7,
+   "est_quality": 16.75,
+   "missing": [],
+   "sets": [
+    "try"
+   ],
+   "downloaded": true
+  }
+ ],
+ "skipped": []
+}

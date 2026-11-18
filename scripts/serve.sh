@@ -66,6 +66,18 @@ else
     export QWEN_TE_GGUF=$TE_GGUF_PATH
   fi
   [[ -n ${QWEN_TE_GGUF:-} ]] && echo "[serve] text_encoder=${QWEN_TE_GGUF}" >&2
+  # MiniMax-H3-Image の TE の残層（説明文・翻訳に使う。#153）。autoconfig.py が予算に収まる組だけ選ぶ。
+  # 読まないときも空で渡し、プラグインが別のリビジョンの残層を探しにいかないようにする（QWEN_TE_TAIL_GGUF の直接指定が優先）
+  if [[ $MODEL_TYPE == minimax && -z ${QWEN_TE_TAIL_GGUF+x} ]]; then
+    if [[ -n ${TE_TAIL_FILE:-} && -z ${TE_TAIL_PATH:-} ]]; then
+      echo "[serve] TE の残層（${TE_TAIL_FILE}）がキャッシュにありません。scripts/download.sh で取得するまで、説明文・翻訳は使えません" >&2
+    fi
+    export QWEN_TE_TAIL_GGUF=${TE_TAIL_PATH:-}
+  fi
+  [[ -n ${QWEN_TE_TAIL_GGUF:-} ]] && echo "[serve] text_encoder_tail=${QWEN_TE_TAIL_GGUF}" >&2
+  # 説明文・翻訳が使えるか（server.json に残し、アプリが表示を切り替える）
+  TEXT_GEN=$DESCRIBE
+  [[ $MODEL_TYPE == minimax ]] && TEXT_GEN=$([[ -n ${QWEN_TE_TAIL_GGUF:-} ]] && echo 1 || echo 0)
 fi
 
 # リポジトリ名を渡すと BF16 の DiT（約 14GB）まで取りにいくので、キャッシュ内のファイルを並べたディレクトリを渡す。
@@ -103,12 +115,14 @@ fi
 # 起動したサーバーの構成を logs/server.json に残す（Web アプリの Backend が状態の表示とモデルの判定に使う）。
 # exec で vLLM に置き換わっても PID は変わらないので、$$ がサーバーの PID になる
 mkdir -p logs
-.venv/bin/python - "$$" "$PORT" "$MODEL" "$QUANT" "$OFFLOAD" "${GGUF:-$QWEN_TRANSFORMER_DIR}" "${TE_QUANT:-}" "${RUN_MODE:-}" "$MODEL_TYPE" "${CUDA_VISIBLE_DEVICES-}" <<'PY'
+.venv/bin/python - "$$" "$PORT" "$MODEL" "$QUANT" "$OFFLOAD" "${GGUF:-$QWEN_TRANSFORMER_DIR}" "${TE_QUANT:-}" "${RUN_MODE:-}" "$MODEL_TYPE" "${CUDA_VISIBLE_DEVICES-}" "${TEXT_GEN:-1}" <<'PY'
 import json, sys, time
-pid, port, model, quant, offload, weights, te_quant, mode, model_type, gpu = sys.argv[1:11]
+pid, port, model, quant, offload, weights, te_quant, mode, model_type, gpu, text_gen = sys.argv[1:12]
 # gpu は CUDA_VISIBLE_DEVICES（nvidia-smi の番号）。指定が無ければ None（0 番から使う）
 info = {"pid": int(pid), "port": int(port), "model_type": model_type, "model": model, "quant": quant, "offload": offload,
         "weights": weights, "te_quant": te_quant or None, "mode": mode or None, "gpu": gpu or None,
+        # 説明文・翻訳（TE に文章を生成させる）が使えるか。MiniMax-H3-Image は TE の残層を読んだときだけ（#153）
+        "text_generation": text_gen == "1",
         "started": time.strftime("%Y-%m-%d %H:%M:%S")}
 json.dump(info, open("logs/server.json", "w"), ensure_ascii=False, indent=1)
 PY
