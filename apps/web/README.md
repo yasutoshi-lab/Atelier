@@ -43,7 +43,7 @@ src/
 
 - **ページだけで使う部品は、そのページの下の `_components/` に置く**（例: `app/(app)/jobs/_components/JobTable.tsx`）。`_` で始まるフォルダはルートにならない。CSS も同じ場所に `*.module.css` で置く。
 - 2 つ以上の画面で使う部品になったら `components/ui/` へ移す（移すときは両方の担当に知らせる）。
-- `(app)` のページは `<h1>` を書かない。画面名はヘッダーが `components/shell/nav.ts` の `titleFor` で出す。画面を足すときは `nav.ts` に 1 行足す。ページの `metadata.title` は付けない（タブ名はどのページも `app/layout.tsx` の `Atelier-with-Qwen`）。
+- `(app)` のページは `<h1>` を書かない。画面名はヘッダーが `components/shell/nav.ts` の `titleFor` で出す。画面を足すときは `nav.ts` に 1 行足す。ページの `metadata.title` は付けない（タブ名はどのページも `app/layout.tsx` の `Atelier`）。
 - ヘッダーの右側に画面ごとの部品（検索・「すべて既定に戻す」など）を出すときは、ページの中で `<HeaderActions>…</HeaderActions>`（`components/shell/HeaderActions`。Client Component の中で使う）。
 - 色・大きさは `globals.css` の CSS 変数を使う。新しい色を足さない。
 - アイコン（favicon・`apple-icon`・manifest の PNG・画面内の `LogoMark`）の形は `components/shell/logo-shape.ts` にまとめてある。形を変えたら `pnpm icons`（`scripts/build-icons.mjs`）で `app/icon.svg`・`app/favicon.ico`・`app/apple-icon.png`・`public/icon-*.png`・`doc/assets/icon.svg` を作り直す。PNG は手で描かない。

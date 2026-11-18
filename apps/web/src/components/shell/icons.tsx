@@ -91,13 +91,13 @@ export function AccountIcon(p: IconProps) {
 }
 
 /**
- * Atelier-with-Qwen のマーク（アイコン列の上端・ログイン画面）。favicon と同じ形（logo-shape.ts）。
+ * Atelier のマーク（アイコン列の上端・ログイン画面）。favicon と同じ形（logo-shape.ts）。
  * 40px 未満は細かいピクセルが潰れるので、要素を減らした形にする。
  */
 export function LogoMark({ size = 28 }: { size?: number }) {
   const shape = size >= 40 ? LOGO_FULL : LOGO_SMALL;
   return (
-    <svg width={size} height={size} viewBox="0 0 100 100" role="img" aria-label="Atelier-with-Qwen">
+    <svg width={size} height={size} viewBox="0 0 100 100" role="img" aria-label="Atelier">
       <rect width="100" height="100" rx="22" fill={LOGO_COLORS.tile} />
       {shape.pixels.map((p) => (
         <rect

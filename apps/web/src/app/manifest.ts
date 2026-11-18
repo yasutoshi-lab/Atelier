@@ -4,8 +4,8 @@ import { LOGO_COLORS } from "@/components/shell/logo-shape";
 // ホーム画面に追加したときの名前とアイコン（#76）。PNG は scripts/build-icons.mjs が作る。
 export default function manifest(): MetadataRoute.Manifest {
   return {
-    name: "Atelier-with-Qwen",
-    short_name: "Atelier-with-Qwen",
+    name: "Atelier",
+    short_name: "Atelier",
     start_url: "/",
     display: "standalone",
     background_color: LOGO_COLORS.page,

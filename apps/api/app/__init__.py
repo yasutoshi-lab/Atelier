@@ -1,1 +1,1 @@
-"""Atelier with Qwen の Backend。"""
+"""Atelier の Backend。"""

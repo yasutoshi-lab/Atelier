@@ -1,7 +1,7 @@
 {
-  "name": "atelier-with-qwen",
+  "name": "atelier",
   "private": true,
-  "description": "Atelier with Qwen の起動の入口。依存は apps/web だけが持つ",
+  "description": "Atelier の起動の入口。依存は apps/web だけが持つ",
   "type": "module",
   "packageManager": "pnpm@11.22.0",
   "engines": {

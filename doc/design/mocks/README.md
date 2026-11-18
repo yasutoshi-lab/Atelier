@@ -1,4 +1,4 @@
-# Atelier with Qwen — Web UI デザイン（最終版）
+# Atelier — Web UI デザイン（最終版）
 
 - 作成日: 2026-11-09
 - 対象: #34 で作り直す Frontend（Next.js）の画面デザイン
