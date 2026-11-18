@@ -1,0 +1,184 @@
+{
+ "schema": 2,
+ "name": "ryzen-threadripper-pro-7975wx_ddr5-5200-512GiB_rtx-pro-6000-blackwell-max-q-96GiB_CU130-te-layer-80G",
+ "date": "20261118",
+ "model": "h3",
+ "repo": "yasutoshi-lab/MiniMax-H3-Image-GGUF",
+ "h3_text": false,
+ "revision": "2d29043e58d98f62c4189ee3543912fd9a5b04fe",
+ "conditions": {
+  "t2i": {
+   "label": "text-to-image",
+   "size": "1024x1024",
+   "steps": 6,
+   "cfg": null,
+   "refs": [],
+   "prompts": [
+    "A red apple on a wooden table, soft window light, photorealistic",
+    "A cozy cafe interior with wooden chairs and a chalkboard menu that reads 'OPEN', warm evening light",
+    "A watercolor painting of a mountain lake at sunrise with a small boat",
+    "Portrait of an elderly fisherman with a knitted cap, detailed skin texture, overcast light"
+   ],
+   "seeds": [
+    1,
+    2
+   ]
+  }
+ },
+ "sets": {
+  "try": {
+   "mode": "accuracy",
+   "kind": "try",
+   "budget": {
+    "ram_gib": 72.7,
+    "vram_gib": 92.7,
+    "ram_ratio": 0.92,
+    "vram_ratio": 0.97,
+    "limited": true,
+    "describe": "RAM 72.7 GiB（メモリ上限 79.0 GiB の 92%）・VRAM 92.7 GiB（総容量 95.6 GiB の 97%）"
+   },
+   "anchor": null,
+   "members": [
+    {
+     "dit": "Q8_0",
+     "te": "Q8_0",
+     "offload": "te-layer"
+    },
+    {
+     "dit": "BF16",
+     "te": "Q8_0",
+     "offload": "te-layer"
+    }
+   ]
+  }
+ },
+ "machine": {
+  "ram_gib": 503.2,
+  "vram_gib": 95.6,
+  "unified": false,
+  "ram_limit_gib": 79.0
+ },
+ "reference": {
+  "quant": "BF16",
+  "te_quant": "Q8_0",
+  "offload": "te-layer"
+ },
+ "runs": [
+  {
+   "quant": "BF16",
+   "te_quant": "Q8_0",
+   "offload": "te-layer",
+   "state": "ready",
+   "load_sec": 82.0,
+   "ram_source": "cgroup",
+   "before": {
+    "ram_mib": 15,
+    "settle_sec": 0.0,
+    "settled": true
+   },
+   "load": {
+    "vram_peak_smi_mib": 45627,
+    "ram_peak_mib": 70451,
+    "mem_available_min_mib": 428754,
+    "swap_used_max_mib": 19
+   },
+   "first_latency_sec": 87.5,
+   "restarts": 0,
+   "log": "logs/serve-20261118-231735.log",
+   "h3_text": false,
+   "sets": [
+    "try"
+   ],
+   "estimate": {
+    "vram_gib": 51.8,
+    "ram_gib": 35.0,
+    "quality": 34.88
+   },
+   "scores": {
+    "t2i": {
+     "size": "1024x1024",
+     "n": 8,
+     "ok": 8,
+     "failed": 0,
+     "oom": 0,
+     "stalled": 0,
+     "sec_mean": 5.39,
+     "sec_min": 5.32,
+     "sec_max": 5.44,
+     "engine_sec_mean": 5.38,
+     "step_sec_mean": 0.754,
+     "images_per_min": 11.13,
+     "warmup_sec": 5.4,
+     "warmup_ram_peak_mib": 30918,
+     "vram_peak_smi_mib": 45401,
+     "vram_peak_server_mib": 44504.0,
+     "ram_peak_mib": 30949,
+     "mem_available_min_mib": 469197,
+     "swap_used_max_mib": 19,
+     "psnr": null,
+     "ssim": null,
+     "quality_pairs": 0
+    }
+   }
+  },
+  {
+   "quant": "Q8_0",
+   "te_quant": "Q8_0",
+   "offload": "te-layer",
+   "state": "ready",
+   "load_sec": 84.0,
+   "ram_source": "cgroup",
+   "before": {
+    "ram_mib": 28,
+    "settle_sec": 0.0,
+    "settled": true
+   },
+   "load": {
+    "vram_peak_smi_mib": 27843,
+    "ram_peak_mib": 52528,
+    "mem_available_min_mib": 446736,
+    "swap_used_max_mib": 19
+   },
+   "first_latency_sec": 89.9,
+   "restarts": 0,
+   "log": "logs/serve-20261118-231949.log",
+   "h3_text": false,
+   "sets": [
+    "try"
+   ],
+   "estimate": {
+    "vram_gib": 34.3,
+    "ram_gib": 35.0,
+    "quality": 31.76
+   },
+   "scores": {
+    "t2i": {
+     "size": "1024x1024",
+     "n": 8,
+     "ok": 8,
+     "failed": 0,
+     "oom": 0,
+     "stalled": 0,
+     "sec_mean": 5.82,
+     "sec_min": 5.74,
+     "sec_max": 5.88,
+     "engine_sec_mean": 5.81,
+     "step_sec_mean": 0.824,
+     "images_per_min": 10.31,
+     "warmup_sec": 5.81,
+     "warmup_ram_peak_mib": 30821,
+     "vram_peak_smi_mib": 27949,
+     "vram_peak_server_mib": 27052.0,
+     "ram_peak_mib": 30841,
+     "mem_available_min_mib": 469137,
+     "swap_used_max_mib": 19,
+     "psnr": 25.08,
+     "ssim": 0.8803,
+     "quality_pairs": 8,
+     "identical": 0
+    }
+   }
+  }
+ ],
+ "skipped": []
+}
