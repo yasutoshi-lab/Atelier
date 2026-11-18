@@ -338,8 +338,14 @@ def test_minimax_video_full_layer_covers_measured() -> None:
     """#158 の RTX 4090 Laptop（full-layer、864×480・107 フレーム）の実測を、見積もりが下回らない（上回りすぎない）。"""
     for q, ram_gib, vram_mib in (("IQ3_S", 41.0, 15_306), ("IQ2_XS", 33.7, 15_102)):
         vram, ram = _h3v(q, q)
-        assert ram_gib * GIB <= ram <= (ram_gib + 2) * GIB, q
+        assert ram_gib * GIB <= ram <= (ram_gib + 3) * GIB, q
         assert vram_mib * a.MIB <= vram <= (vram_mib + 512) * a.MIB, q
+
+
+def test_minimax_video_q4_q5_covers_measured() -> None:
+    """#160 の DiT Q4_K_M × TE Q5_K_M は、ロード中の RAM（anon）が 53.0 GiB に達した（上限 59G で起動）。"""
+    _, ram = _h3v("Q4_K_M", "Q5_K_M")
+    assert 53.0 * GIB <= ram <= 57 * GIB
 
 
 def test_minimax_video_q4_does_not_fit_48g() -> None:

@@ -610,9 +610,10 @@ MODEL_TYPES: dict[str, ModelType] = {
         ram_base=10 * GIB,
         ram_none_extra=2 * GIB,
         # full-layer の RAM（ユニットの anon＋shmem）が、ram_base・DiT の層・TE の層の和より 4.3〜5.8 GiB 多かった
-        # （#158。IQ3_S×IQ3_S 41.0 GiB、IQ2_XS×IQ2_XS 33.7 GiB）。最大の差を切り上げて足す。Q4_K_M×Q4_K_M は見積もり 50.1 GiB で、
-        # メモリ上限 48G で起動しなかったのと合う
-        ram_full_layer_extra=6 * GIB,
+        # （#158。IQ3_S×IQ3_S 41.0 GiB、IQ2_XS×IQ2_XS 33.7 GiB）。#160 の Q4_K_M×Q5_K_M はロード中に 53.0 GiB 以上
+        # （積み上げより 6.6 GiB 以上多い）で、上限 59G のユニットで起動した。最大の差を切り上げて足す。
+        # Q4_K_M×Q4_K_M は見積もり 51.1 GiB で、メモリ上限 48G で起動しなかったのと合う
+        ram_full_layer_extra=7 * GIB,
         ram_te_layer_extra=int(5.5 * GIB),
         ram_te_layer_dit=True,
         ram_peak_by_te={},
