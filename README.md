@@ -121,8 +121,9 @@ scripts/service.sh install --now   # 手順 1 と 4 で起動したものは、�
 | 対象 | ライセンス | 商用利用 |
 |---|---|---|
 | このリポジトリのコード・文書 | [Apache License 2.0](LICENSE) | できる |
-| モデルと、モデルで作った画像・文章 | [Qwen Research License](https://huggingface.co/Qwen/Qwen-Image-2.1-Turbo/blob/main/LICENSE) | できない（研究・評価目的に限る） |
+| Qwen-Image-2.1 と、それで作った画像・文章 | [Qwen Research License](https://huggingface.co/Qwen/Qwen-Image-2.1-Turbo/blob/main/LICENSE) | できない（研究・評価目的に限る） |
+| MiniMax-H3-Image（対応中）と、それで作った画像 | [MiniMax-H3-Image Community License](https://huggingface.co/MiniMaxAI/MiniMax-H3-Image/blob/main/LICENSE) | 条件付き（第三者向けのサービスなどは MiniMax の書面の許可が要る）。**EU・英国・韓国・米国では使えない** |
 
 モデルの重みはこのリポジトリに含まれず、`setup.sh` が配布元から取得します。
 実在の人物や他者の著作物に関わる生成、住んでいる国・地域の法令に触れうる生成はしないでください。
-要点は [LICENSE-MODEL.md](LICENSE-MODEL.md) にまとめています。商用で使えるかどうかは条文を確かめ、必要に応じて専門家に相談してください。
+モデルごとの要点は [LICENSE-MODEL.md](LICENSE-MODEL.md) にまとめています。商用で使えるかどうかは条文を確かめ、必要に応じて専門家に相談してください。
