@@ -1,0 +1,35 @@
+{
+ "IQ3_S/i2va_p0_seed1.mp4": {
+  "frames": [
+   107,
+   107
+  ],
+  "psnr_mean": 22.95,
+  "psnr_min": 15.62,
+  "psnr_first": 35.45,
+  "psnr_last": 15.62,
+  "audio_snr": 0.62
+ },
+ "IQ3_S/t2va_p0_seed1.mp4": {
+  "frames": [
+   107,
+   107
+  ],
+  "psnr_mean": 11.4,
+  "psnr_min": 9.29,
+  "psnr_first": 11.7,
+  "psnr_last": 9.29,
+  "audio_snr": -5.34
+ },
+ "IQ3_S/t2va_p1_seed1.mp4": {
+  "frames": [
+   107,
+   107
+  ],
+  "psnr_mean": 14.75,
+  "psnr_min": 14.6,
+  "psnr_first": 14.73,
+  "psnr_last": 14.74,
+  "audio_snr": 0.16
+ }
+}

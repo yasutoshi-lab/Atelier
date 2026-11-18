@@ -1,4 +1,4 @@
-"""MiniMax-H3-Image の DiT と TE を、自作の GGUF（#89）から vLLM-Omni で読む（#91）。
+"""MiniMax-H3-Image の DiT と TE を、自作の GGUF（#89）から vLLM-Omni で読む（#91）。MiniMax-H3（動画＋音声、#158）も同じ処理で読む。
 
 DiT（``MiniMaxH3DiTModel``）
   GGUF は stable-diffusion.cpp の形式（#89 の ``build_dit.py`` → ``sd -M convert``）で、上流の safetensors と次の点が違う。
@@ -35,7 +35,16 @@ TE（Qwen3-VL-32B の先頭 50 層）
 
 説明文・翻訳（#153）のための残りの層（tail の GGUF）は、TE を GGUF で読むときに ``h3_describe.attach_tail`` で読む。
 
-Qwen-Image-2.1 の経路には触れない（H3-Image のクラスと、H3-Image のパイプラインで ``QWEN_TE_GGUF`` が指定されたときだけ）。
+MiniMax-H3（動画＋音声、#158）
+  DiT の構造は H3-Image と同じ（``MiniMaxH3DiTModel``）で、GGUF（``yasutoshi-lab/MiniMax-H3-GGUF``）も 1・2 は同じ。違いは次のとおり。
+
+  - AdaLN は表にしていない（``adaln_t_table`` が無い）。``adaln_proj.linear`` は量子化した線形層（IQ4_NL・Q5_0 など）のままで、
+    上流の線形層（GGUF の量子化方式で作る）にそのまま入れる。時刻の埋め込み（``time_embedder.*``）・音声の入出力も GGUF にある
+  - 出力ヘッドは 1 本（PDD ではない）なので、そのまま入れる
+
+  表があるかは、DiT の GGUF のテンソル名で決める。TE は H3-Image と同じファイル（SHA256 も同じ）なので、同じ処理で読む。
+
+Qwen-Image-2.1 の経路には触れない（H3 のクラスと、H3 のパイプラインで ``QWEN_TE_GGUF`` が指定されたときだけ）。
 """
 
 from __future__ import annotations
@@ -78,6 +87,22 @@ def is_gguf_quant_config(quant_config) -> bool:
     return quant_config is not None and getattr(quant_config, "get_name", lambda: None)() == "gguf"
 
 
+@functools.lru_cache(maxsize=8)
+def gguf_has_adaln_table(path: str) -> bool:
+    """DiT の GGUF に AdaLN の表（H3-Image の形式、#89）があるか。MiniMax-H3（動画）の GGUF には無い。"""
+    import gguf
+
+    return any(t.name.removeprefix(_COMFY_PREFIX) == ADALN_TABLE_NAME for t in gguf.GGUFReader(path).tensors)
+
+
+def _uses_adaln_table(quant_config) -> bool:
+    """DiT を GGUF から読み、その GGUF が AdaLN の表を持つときだけ True（H3-Image）。"""
+    if not is_gguf_quant_config(quant_config):
+        return False
+    path = getattr(quant_config, "gguf_model", None)
+    return bool(path) and gguf_has_adaln_table(str(path))
+
+
 def qkv_rows_to_grouped(t, num_heads: int, head_dim: int):
     """sd.cpp の qkv の行の並び ``[3, heads, head_dim]`` を、公式の ``[heads, 3, head_dim]`` に戻す（2 次元目以降はそのまま）。"""
     rest = tuple(t.shape[1:])
@@ -105,11 +130,12 @@ def _adapter_class():
     from vllm_gguf_plugin.weights_adapter.diffusion import base
 
     class MiniMaxH3ImageDiffusionGGUFAdapter(base.DiffusionGGUFAdapter):
-        """MiniMax-H3-Image の DiT の GGUF（sd.cpp 形式、#89）を、上流の ``MiniMaxH3DiTModel.load_weights`` の名前と並びにする。"""
+        """MiniMax-H3-Image・MiniMax-H3 の DiT の GGUF（sd.cpp 形式、#89・#158）を、上流の ``MiniMaxH3DiTModel.load_weights`` の
+        名前と並びにする。"""
 
         @staticmethod
         def is_compatible(model_class_name: str | None, model_type: str | None) -> bool:
-            return bool(model_class_name and model_class_name.startswith("MiniMaxH3Image"))
+            return bool(model_class_name and model_class_name.startswith("MiniMaxH3"))
 
         def _shapes(self) -> dict[str, tuple[int, ...]]:
             # GGUF の論理上の形（ggml の並び: 0 番目が入力側）。GGUFReader の data の形は、BF16 だとバイト列（uint8）の形に
@@ -119,11 +145,8 @@ def _adapter_class():
 
         def weights_iterator(self):
             shapes = self._shapes()
-            if ADALN_TABLE_NAME not in shapes:
-                raise ValueError(
-                    f"{self.gguf_file}: AdaLN の表（{ADALN_TABLE_NAME}）が無い。MiniMax-H3-Image の GGUF は "
-                    "#89 の形式（AdaLN を時刻の表にしたもの）だけ読める"
-                )
+            # 表が無ければ MiniMax-H3（動画）の GGUF。AdaLN・時刻の埋め込み・出力ヘッドはそのまま入れる（#158）
+            table = ADALN_TABLE_NAME in shapes
             head_dim = shapes["blocks.0.attn.q_norm.weight"][0]
             # 公式の video_out の出力数（latents × パッチ）は video_patch_proj の入力数と同じ
             patch_dim = shapes["video_patch_proj.weight"][0]
@@ -131,7 +154,7 @@ def _adapter_class():
                 name = name.removeprefix(_COMFY_PREFIX)
                 if name == ADALN_TABLE_NAME:
                     yield f"time_embedder.{ADALN_TABLE_NAME}", tensor
-                elif name in ("final_layer.video_out.weight", "final_layer.video_out.bias"):
+                elif table and name in ("final_layer.video_out.weight", "final_layer.video_out.bias"):
                     if tensor.shape[0] % patch_dim:
                         raise ValueError(f"{name} の形が想定と違う: {tuple(tensor.shape)}（ヘッド 1 本 {patch_dim} 行）")
                     yield name, tensor[:patch_dim].contiguous()
@@ -224,7 +247,7 @@ def _patch_dit() -> None:
 
     @functools.wraps(orig_proj_init)
     def proj_init(self, arch, out_features, quant_config, *, expand_ratio, modality_num, prefix, adaln_cache=None):
-        if not is_gguf_quant_config(quant_config):
+        if not _uses_adaln_table(quant_config):
             return orig_proj_init(self, arch, out_features, quant_config, expand_ratio=expand_ratio,
                                   modality_num=modality_num, prefix=prefix, adaln_cache=adaln_cache)
         # 上流の __init__ は BF16 の linear（[out, time_embed_dim]）を作るので呼ばない。forward が使う属性だけ用意する
@@ -260,7 +283,7 @@ def _patch_dit() -> None:
     @functools.wraps(orig_dit_init)
     def dit_init(self, od_config, quant_config=None, **kwargs):
         orig_dit_init(self, od_config, quant_config, **kwargs)
-        self._h3_gguf_table = is_gguf_quant_config(quant_config)
+        self._h3_gguf_table = _uses_adaln_table(quant_config)
         if self._h3_gguf_table:
             self.time_embedder = AdalnTimeTable()
             logger.info("qwen21_gguf_patch: MiniMax-H3 DiT from GGUF; AdaLN reads the per-timestep table")
@@ -387,35 +410,39 @@ def load_text_encoder(encoder, path: str) -> set[str]:
     return loaded
 
 
-def _patch_pipeline() -> None:
-    """``QWEN_TE_GGUF`` が指定されていれば、TE を GGUF の量子化方式で作り、GGUF から読む。"""
-    from vllm_omni.diffusion.models.minimax_h3 import pipeline_minimax_h3_image as mod
-
+def _patch_pipeline(mod, cls_name: str) -> None:
+    """``QWEN_TE_GGUF`` が指定されていれば、TE を GGUF の量子化方式で作り、GGUF から読む（H3-Image・H3 の両方のパイプライン）。"""
     from .te_gguf import te_gguf_path
 
-    cls = mod.MiniMaxH3ImagePipeline
-    if getattr(cls, "_h3_gguf_patched", False):
+    cls = getattr(mod, cls_name)
+    if cls.__dict__.get("_h3_gguf_patched", False):
         return
     orig_init = cls.__init__
     orig_load = cls.load_weights
 
     @functools.wraps(orig_init)
-    def __init__(self, *, od_config, prefix: str = ""):
+    def __init__(self, *, od_config, prefix: str = "", **kwargs):
         path = te_gguf_path()
         self._h3_te_gguf = None
         if path is None:
-            return orig_init(self, od_config=od_config, prefix=prefix)
+            return orig_init(self, od_config=od_config, prefix=prefix, **kwargs)
         from vllm_gguf_plugin.quantization.diffusion_config import DiffusionGGUFConfig
 
         quant_config = DiffusionGGUFConfig(gguf_model=path) if _te_is_quantized(path) else None
         real = mod.MiniMaxH3Qwen3VLEncoder
-        mod.MiniMaxH3Qwen3VLEncoder = functools.partial(real, quant_config=quant_config)
+
+        def encoder(*args, **kw):
+            # H3（動画）のパイプラインは quant_config を自分で渡す（DiT の設定から引いたもの）ので、上書きして TE の GGUF の設定にする
+            kw["quant_config"] = quant_config
+            return real(*args, **kw)
+
+        mod.MiniMaxH3Qwen3VLEncoder = encoder
         try:
-            orig_init(self, od_config=od_config, prefix=prefix)
+            orig_init(self, od_config=od_config, prefix=prefix, **kwargs)
         finally:
             mod.MiniMaxH3Qwen3VLEncoder = real
         if self.text_encoder_tp_size != 1:
-            raise ValueError("MiniMax-H3-Image の TE を GGUF で読むときは text_encoder_tp_size=1 だけ対応する")
+            raise ValueError("MiniMax-H3 の TE を GGUF で読むときは text_encoder_tp_size=1 だけ対応する")
         # TE の重みは GGUF から入れるので、ベースモデルの text_encoder/*.safetensors は読まない
         self.weights_sources = [s for s in self.weights_sources if s.prefix != "text_encoder."]
         self._h3_te_gguf = path
@@ -428,7 +455,7 @@ def _patch_pipeline() -> None:
         path = getattr(self, "_h3_te_gguf", None)
         if path and self.text_encoder.is_loaded:
             loaded |= {f"text_encoder.{n}" for n in load_text_encoder(self.text_encoder, path)}
-            # 説明文・翻訳に使う残りの層（tail の GGUF）があれば読む（#153。画像の生成には使わない）
+            # 説明文・翻訳に使う残りの層（tail の GGUF）があれば読む（#153。画像・動画の生成には使わない）
             from . import h3_describe
 
             tail = h3_describe.te_tail_path(path)
@@ -480,7 +507,10 @@ def register() -> None:
         from vllm_omni.diffusion.models.minimax_h3 import pipeline_minimax_h3_image  # noqa: F401
     except ImportError:
         return
+    from vllm_omni.diffusion.models.minimax_h3 import pipeline_minimax_h3, pipeline_minimax_h3_image
+
     _register_adapter()
     _patch_hf_filter()
     _patch_dit()
-    _patch_pipeline()
+    _patch_pipeline(pipeline_minimax_h3_image, "MiniMaxH3ImagePipeline")
+    _patch_pipeline(pipeline_minimax_h3, "MiniMaxH3Pipeline")
