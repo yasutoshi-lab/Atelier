@@ -426,6 +426,7 @@ class ModelType:
     serve_note: str = ""  # サーバーを起動できないときの理由。空なら起動できる
     estimate_note: str = ""  # 見積もりの係数についての注意（autoconfig.py の表示に出す）。空なら出さない
     quality_source: str = "doc/quant-gguf.md"  # 画質の表（gen_psnr_by_*）の出どころ
+    ram_none_extra: int = 0  # none の RAM に足す補正（ロード時の一時的な確保。ram_base だけでは足りないモデル用）
 
     @property
     def default_model(self) -> str:
@@ -490,6 +491,9 @@ MODEL_TYPES: dict[str, ModelType] = {
         ref_workspace=REF_WORKSPACE,
         # qwen の 6.5 GiB（プロセスと、TE の層以外・VAE の共有メモリ）に、TE の層以外と VAE の差を足して切り上げた（仮）
         ram_base=8 * GIB,
+        # none のロード時のピークは 5.6〜9.5 GiB で、26 組のうち 9 組が ram_base（8 GiB）を超えた（#95。RTX PRO 6000 96GB・
+        # RAM 512GB）。DiT・TE の大きさに比例しない（ロード中の一時的な確保と見ている）ので、最大の差を切り上げて足す
+        ram_none_extra=2 * GIB,
         # full-layer の RAM のロード時のピークが、積み上げ（補正 3 GiB）より 3.0〜5.3 GiB 多かった（#95。Q4_K_M×Q4_K_M 40.1、
         # Q4_K_M×IQ3_S 36.1、IQ3_S×IQ3_S 34.7 GiB）。DiT・TE の大きさに比例しないので、最大の差を切り上げて足す
         ram_full_layer_extra=int(8.5 * GIB),
@@ -509,8 +513,8 @@ MODEL_TYPES: dict[str, ModelType] = {
         },
         # H3 の TE（Qwen3-VL-32B を 50 層で切ったもの）は文章を生成できない
         describe=False,
-        estimate_note="見積もりの係数のうち、full-layer の RAM は #95 で実測に合わせました（RTX 3060 12GB・RAM 48GB）。"
-                      "te-layer・none の係数は実測前の仮の値です",
+        estimate_note="見積もりの係数のうち、RAM は #95 で実測に合わせました（full-layer は RTX 3060 12GB・RAM 48GB、"
+                      "none は RTX PRO 6000 96GB）。te-layer の係数は実測前の仮の値です",
         quality_source="#89 の sd.cpp での評価",
     ),
 }
@@ -1096,7 +1100,7 @@ def estimate(
     te_ram = _te_ram(te, t)
     if offload == "none":
         vram = dit_bytes + te_gpu + t.vae + t.workspace + t.ref_workspace
-        ram = t.ram_base
+        ram = t.ram_base + t.ram_none_extra
     elif offload == "te-layer":
         vram = dit_bytes + t.te_rest + t.vae + t.workspace + t.ref_workspace
         ram = t.ram_base + te_ram + t.ram_te_layer_extra

@@ -301,3 +301,15 @@ def test_minimax_tail_ram_covers_measured() -> None:
             assert ram >= measured_gib * GIB
         assert (ram <= budget) == started, (dit, te, ram / GIB)
     assert tail is not None
+
+
+def test_minimax_none_ram_covers_measured() -> None:
+    """none の RAM の見積もりが、RTX PRO 6000 96GB で測ったロード時のピークを下回らない（#95）。
+    残層なしの最大は DiT BF16 × TE Q6_K の 9.45 GiB、残層ありの最大は DiT IQ2_XS × TE Q8_0 の 13.02 GiB（生成中）。"""
+    for dit, te, measured_gib, tail in (("BF16", "Q6_K", 9.45, False), ("IQ4_XS", "Q8_0", 9.43, False),
+                                        ("IQ2_S", "IQ2_S", 6.81, False), ("IQ2_XS", "Q8_0", 13.02, True)):
+        t = a.te_quant_choice("h3", te)
+        _, ram = a.estimate(_size("h3", dit), "none", t, dit_quant=dit, model_type="minimax")
+        if tail:
+            ram += a.tail_ram(a.te_tail(a.MODELS["h3"], te))
+        assert ram >= measured_gib * GIB, (dit, te, ram / GIB)
