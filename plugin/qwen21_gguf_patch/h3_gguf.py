@@ -33,6 +33,8 @@ TE（Qwen3-VL-32B の先頭 50 層）
 
   GGUF の TE は TP 1 だけ対応する。
 
+説明文・翻訳（#153）のための残りの層（tail の GGUF）は、TE を GGUF で読むときに ``h3_describe.attach_tail`` で読む。
+
 Qwen-Image-2.1 の経路には触れない（H3-Image のクラスと、H3-Image のパイプラインで ``QWEN_TE_GGUF`` が指定されたときだけ）。
 """
 
@@ -426,6 +428,14 @@ def _patch_pipeline() -> None:
         path = getattr(self, "_h3_te_gguf", None)
         if path and self.text_encoder.is_loaded:
             loaded |= {f"text_encoder.{n}" for n in load_text_encoder(self.text_encoder, path)}
+            # 説明文・翻訳に使う残りの層（tail の GGUF）があれば読む（#153。画像の生成には使わない）
+            from . import h3_describe
+
+            tail = h3_describe.te_tail_path(path)
+            if tail:
+                h3_describe.attach_tail(self.text_encoder, path, tail)
+            else:
+                logger.info("qwen21_gguf_patch: MiniMax-H3 text encoder tail not found; captions/translation disabled")
         return loaded | orig_load(self, weights)
 
     cls.__init__ = __init__
