@@ -86,12 +86,37 @@ GGUF は既定で Turbo 版（`yasutoshi-lab/Qwen-Image-2.1-Turbo-GGUF` のリ�
 `QWEN_TE_QUANT=Q8_0` のように text encoder の量子化も固定できる（サーバーもそれを使う）。
 UC 版は `QWEN_MODEL=uc scripts/download.sh` で、リビジョン `7959e65` に固定して取得する（配布元の `main` は Turbo 版に差し替わっている。#5）。
 MiniMax-H3-Image は `scripts/download.sh --model-type minimax`（または `ATELIER_MODEL_TYPE=minimax`）で、`yasutoshi-lab/MiniMax-H3-Image-GGUF`
-のリビジョン `d81200f` から DiT・text encoder の GGUF と mmproj・VAE を、ベースモデル `MiniMaxAI/MiniMax-H3-Image` のリビジョン `5f90473`
+のリビジョン `2d29043` から DiT・text encoder の GGUF と mmproj・VAE（予算に収まる組では text encoder の残層も。下の節）を、ベースモデル `MiniMaxAI/MiniMax-H3-Image` のリビジョン `5f90473`
 から設定類（約 24 MB）を取得する。
 回線によっては、HuggingFace の xet 方式の取得が途中で止まる。そのときは `HF_HUB_DISABLE_XET=1` を付けて HTTP で取り直す。
 
 `HF_HOME` や `HF_HUB_CACHE` でキャッシュの場所を変えるなら、`download.sh` と実行時の両方で同じ値にする。
 後述の `run_job.sh` はこれらの変数を引き継がない。
+
+## MiniMax-H3-Image の説明文・翻訳
+
+MiniMax-H3-Image で説明文・翻訳を使うには、text encoder の残層（`text_encoder_tail/TE-*-tail.gguf`、#153）が要る。
+`autoconfig.py` は、残層の大きさを RAM の見積もりに足しても `--mode` の予算に収まる組では、残層も選ぶ（`download.sh` が取得し、`serve.sh` が読む）。
+選んだかどうかは、`autoconfig.py` の表示の「説明文・翻訳」の行に出る。
+
+| 残層 | 大きさ |
+|---|---:|
+| BF16 | 13.65 GB |
+| Q8_0 | 7.25 GB |
+| Q6_K | 5.60 GB |
+| Q5_K_M | 4.87 GB |
+| Q4_K_M | 4.19 GB |
+| IQ4_XS | 3.64 GB |
+| IQ3_S | 2.94 GB |
+| IQ3_XXS | 2.61 GB |
+| IQ2_S | 2.08 GB |
+| IQ2_XS | 1.99 GB |
+
+- 予算に収まらない組では残層を読まず、説明文・翻訳は使えない（Web アプリは「説明」の画面と翻訳のボタンを出さない）。画像の生成の組は変わらない
+- 使わないなら `ATELIER_H3_TEXT=0 ./setup.sh --model-type minimax` で、残層を取得も読み込みもしない（RAM が減る）
+- 残層を直接指定するときは `QWEN_TE_TAIL_GGUF=<パス>`（空にすると読まない）。本体の text encoder と同じ量子化のものを使う
+- リビジョン `d81200f` までの GGUF を取得済みの端末は、`scripts/download.sh` を流し直す（ファイルの中身は同じなので、取得し直しにはならず、
+  新しいリビジョンのキャッシュにつなぎ直すだけ）
 
 ## Web アプリを導入する
 

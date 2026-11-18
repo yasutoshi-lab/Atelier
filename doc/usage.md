@@ -139,7 +139,7 @@ pnpm start:dev            # または pnpm start:local / pnpm start:container。
 |---|---|---|
 | ステップ数・CFG | 変えられる（Turbo 8・1.0） | 6 ステップ・CFG なしで固定。詳細の欄は出さず、違う値を送ると受け付けない |
 | ネガティブプロンプト | 使える | 使えない（欄を出さない） |
-| 説明文・翻訳 | 使える | 使えない（text encoder が文章を作れない）。「説明」の画面と翻訳のボタンを出さない。前に作った説明文はライブラリで見られる |
+| 説明文・翻訳 | 使える | text encoder の残層を読んで起動したときだけ使える（[導入](setup.md#minimax-h3-image-の説明文翻訳)、#153）。読んでいなければ「説明」の画面と翻訳のボタンを出さない。前に作った説明文はライブラリで見られる |
 | プロンプトで参考画像を指す書き方 | `the first image`・`the second image` … | `<Picture 1>`・`<Picture 2>` …（並べた順） |
 | 編集で送るプロンプト | 指示（印のときは定型文つき） | 指示の前に `Edit <Picture 1>. ` を置く |
 | 画面の下のライセンス | Qwen Research License（非商用） | MiniMax-H3-Image Community License（条文へのリンク） |

@@ -32,8 +32,11 @@ logger = logging.getLogger(__name__)
 ENV_TE_TAIL = "QWEN_TE_TAIL_GGUF"
 TAIL_DIR = "text_encoder_tail"
 TAIL_NS = "atelier.te_tail"
-# 残りの層を GPU に載せるときに残す VRAM（GiB）。KV キャッシュ・作業領域・lm_head の出力の分
-TAIL_MARGIN_GIB = float(os.environ.get("QWEN21_H3_TAIL_MARGIN_GIB", "2.0"))
+# 層を GPU に置いたままにするときに残す VRAM（GiB）。プロンプト（画像のトークンを含む）の作業領域・KV キャッシュ・
+# 量子化した重みを BF16 に戻す一時領域の分。12 GB の GPU で、画像 1 枚（約 1,000 トークン）の説明文が収まる値にした（#153）
+H3_MARGIN_GIB = float(os.environ.get("QWEN21_H3_TEXT_MARGIN_GIB", "3.0"))
+# lm_head（語彙 151,936 行）を計算するときに、一度に BF16 に戻す行数。丸ごと戻すと 1.5 GB を超える
+LM_HEAD_CHUNK_ROWS = 16384
 # 文章の終わりを表すトークン（Qwen3-VL-Instruct の <|im_end|> と <|endoftext|>）
 _STOP_TOKENS = ("<|im_end|>", "<|endoftext|>")
 
@@ -307,36 +310,58 @@ def _module_bytes(module) -> int:
     return sum(t.numel() * t.element_size() for t in [*module.parameters(), *module.buffers()])
 
 
+def _free_vram(device) -> int:
+    import torch
+
+    free, _ = torch.cuda.mem_get_info(device)
+    return free + torch.cuda.memory_reserved(device) - torch.cuda.memory_allocated(device)
+
+
 @contextlib.contextmanager
-def _tail_on_device(tail, device):
-    """文章を作る間だけ、残りの層を GPU に載せる。空き VRAM に入らない層は、使うたびに載せて下ろす。
+def _tail_on_device(tail, device, n: int):
+    """文章を作る間だけ、残りの層の先頭 ``n`` 層を GPU に載せる。残りは使うたびに載せて下ろす。
 
     Yields:
         int: GPU に載せたままにした層の数。
     """
     import torch
 
-    tail.norm.to(device)
-    tail.lm_head.to(device)
-    free, _ = torch.cuda.mem_get_info(device)
-    free += torch.cuda.memory_reserved(device) - torch.cuda.memory_allocated(device)
-    budget = free - int(TAIL_MARGIN_GIB * 2**30)
-    per_layer = _module_bytes(tail.layers[0])
-    n = int(max(0, min(len(tail.layers), budget // per_layer)))
+    def load(module, *_):
+        module.to(device)  # 戻り値を返すと forward の引数が置き換わるので、何も返さない
+
+    def unload(module, *_):
+        module.to("cpu")
+
+    n = int(max(0, min(len(tail.layers), n)))
     handles = []
     try:
         for i, layer in enumerate(tail.layers):
             if i < n:
                 layer.to(device)
             else:
-                handles.append(layer.register_forward_pre_hook(lambda m, *_: m.to(device)))
-                handles.append(layer.register_forward_hook(lambda m, *_: m.to("cpu")))
+                handles.append(layer.register_forward_pre_hook(load))
+                handles.append(layer.register_forward_hook(unload))
         yield n
     finally:
         for h in handles:
             h.remove()
         tail.to("cpu")
         torch.cuda.empty_cache()
+
+
+def _lm_head(tail, x):
+    """lm_head の出力（ロジット）。量子化した重みは、行を区切って BF16 に戻しながら計算する（一時領域を抑える）。"""
+    import torch
+
+    head = tail.lm_head
+    qweight = getattr(head, "qweight", None)
+    if qweight is None:
+        return head(x)
+    from vllm_gguf_plugin.quantization import fused_mul_mat_gguf
+
+    qtype = head.qweight_type.weight_type
+    return torch.cat([fused_mul_mat_gguf(x, qweight[r:r + LM_HEAD_CHUNK_ROWS].contiguous(), qtype)
+                      for r in range(0, qweight.shape[0], LM_HEAD_CHUNK_ROWS)], dim=-1)
 
 
 @contextlib.contextmanager
@@ -419,8 +444,18 @@ def generate(pipe, content: list[dict[str, Any]], *, max_tokens: int, temperatur
             generator.manual_seed(seed)
     t0 = time.monotonic()
     out: list[int] = []
-    with _encoder_on_device(pipe), resident_ctx(enc, resident_layers, layers=list(enc.text_model.layers)) as n_res, \
-            _tail_on_device(tail, device) as n_tail, _kv_cache(), torch.inference_mode():
+    base_layers = list(enc.text_model.layers)
+    with _encoder_on_device(pipe):
+        # 空き VRAM を 1 回だけ測り、先頭の 50 層 → 残りの層の順に、GPU に置いたままにする層を割り振る
+        tail.norm.to(device)
+        tail.lm_head.to(device)
+        per_layer = _module_bytes(tail.layers[0])
+        budget = max(0, _free_vram(device) - int(H3_MARGIN_GIB * 2**30))
+        n_base = min(len(base_layers), budget // per_layer) if resident_layers is None or resident_layers < 0 \
+            else min(len(base_layers), resident_layers)
+        n_tail_want = max(0, budget - n_base * per_layer) // per_layer
+    with _encoder_on_device(pipe), resident_ctx(enc, int(n_base), layers=base_layers) as n_res, \
+            _tail_on_device(tail, device, n_tail_want) as n_tail, _kv_cache(), torch.inference_mode():
         setup = time.monotonic() - t0
         tm = enc.text_model
         x = ids.to(device, torch.long)[None]
@@ -448,7 +483,7 @@ def generate(pipe, content: list[dict[str, Any]], *, max_tokens: int, temperatur
             pe = tm.rotary_emb(h, pos)
             for layer in tail.layers:
                 h = layer(h, position_embeddings=pe)
-            return tail.lm_head(tail.norm(h[:, -1]))[0]
+            return _lm_head(tail, tail.norm(h[:, -1]))[0]
 
         if streamer is not None:
             streamer.put(ids)
