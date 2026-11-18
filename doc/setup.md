@@ -123,6 +123,37 @@ MiniMax-H3-Image で説明文・翻訳を使うには、text encoder の残層�
 - リビジョン `d81200f` までの GGUF を取得済みの端末は、`scripts/download.sh` を流し直す（ファイルの中身は同じなので、取得し直しにはならず、
   新しいリビジョンのキャッシュにつなぎ直すだけ）
 
+## MiniMax-H3（動画＋音声）で動かす
+
+`--model-type minimax-video` で、動画（音声つき）を作るモデル MiniMax-H3 を動かす（#158・#160）。
+1 つのサーバーで動かせるのは 1 つのモデル種別なので、画像（Qwen-Image-2.1・MiniMax-H3-Image）と動画は、サーバーを起動し直して切り替える。
+
+```bash
+./setup.sh --model-type minimax-video --mode accuracy
+```
+
+- 取得するもの: `yasutoshi-lab/MiniMax-H3-GGUF`（リビジョン `abf0cfd`）の DiT・text encoder の GGUF、mmproj（1.2 GB）、
+  動画の VAE の重み（`vae/source/model.safetensors`、F32 で 10.4 GB）と、`MiniMaxAI/MiniMax-H3`（リビジョン `0919fb6`）の `FL2VA/` の
+  設定類・同梱の VAE のコード・音声の VAE（合わせて約 0.64 GB）。text encoder と mmproj は MiniMax-H3-Image と同じファイル
+- **同梱のコードを実行する。** 動画・音声の VAE は、公式のリポジトリに同梱の Python のコードで読む（vLLM の `--trust-remote-code`）。
+  #158 で中身を確かめた（通信・外部コマンド・pickle の読み込みは無い）リビジョンに固定している
+- **ロードに時間がかかる。** GGUF を HDD に置くと 10 分ほど（#158 で 400〜640 秒）。`serve.sh` は起動待ちの上限を 3600 秒に延ばす
+  （`ATELIER_INIT_TIMEOUT` で変えられる）。`setup.sh` の待ち（`QWEN_LOAD_TIMEOUT`）も既定 3600 秒にする
+- 説明文・翻訳は使えない（text encoder の残層を読まない）。プロンプトは英語で書く
+
+必要なメモリの目安（#158 の実測。full-layer、864×480・4.5 秒の動画）:
+
+| 端末 | DiT × TE | RAM | VRAM のピーク | 1 本（4.5 秒）の時間 |
+|---|---|---:|---:|---:|
+| RTX 4090 Laptop 16GB・RAM 64GB | IQ3_S × IQ3_S | 41.0 GiB | 15.3 GB | 約 260 秒（先頭のフレームから約 280 秒） |
+| 同上 | IQ2_XS × IQ2_XS | 33.7 GiB | 15.1 GB | 約 256 秒（画質が大きく崩れる） |
+| RTX PRO 6000 96GB（オフロードなし） | Q8_0 × Q8_0 | — | 78.8 GB | 約 72 秒 |
+
+- RAM 64GB の端末の `--mode balance`（RAM の 60%）では、自動で選ぶ TE で収まる組が無い。`--mode accuracy` にするか、
+  `QWEN_QUANT=IQ3_S QWEN_TE_QUANT=IQ3_S` のように量子化を指定する
+- VRAM 16GB では 480p・4.5 秒でほぼ上限。長い動画・768p は VRAM が足りない恐れがある（未測定）
+- 動画の VAE は F32 のまま RAM に置かれる（BF16 にすれば約 5 GB 減る見込み。推測。未対応）
+
 ## Web アプリを導入する
 
 Web アプリ（`apps/web` の Next.js・`apps/api` の FastAPI・PostgreSQL）は、`./setup.sh` で入る vLLM のサーバーとは別に起動する。
