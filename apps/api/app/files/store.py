@@ -2,6 +2,7 @@
 
     data/
     ├── images/<yyyy>/<mm>/<image id>.png   生成・編集の結果（PNG のまま）
+    ├── images/<yyyy>/<mm>/<image id>.mp4   生成した動画（音声つき。#160）
     ├── uploads/<sha256><ext>               アップロード（正規化したもの。同じ内容は 1 つだけ）
     ├── marks/<image id>.png                編集の印（Phase 4）
     └── thumbs/<image id>.webp              縮小版（長辺 512。Pillow に webp が無ければ .jpg）
@@ -35,7 +36,7 @@ MAX_UPLOAD_BYTES = 20 * 1024 * 1024
 # 画素数の上限（巨大な画像で Pillow がメモリを使い切らないように）
 MAX_PIXELS = 64 * 1024 * 1024
 
-MEDIA_TYPES = {"png": "image/png", "jpeg": "image/jpeg", "webp": "image/webp"}
+MEDIA_TYPES = {"png": "image/png", "jpeg": "image/jpeg", "webp": "image/webp", "mp4": "video/mp4"}
 EXTS = {"png": ".png", "jpeg": ".jpg", "webp": ".webp"}
 
 
@@ -74,6 +75,48 @@ def inspect_image(data: bytes) -> StoredImage:
     if fmt not in EXTS:
         raise ValueError(f"対応していない形式です: {fmt or '不明'}")
     return StoredImage(data, sha256_hex(data), width, height, fmt)
+
+
+@dataclass(frozen=True)
+class StoredVideo:
+    """保存する動画（mp4）の値と、縮小版の元にする先頭のフレーム（PNG）。"""
+
+    sha256: str
+    width: int
+    height: int
+    duration: float  # 秒
+    poster_png: bytes
+
+
+def inspect_video(data: bytes) -> StoredVideo:
+    """mp4 を開き、大きさ・長さと先頭のフレームを読む（生成の結果に使う。#160）。
+
+    Raises:
+        ValueError: 動画として開けない、映像が無い。
+    """
+    import av
+
+    try:
+        with av.open(io.BytesIO(data)) as c:
+            if not c.streams.video:
+                raise ValueError("映像がありません")
+            vs = c.streams.video[0]
+            duration = 0.0
+            if vs.duration is not None and vs.time_base is not None:
+                duration = float(vs.duration * vs.time_base)
+            elif c.duration is not None:
+                duration = c.duration / 1_000_000
+            if not duration and vs.frames and vs.average_rate:
+                duration = float(vs.frames / vs.average_rate)
+            frame = next(c.decode(vs))
+            img = frame.to_image()
+    except ValueError:
+        raise
+    except Exception as e:  # noqa: BLE001  av は形式ごとに別の例外を出す
+        raise ValueError(f"動画として開けません（{type(e).__name__}）") from None
+    buf = io.BytesIO()
+    img.save(buf, format="PNG")
+    return StoredVideo(sha256_hex(data), img.width, img.height, round(duration, 3), buf.getvalue())
 
 
 def normalize_upload(data: bytes) -> StoredImage:
@@ -158,6 +201,10 @@ class FileStore:
     @staticmethod
     def image_rel(image_id: uuid.UUID, created: datetime) -> str:
         return f"images/{created:%Y}/{created:%m}/{image_id}.png"
+
+    @staticmethod
+    def video_rel(image_id: uuid.UUID, created: datetime) -> str:
+        return f"images/{created:%Y}/{created:%m}/{image_id}.mp4"
 
     @staticmethod
     def upload_rel(sha256: str, ext: str) -> str:

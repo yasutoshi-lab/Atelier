@@ -1,7 +1,7 @@
 """ライブラリ（設計 7 節・#33 の 5.5 節）: 一覧・検索・絞り込み・詳細・説明文・系譜。
 
 一覧に出す画像:
-    既定は生成（generated）と編集（edited）だけ。アップロード（uploaded）は `kind=uploaded` を
+    既定は生成（generated）・編集（edited）・動画（video。#160）。アップロード（uploaded）は `kind=uploaded` を
     指定したときだけ出す（参考画像・説明の画像の選び直しに使う）。印（mark）は出さない
     （編集の結果の詳細から `mark_image_id` で見る）。
 検索: `q` は `prompt ILIKE '%q%' OR prompt_ja ILIKE '%q%'`（gin_trgm_ops の索引が効く形）。
@@ -29,8 +29,8 @@ from app.db.enums import ImageKind, JobKind
 from app.db.models import Description, Image, ImageRef, Job, User
 from app.service.images import ImageOut
 
-LIBRARY_KINDS = (ImageKind.GENERATED, ImageKind.EDITED)
-LISTABLE_KINDS = (ImageKind.GENERATED, ImageKind.EDITED, ImageKind.UPLOADED)
+LIBRARY_KINDS = (ImageKind.GENERATED, ImageKind.EDITED, ImageKind.VIDEO)
+LISTABLE_KINDS = (ImageKind.GENERATED, ImageKind.EDITED, ImageKind.UPLOADED, ImageKind.VIDEO)
 EXCERPT_CHARS = 120
 # リクエストの一覧で、1 件に付ける縮小版の数
 REQUEST_COVERS = 4
@@ -55,6 +55,8 @@ class ImageListItem(BaseModel):
     favorite: bool
     created_at: datetime
     thumb_url: str
+    # 動画の長さ（秒。kind=video だけ。#160）
+    duration: float | None = None
     # 説明文の件数と、いちばん新しい説明文の先頭（EXCERPT_CHARS 字）
     description_count: int
     description_excerpt: str | None
@@ -75,6 +77,7 @@ class ImageListItem(BaseModel):
             favorite=image.favorite,
             created_at=image.created_at,
             thumb_url=f"/api/images/{image.id}/thumb",
+            duration=image.duration,
             description_count=summary.count if summary else 0,
             description_excerpt=summary.excerpt if summary else None,
         )

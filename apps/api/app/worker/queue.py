@@ -10,8 +10,11 @@
   （kind=edited・parent_image_id=元画像）
 - describe は画像を 1024² 相当に縮めて describe へ stream で送り、途中の文を `partial` のイベントで
   流す。終わったら descriptions に画像ごとに 1 行残す
+- video（MiniMax-H3。#160）は vLLM の非同期の `/v1/videos` に受け付けさせ、VIDEO_POLL_SECONDS ごとに
+  状態と取り消し要求を見る。取り消されたら vLLM 側も止める（DELETE）。できた mp4 は images
+  （kind=video。縮小版は先頭のフレーム）に保存し、vLLM 側の分は消す
 - 取り消し: 実行中のジョブは cancel_requested_at を見て、いまの 1 枚が終わった時点で
-  cancelled にする（queued の取り消しはルートが即時に行う）
+  cancelled にする（queued の取り消しはルートが即時に行う。動画は作っている途中でも止める）
 - 新しいジョブはルートが `wake()` で知らせる。知らせが無くても POLL_SECONDS ごとに見る
 - DB は `Database.session()` で短いトランザクションを開く（vLLM を待つ間は持たない）
 
@@ -27,6 +30,7 @@
 from __future__ import annotations
 
 import asyncio
+import json
 import logging
 import uuid
 from collections.abc import Callable
@@ -42,10 +46,11 @@ from app.db.base import new_id
 from app.db.enums import ImageKind, JobErrorKind, JobKind, JobStatus
 from app.db.models import Description, Image, ImageRef, Job, Translation
 from app.db.session import Database
-from app.files.store import FileStore, inspect_image, shrink_for_describe
+from app.files.store import FileStore, inspect_image, inspect_video, shrink_for_describe
 from app.service.edit import EditInputError, EditPayload, compose_edit, model_edit_prompt
 from app.service.images import get_own_images_for, to_ref_images
 from app.service.jobs import broadcast, utcnow
+from app.service.video import fit_first_frame
 from app.service.server import (
     DEFAULT_MODEL_TYPE,
     ModelCapabilities,
@@ -54,11 +59,13 @@ from app.service.server import (
     running_info,
 )
 from app.worker.events import EventBus
-from app.worker.vllm_client import VllmClient, VllmError
+from app.worker.vllm_client import VIDEO_TIMEOUT, VllmClient, VllmError
 
 log = logging.getLogger(__name__)
 
 POLL_SECONDS = 5.0
+# 動画の状態を見る間隔
+VIDEO_POLL_SECONDS = 5.0
 # DB に届かないなどで回りが失敗したときの待ち
 ERROR_BACKOFF_SECONDS = 2.0
 _MAX_ERROR_MESSAGE = 2000
@@ -78,6 +85,7 @@ class JobWorker:
         client_factory: Callable[[], VllmClient] | None = None,
         store: FileStore | None = None,
         poll_seconds: float = POLL_SECONDS,
+        video_poll_seconds: float = VIDEO_POLL_SECONDS,
     ) -> None:
         self.database = database
         self.settings = settings
@@ -86,6 +94,7 @@ class JobWorker:
         self._client_factory = client_factory or (lambda: VllmClient(settings.VLLM_URL))
         self.client: VllmClient | None = None
         self.poll_seconds = poll_seconds
+        self.video_poll_seconds = video_poll_seconds
         self._wake = asyncio.Event()
         self._task: asyncio.Task[None] | None = None
         # いま処理しているジョブ（テストと状態表示用）
@@ -204,6 +213,8 @@ class JobWorker:
                 await self._describe(job)
             elif job.kind == JobKind.TRANSLATE:
                 await self._translate(job)
+            elif job.kind == JobKind.VIDEO:
+                await self._video(job)
             else:
                 message = f"この種類のジョブはまだ扱えません: {job.kind}"
                 raise VllmError(JobErrorKind.INVALID, message)
@@ -452,6 +463,116 @@ class JobWorker:
                 "parent_image_id": job.source_image_id,
             },
         )
+
+    # ------------------------------------------------------------ video（#160）
+
+    async def _video(self, job: Job) -> None:
+        p: dict[str, Any] = job.params
+        caps = await self._job_capabilities(job)
+        w, h = (int(x) for x in p["size"].split("x"))
+        first: RefImage | None = None
+        if job.ref_image_ids:
+            try:
+                async with self.database.session() as s:
+                    rows = await get_own_images_for(s, job.user_id, job.ref_image_ids[:1])
+                data = await asyncio.to_thread(self.store.read, rows[0].path)
+                png = await asyncio.to_thread(fit_first_frame, data, (w, h))
+            except (LookupError, OSError, ValueError) as e:
+                raise VllmError(JobErrorKind.INVALID, f"先頭のフレームを読めません: {e}") from e
+            first = RefImage(Path("first.png"), png, "", w, h, ".png")
+        if await self._is_cancel_requested(job.id):
+            raise JobCancelled
+        seed = pick_seed(p.get("seed"), 0)
+        extra = {"generator_device": "cpu"}
+        if first is None:
+            # 文字からの動画（t2va）は向きの指定が要る（幅・高さを渡しても）
+            extra["aspect_ratio"] = p["aspect"]
+        fields = {
+            "model": caps.served_model,
+            "prompt": p["prompt"],
+            "width": w,
+            "height": h,
+            "num_frames": p["frames"],
+            "fps": p["fps"],
+            "num_inference_steps": p["steps"],
+            "guidance_scale": p["cfg_scale"],
+            "seed": seed,
+            "extra_params": json.dumps(extra),
+        }
+        client = self._client()
+        loop = asyncio.get_running_loop()
+        t0 = loop.time()
+        video_id = await client.create_video(fields, first)
+        try:
+            while True:
+                if await self._is_cancel_requested(job.id):
+                    raise JobCancelled
+                status = await client.video_status(video_id)
+                if status.get("status") == "completed":
+                    break
+                if loop.time() - t0 > VIDEO_TIMEOUT:
+                    raise VllmError(JobErrorKind.TIMEOUT, "動画が時間内にできませんでした")
+                await asyncio.sleep(self.video_poll_seconds)
+            mp4 = await client.video_content(video_id)
+        finally:
+            # 取り消し・失敗なら止め、できていれば vLLM 側に残った分を消す
+            await client.delete_video(video_id)
+        seconds = loop.time() - t0
+        await self._save_video(job, seed, mp4, seconds)
+
+    async def _save_video(self, job: Job, seed: int, mp4: bytes, seconds: float) -> None:
+        try:
+            info = await asyncio.to_thread(inspect_video, mp4)
+        except ValueError as e:
+            raise VllmError(JobErrorKind.UNKNOWN, f"vLLM の動画を読めません: {e}") from e
+        image_id = new_id()
+        now = utcnow()
+        rel = self.store.video_rel(image_id, now)
+        await asyncio.to_thread(self.store.write, rel, mp4)
+        thumb = await asyncio.to_thread(self.store.save_thumb, image_id, info.poster_png)
+        p = job.params
+        async with self.database.session() as s, s.begin():
+            s.add(
+                Image(
+                    id=image_id,
+                    user_id=job.user_id,
+                    job_id=job.id,
+                    kind=ImageKind.VIDEO,
+                    path=rel,
+                    thumb_path=thumb,
+                    sha256=info.sha256,
+                    width=info.width,
+                    height=info.height,
+                    format="mp4",
+                    bytes=len(mp4),
+                    seed=seed,
+                    index_in_job=0,
+                    seconds=round(seconds, 3),
+                    prompt=p.get("prompt"),
+                    prompt_ja=p.get("prompt_ja"),
+                    size=p.get("size"),
+                    steps=p.get("steps"),
+                    cfg_scale=p.get("cfg_scale"),
+                    model=p.get("model"),
+                    model_type=p.get("model_type"),
+                    duration=info.duration,
+                )
+            )
+            await s.flush()
+            for pos, ref_id in enumerate(job.ref_image_ids or []):
+                s.add(ImageRef(image_id=image_id, ref_image_id=ref_id, position=pos))
+            row = await s.get(Job, job.id, with_for_update=True)
+            assert row is not None
+            row.progress_done = 1
+            row.result = {
+                "image_ids": [str(image_id)],
+                "seeds": [seed],
+                "vllm_seconds": round(seconds, 3),
+                "duration": info.duration,
+            }
+            await s.flush()
+        job.progress_done = row.progress_done
+        job.result = row.result
 
     # ------------------------------------------------------------ describe
 

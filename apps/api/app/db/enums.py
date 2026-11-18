@@ -30,6 +30,7 @@ class JobKind(StrEnum):
     EDIT = "edit"
     DESCRIBE = "describe"
     TRANSLATE = "translate"
+    VIDEO = "video"  # 動画（音声つき）の生成（MiniMax-H3。#160）
 
 
 class JobStatus(StrEnum):
@@ -58,3 +59,4 @@ class ImageKind(StrEnum):
     EDITED = "edited"
     UPLOADED = "uploaded"
     MARK = "mark"
+    VIDEO = "video"  # 生成した動画（mp4・音声つき。#160）。縮小版は先頭のフレーム

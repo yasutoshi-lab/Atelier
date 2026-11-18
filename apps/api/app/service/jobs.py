@@ -36,9 +36,11 @@ DEFAULT_UNIT_SECONDS: dict[JobKind, float] = {
     JobKind.EDIT: 20.0,
     JobKind.DESCRIBE: 60.0,
     JobKind.TRANSLATE: 10.0,
+    # 動画 1 本（RTX 4090 Laptop・864×480・4.5 秒で約 260 秒。#158）
+    JobKind.VIDEO: 300.0,
 }
-# サイズと参考画像の枚数で分ける種類
-_SIZED_KINDS = (JobKind.GENERATE, JobKind.EDIT)
+# サイズと参考画像の枚数で分ける種類（動画は先頭のフレームの有無。長さでは分けない）
+_SIZED_KINDS = (JobKind.GENERATE, JobKind.EDIT, JobKind.VIDEO)
 
 
 def utcnow() -> datetime:

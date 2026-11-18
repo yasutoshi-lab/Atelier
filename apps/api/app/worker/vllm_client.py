@@ -9,6 +9,9 @@
   説明文は `on_partial` を渡すと `stream=true` で送り、SSE の `partial`（途中の全文）を
   受けるたびに呼ぶ。
   stream に対応していない vLLM（古い plugin）は JSON で返すので、そのときは途中の文なしで終わる
+- 動画（MiniMax-H3。#160）は非同期の `POST /v1/videos`（multipart）で受け付けさせ、
+  `GET /v1/videos/{id}` で状態を見て、終われば `GET /v1/videos/{id}/content` で mp4 を取る。
+  取り消しと後片付けは `DELETE /v1/videos/{id}`
 - 状態は `GET /health`・`GET /v1/models`
 
 失敗はすべて `VllmError` にし、`kind`（`JobErrorKind`）に分類する:
@@ -40,6 +43,10 @@ from app.db.enums import JobErrorKind
 MODEL = "Qwen/Qwen-Image-2.1"
 
 IMAGE_TIMEOUT = 30 * 60.0
+# 動画 1 本の上限（RTX 4090 Laptop で 4.5 秒の動画に約 4.5 分。#158。15 秒・768p ならその数倍）
+VIDEO_TIMEOUT = 120 * 60.0
+# 動画の状態・中身の 1 回の問い合わせ
+VIDEO_POLL_TIMEOUT = 60.0
 DESCRIBE_TIMEOUT = 5 * 60.0
 TRANSLATE_TIMEOUT = 2 * 60.0
 HEALTH_TIMEOUT = 2.0
@@ -267,6 +274,66 @@ class VllmClient:
         return ImageResult(
             png=png, seconds=seconds, metrics=metrics if isinstance(metrics, dict) else {}
         )
+
+    # ------------------------------------------------------------ 動画（#160）
+
+    async def create_video(self, fields: dict[str, Any], image: RefImage | None = None) -> str:
+        """`POST /v1/videos`。受け付けた動画の id を返す（生成は vLLM の中で続く）。
+
+        `image` は先頭のフレーム（`input_reference`）。
+        """
+        files = (
+            [("input_reference", (f"first{image.ext}", image.data, image.mime))] if image else None
+        )
+        data = await self._post(
+            "/v1/videos", VIDEO_POLL_TIMEOUT, data=_form(fields), files=files
+        )
+        vid = data.get("id")
+        if not isinstance(vid, str) or not vid:
+            raise VllmError(JobErrorKind.UNKNOWN, "動画の受付の応答に id がありません")
+        return vid
+
+    async def video_status(self, video_id: str) -> dict[str, Any]:
+        """`GET /v1/videos/{id}`。失敗した動画は、その理由で VllmError にする。"""
+        try:
+            res = await self._http.get(
+                f"/v1/videos/{video_id}", timeout=self._timeout(VIDEO_POLL_TIMEOUT)
+            )
+        except httpx.HTTPError as e:
+            raise classify_exception(e) from e
+        if res.status_code >= 400:
+            raise _http_error(res.status_code, res.text)
+        try:
+            data = res.json()
+        except ValueError as e:
+            raise classify_exception(e) from e
+        if not isinstance(data, dict):
+            raise VllmError(JobErrorKind.UNKNOWN, "動画の状態の応答が JSON のオブジェクトではありません")
+        if data.get("status") == "failed":
+            err = data.get("error") or {}
+            raise _http_error(int(err.get("code") or 500), json.dumps(err, ensure_ascii=False))
+        return data
+
+    async def video_content(self, video_id: str) -> bytes:
+        """`GET /v1/videos/{id}/content`（mp4）。"""
+        try:
+            res = await self._http.get(
+                f"/v1/videos/{video_id}/content", timeout=self._timeout(VIDEO_POLL_TIMEOUT)
+            )
+        except httpx.HTTPError as e:
+            raise classify_exception(e) from e
+        if res.status_code >= 400:
+            raise _http_error(res.status_code, res.text)
+        return res.content
+
+    async def delete_video(self, video_id: str) -> None:
+        """`DELETE /v1/videos/{id}`（取り消し・後片付け）。失敗しても例外にしない。"""
+        try:
+            await self._http.delete(
+                f"/v1/videos/{video_id}", timeout=self._timeout(VIDEO_POLL_TIMEOUT)
+            )
+        except httpx.HTTPError:
+            pass
 
     # ------------------------------------------------------------ 文字
 

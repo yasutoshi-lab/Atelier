@@ -50,6 +50,8 @@ class ImageOut(BaseModel):
     model: str | None = None
     model_type: str | None = None
     model_label: str | None = None
+    # 動画の長さ（秒。kind=video だけ。#160）
+    duration: float | None = None
     # 編集の元（系譜）
     parent_image_id: uuid.UUID | None
     favorite: bool
@@ -82,6 +84,7 @@ class ImageOut(BaseModel):
             model=image.model,
             model_type=image.model_type,
             model_label=model_display(image.model, image.model_type),
+            duration=image.duration,
             parent_image_id=image.parent_image_id,
             favorite=image.favorite,
             created_at=image.created_at,
@@ -125,14 +128,20 @@ async def get_own_images_for(
 async def get_own_images(
     db: AsyncSession, user: User, image_ids: Sequence[uuid.UUID]
 ) -> list[Image]:
-    """渡した順に返す。1 つでも無ければ 404（どれが無いかは error.missing に入れる）。"""
+    """渡した順に返す。1 つでも無ければ 404（どれが無いかは error.missing に入れる）。
+
+    参考画像・説明文の画像に使うので、動画（#160）は 422。
+    """
     try:
-        return await get_own_images_for(db, user.id, image_ids)
+        images = await get_own_images_for(db, user.id, image_ids)
     except LookupError as e:
         missing = [str(i) for i in e.args[0]]
         raise ApiError(
             404, "not_found", "参考画像が見つかりません", extra={"missing": missing}
         ) from None
+    if any(i.kind == ImageKind.VIDEO for i in images):
+        raise ApiError(422, "invalid", "動画は参考画像・説明文の画像に使えません")
+    return images
 
 
 async def save_upload(db: AsyncSession, store: FileStore, user: User, data: bytes) -> Image:

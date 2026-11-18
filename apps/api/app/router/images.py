@@ -135,7 +135,7 @@ def _library_filter(
         except ValueError:
             raise _invalid("kind", f"kind が正しくありません: {kind}") from None
         if any(k not in LISTABLE_KINDS for k in kinds):
-            raise _invalid("kind", "kind は generated・edited・uploaded です")
+            raise _invalid("kind", "kind は generated・edited・uploaded・video です")
         if kinds:
             f.kinds = kinds
     if from_:
@@ -224,7 +224,7 @@ async def list_library_requests(
         limit=limit,
     )
     if ImageKind.UPLOADED in f.kinds:
-        raise _invalid("kind", "リクエストの一覧の kind は generated・edited です")
+        raise _invalid("kind", "リクエストの一覧の kind は generated・edited・video です")
     return await list_requests(db, user, f)
 
 
