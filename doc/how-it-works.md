@@ -184,7 +184,7 @@ site-packages は書き換えず、`vllm.general_plugins` のエントリポイ�
 - **ComfyUI 形式の GGUF を読めるようにする。** テンソル名の `model.diffusion_model.` を外し、Q8_0 などに量子化された 1 次元の重み（RMSNorm）を
   BF16 に戻す。abenzerps の Turbo 版がこの形式。[UC 版と Turbo 版の比較](turbo-compare.md) を参照
 - **IQ3_S の dequant を Triton 版に替える。** vllm-gguf-plugin 0.0.5 の CUDA カーネルは IQ3_S の表（`iq3xs_grid`）が誤っていて、
-  約 4% の要素が最大 3.3% 大きく復元される（[#83](https://github.com/yasutoshi-lab/Atelier-with-Qwen/issues/83)。上流の
+  約 4% の要素が最大 3.3% 大きく復元される（[#83](https://github.com/yasutoshi-lab/Atelier/issues/83)。上流の
   [vllm-gguf-plugin#136](https://github.com/vllm-project/vllm-gguf-plugin/pull/136) で修正済み・未リリース）。IQ3_S だけ、gguf-py の表を使う
   Triton 版を通す。DiT にかかる `torch.compile` が Triton 版の中まで追うと落ちるので、`torch.compiler.disable` で包む。
   量子化のまま計算する行列積（`ggml_mul_mat_vec_a8` の GEMV など）も同じ誤った表を使うので、IQ3_S だけ Triton 版の dequant で
@@ -193,7 +193,7 @@ site-packages は書き換えず、`vllm.general_plugins` のエントリポイ�
 - **text encoder を GGUF から組み立てる。** 環境変数 `QWEN_TE_GGUF` に、llama.cpp で量子化した Qwen3-VL 8B の
   言語側の GGUF（例: `TE-Q8_0.gguf`）を指定すると、BF16 の text encoder（16.4 GB）の safetensors を読む代わりにこれを使う。
   Turbo 版の `serve.sh`・`generate.py` は、BF16 も含めていつも GGUF を指定する
-  （[#82](https://github.com/yasutoshi-lab/Atelier-with-Qwen/issues/82)。`plugin/qwen21_gguf_patch/te_gguf.py`）。
+  （[#82](https://github.com/yasutoshi-lab/Atelier/issues/82)。`plugin/qwen21_gguf_patch/te_gguf.py`）。
   vLLM-Omni の GGUF 対応は DiT だけなので、パイプラインが呼ぶ `Qwen3VLForConditionalGeneration.from_pretrained` をその間だけ差し替える。
   重みの無いモデルを作り、言語側の線形層を、量子化済みの重みをそのまま持つ層（計算は vllm-gguf-plugin の `_fused_mul_mat_gguf`）に替え、
   埋め込みと norm は BF16 に戻して入れる。ビジョン部は量子化しない設計なので、llama.cpp の mmproj（`mmproj-F16.gguf`。TE の GGUF と

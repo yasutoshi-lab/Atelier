@@ -33,11 +33,11 @@ ssh の接続が切れたり手元の機械を止めたりしても計測が止�
 
 ### 手順
 
-1. リポジトリを clone する。`gh` にログイン済みなら `gh repo clone yasutoshi-lab/Atelier-with-Qwen` が手早い
+1. リポジトリを clone する。`gh` にログイン済みなら `gh repo clone yasutoshi-lab/Atelier` が手早い
 
    ```bash
    mkdir -p ~/Documents/project && cd ~/Documents/project
-   gh repo clone yasutoshi-lab/Atelier-with-Qwen && cd Atelier-with-Qwen
+   gh repo clone yasutoshi-lab/Atelier && cd Atelier
    ```
 
 2. uv が無ければ入れる。`~/.local/bin` に入り、sudo は要らない
@@ -202,8 +202,8 @@ CUDA 12.9 版の `ptxas` を `TRITON_PTXAS_BLACKWELL_PATH` に設定して避け
    ```bash
    N=<端末名>-<日付>
    mkdir -p bench/results/$N
-   for f in $(ssh <端末> ls Documents/project/Atelier-with-Qwen/bench/results/$N); do
-     scp <端末>:Documents/project/Atelier-with-Qwen/bench/results/$N/$f bench/results/$N/
+   for f in $(ssh <端末> ls Documents/project/Atelier/bench/results/$N); do
+     scp <端末>:Documents/project/Atelier/bench/results/$N/$f bench/results/$N/
    done
    ```
 

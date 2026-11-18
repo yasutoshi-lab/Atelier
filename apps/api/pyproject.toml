@@ -1,7 +1,7 @@
 [project]
 name = "atelier-api"
 version = "0.1.0"
-description = "Atelier with Qwen の Web アプリの Backend（FastAPI）"
+description = "Atelier の Web アプリの Backend（FastAPI）"
 readme = "README.md"
 requires-python = ">=3.12,<3.13"
 dependencies = [

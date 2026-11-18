@@ -1,6 +1,6 @@
 # apps/api
 
-Atelier with Qwen の Backend（FastAPI）。設計は [doc/design/app-architecture.md](../../doc/design/app-architecture.md) の 5 節。
+Atelier の Backend（FastAPI）。設計は [doc/design/app-architecture.md](../../doc/design/app-architecture.md) の 5 節。
 独立した uv プロジェクトで、仮想環境は `apps/api/.venv`（ルートの `.venv` は vLLM 用なので使わない）。
 
 以下はすべて `apps/api` で打つ。

@@ -55,7 +55,7 @@ def create_app(settings: Settings | None = None, *, start_worker: bool = True) -
     # OpenAPI と docs は DEBUG=1 のときだけ出す
     docs = settings.DEBUG
     app = FastAPI(
-        title="Atelier with Qwen API",
+        title="Atelier API",
         version="0.1.0",
         openapi_url="/api/openapi.json" if docs else None,
         docs_url="/api/docs" if docs else None,

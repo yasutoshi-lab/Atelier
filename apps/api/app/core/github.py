@@ -75,7 +75,7 @@ class GitHubClient:
         return httpx.AsyncClient(
             transport=self.transport,
             timeout=TIMEOUT,
-            headers={"User-Agent": "atelier-with-qwen", "Accept": "application/json"},
+            headers={"User-Agent": "atelier", "Accept": "application/json"},
         )
 
     async def _request(self, method: str, url: str, **kwargs: Any) -> httpx.Response:

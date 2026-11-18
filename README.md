@@ -1,8 +1,8 @@
-<img src="doc/assets/icon.svg" width="96" height="96" alt="Atelier-with-Qwen のアイコン">
+<img src="doc/assets/icon.svg" width="96" height="96" alt="Atelier のアイコン">
 
-# Atelier-with-Qwen
+# Atelier
 
-画像生成モデル「Qwen-Image-2.1」を使って、画像の生成・編集・説明文の作成・プロンプトの翻訳・作った画像の管理ができる Web アプリです。
+画像生成モデル（Qwen-Image-2.1・MiniMax-H3-Image）を使って、画像の生成・編集・説明文の作成・プロンプトの翻訳・作った画像の管理ができる Web アプリです（説明文と翻訳は Qwen-Image-2.1 のときだけ）。
 NVIDIA GPU を 1 枚積んだ PC で動かし、同じ LAN の PC やスマートフォンのブラウザから使います。
 
 > [!IMPORTANT]
@@ -32,7 +32,7 @@ NVIDIA GPU を 1 枚積んだ PC で動かし、同じ LAN の PC やスマー�
 ### 1. モデルを用意して画像生成のサーバーを起動する
 
 ```bash
-git clone <このリポジトリ> Atelier-with-Qwen && cd Atelier-with-Qwen
+git clone <このリポジトリ> Atelier && cd Atelier
 ./setup.sh --background
 ```
 

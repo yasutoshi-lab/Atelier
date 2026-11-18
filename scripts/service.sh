@@ -94,7 +94,7 @@ render_vllm() {
   cat <<EOF
 # scripts/service.sh が書いた unit（書き直すときは scripts/service.sh install vllm）
 [Unit]
-Description=Atelier with Qwen: vLLM server (port ${PORT})
+Description=Atelier: vLLM server (port ${PORT})
 Documentation=file://${ROOT}/doc/setup.md
 Wants=network-online.target
 After=network-online.target nvidia-persistenced.service
@@ -131,7 +131,7 @@ render_web() {
   cat <<EOF
 # scripts/service.sh が書いた unit（書き直すときは scripts/service.sh install web）
 [Unit]
-Description=Atelier with Qwen: Web app (pnpm start:local)
+Description=Atelier: Web app (pnpm start:local)
 Documentation=file://${ROOT}/doc/setup.md
 Wants=network-online.target
 After=network-online.target docker.service

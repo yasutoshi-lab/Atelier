@@ -8,7 +8,7 @@ import "@/styles/utilities.css";
 // タブ名はどのページでも同じにする（#76）。ページごとに metadata.title を足さない。
 // favicon・apple-icon・manifest は app/ のファイル（icon.svg など）から Next.js が <head> に入れる。
 export const metadata: Metadata = {
-  title: "Atelier-with-Qwen",
+  title: "Atelier",
 };
 
 export const viewport: Viewport = {

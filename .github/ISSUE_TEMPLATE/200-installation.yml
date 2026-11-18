@@ -7,7 +7,7 @@ body:
 - type: markdown
   attributes:
     value: >
-      #### 起票する前に、[既存・過去の issue](https://github.com/yasutoshi-lab/Atelier-with-Qwen/issues?q=is%3Aissue+sort%3Acreated-desc+) で同じ問題が扱われていないか確かめてください。
+      #### 起票する前に、[既存・過去の issue](https://github.com/yasutoshi-lab/Atelier/issues?q=is%3Aissue+sort%3Acreated-desc+) で同じ問題が扱われていないか確かめてください。
 - type: markdown
   attributes:
     value: |
@@ -64,5 +64,5 @@ body:
   attributes:
     label: Before submitting a new issue...
     options:
-      - label: 関連する issue を検索し、[README](https://github.com/yasutoshi-lab/Atelier-with-Qwen/blob/main/README.md) と `doc/`（特に [導入とトラブル対処](https://github.com/yasutoshi-lab/Atelier-with-Qwen/blob/main/doc/setup.md#うまく動かないとき)）を確認しました。
+      - label: 関連する issue を検索し、[README](https://github.com/yasutoshi-lab/Atelier/blob/main/README.md) と `doc/`（特に [導入とトラブル対処](https://github.com/yasutoshi-lab/Atelier/blob/main/doc/setup.md#うまく動かないとき)）を確認しました。
         required: true

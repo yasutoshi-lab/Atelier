@@ -1,4 +1,4 @@
-# Atelier with Qwen のサービス一式。profile で起こす範囲を変える。
+# Atelier のサービス一式。profile で起こす範囲を変える。
 #   db だけ（start:dev / start:local）: docker compose --profile db up -d --wait db
 #                                      （db を 127.0.0.1:${DB_PORT} に公開する）
 #   全部（start:container）            : docker compose -f compose.yaml -f docker/compose.container.yaml --profile all up --build
