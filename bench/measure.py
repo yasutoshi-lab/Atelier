@@ -75,14 +75,15 @@ CONDITIONS = {
 }
 # MiniMax-H3-Image（#95）の条件。プロンプト・シード・サイズは BF16 の基準（bench/upgrade_compare/h3_ref.py）と同じにして、
 # 画像を比べられるようにする。乱数は CPU で作る（generator_device=cpu。GPU が違っても同じ初期ノイズ）。
-# H3 は既定で 2048×2048 以上のキャンバスで作ってから縮めるので、1024² と 2048² の生成は計算量が同じ。
-# 代わりに、要求サイズのまま作る条件（min_generation_area=1024）を足す
+# H3 は既定で 2048×2048 以上のキャンバスで作ってから縮めるので、1024² と 2048² の生成は計算量が同じ（はず）。
+# 代わりに、要求サイズのまま作る条件（min_generation_area=1024）を足す。2048² は、同じになるかを確かめる条件（t2i_2048）
 H3_EDIT = "Edit <Picture 1>. "
 H3_CONDITIONS = {
     "t2i": {**CONDITIONS["t2i"], "size": "1024x1024"},
     "t2i_native": {**CONDITIONS["t2i"], "label": "text-to-image（要求サイズのまま。min_generation_area=1024）", "size": "1024x1024",
                    # モデル固有の値は extra_params の中に入れる（本文の直下に置くと黙って捨てられる）
                    "extra": {"extra_params": {"min_generation_area": 1024}}},
+    "t2i_2048": {**CONDITIONS["t2i"], "label": "text-to-image（2048×2048）", "size": "2048x2048"},
     "ref": {**CONDITIONS["ref"], "size": "1024x1024", "prompts": [H3_EDIT + x for x in CONDITIONS["ref"]["prompts"]]},
     # 参考画像 2 枚。2 枚目は環境変数 H3_REF2 の画像（BF16 の基準と同じもの。リポジトリには置かない）
     "ref2": {"label": "参考画像 2 枚", "size": "1024x1024", "steps": 6, "cfg": None,

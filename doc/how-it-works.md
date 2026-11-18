@@ -32,7 +32,12 @@ UC 版は配布元に text encoder と VAE が無いので、どちらもベー�
   大きい層で見積もる
 - MiniMax-H3-Image の full-layer の RAM は、RTX 3060 12GB・RAM 48GB の実測に合わせた（#95）。ロード時のピークが積み上げより 3.0〜5.3 GiB 多く、
   DiT・TE の大きさに比例しなかったので、最大の差を切り上げて固定の補正にした。VRAM の見積もりは実測より 1.8〜2.3 GiB 多い（安全側なので据え置き）。
-  作業領域と te-layer の RAM の係数は、まだ測っていない仮の値（Qwen-Image-2.1 の実測の値に、text encoder・VAE の大きさの違いを足したもの）
+  none の RAM は、RTX PRO 6000 96GB の実測（26 組）に合わせた。ロード時のピークは 5.6〜9.5 GiB で、9 組が基準の 8 GiB を超えた。
+  これも DiT・TE の大きさに比例しなかったので、2 GiB の固定の補正を足した（見積もりは 10 GiB）。
+  te-layer の RAM も、RTX PRO 6000 96GB の実測（DiT × TE が IQ2_XS × IQ2_XS〜BF16 × Q8_0 の 6 組）に合わせた。ロード時のピークは、
+  基準の 8 GiB・TE・DiT の GGUF の大きさの和より −1.3〜5.0 GiB 多かった（生成中は DiT の分が無くなる。ロード中に DiT も一度 RAM を通ると見ている。推測）。
+  見積もりは「8 GiB＋TE＋DiT＋5.5 GiB」にした。TE Q8_0 の組は、上限 48G では起動しなかった（上限 80G では起動し、ピークは 51.3〜68.8 GiB）。
+  VRAM の作業領域は、まだ測っていない仮の値（Qwen-Image-2.1 の実測の値）
 - この係数では、RAM 48GB の端末は accuracy でしか MiniMax-H3-Image を動かせない（balance の予算 28.1 GiB に、いちばん小さい組も収まらない）
 - 画質の表は、#89 の sd.cpp での評価（DiT・TE とも BF16 の画像を基準にした PSNR）。同じ量子化のペアの実測との差は −1.8〜+2.1 dB で、順位は同じ
 - MiniMax-H3-Image の説明文・翻訳は、text encoder の残層（`text_encoder_tail/`）を読んだときだけ使える（[下](#minimax-h3-image-の説明文翻訳te-の残層)、#153）。
