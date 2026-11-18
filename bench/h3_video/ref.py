@@ -75,7 +75,8 @@ def main() -> None:
     w, h = (int(x) for x in a.size.split("x"))
     base = {"model": a.model, "width": str(w), "height": str(h), "num_frames": str(a.frames), "fps": "24",
             "num_inference_steps": str(a.steps), "guidance_scale": "1.0",
-            "extra_params": json.dumps({"generator_device": "cpu"})}
+            # t2va は aspect_ratio が要る（幅・高さを渡せばそちらが優先される）
+            "extra_params": json.dumps({"generator_device": "cpu", "aspect_ratio": "16:9"})}
     conds = {"t2va": (T2VA_PROMPTS, {}), "i2va": (I2VA_PROMPTS, {"input_reference": a.image})}
     result = {"url": a.url, "model": a.model, "size": a.size, "frames": a.frames, "steps": a.steps, "records": []}
     for key in [c for c in a.only.split(",") if c]:
