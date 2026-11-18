@@ -3,9 +3,10 @@
 上流の BF16 の基準と、GGUF（プラグイン）の結果を同じ条件で作って比べるためのもの。
 
 使い方: ref.py --url http://127.0.0.1:8094 --out <出力先> [--model MiniMaxAI/MiniMax-H3] [--only t2va,i2va]
-                [--steps 20] [--frames 56] [--size 864x480]
+                [--steps 20] [--frames 107] [--size 864x480]
 
-- 条件は GGUF の README（stable-diffusion.cpp での確認）と同じ 864×480・56 フレーム・24 fps・20 ステップ・CFG 1.0
+- 条件は 864×480・107 フレーム（4.46 秒）・24 fps・20 ステップ・CFG 1.0。GGUF の README（stable-diffusion.cpp）は 56 フレームだが、
+  vLLM-Omni は出力を 4〜15 秒に限り、フレーム数を 17n+5 に揃えるので、4 秒以上でいちばん短い 107 フレームにする
 - 乱数は CPU で作る（``generator_device=cpu``）。GPU によらず同じ初期ノイズにして、BF16 と GGUF の動画を比べられるようにする
 - 各条件の最初に、計測しない 1 本を作る（CUDA グラフの取り込みなど）。``--no-warmup`` で省く
 - ``<出力先>/result.json`` に、1 本ごとの秒数とサーバーが返すヘッダー（段階ごとの時間・メモリのピーク）を書く
@@ -64,7 +65,7 @@ def main() -> None:
     p.add_argument("--model", default="MiniMaxAI/MiniMax-H3")
     p.add_argument("--only", default="t2va,i2va")
     p.add_argument("--steps", type=int, default=20)
-    p.add_argument("--frames", type=int, default=56)
+    p.add_argument("--frames", type=int, default=107)
     p.add_argument("--size", default="864x480")
     p.add_argument("--image", type=Path, default=ROOT / "bench/assets/ref_apple.jpg", help="i2va の先頭フレーム")
     p.add_argument("--timeout", type=float, default=7200)
