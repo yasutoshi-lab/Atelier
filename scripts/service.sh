@@ -16,9 +16,11 @@
 #   print      書き込む unit の中身を出すだけ（何も変えない）
 # オプション:
 #   --port N   vLLM のポート（既定 8091）
+#   --gpu N    vLLM が使う GPU（nvidia-smi の番号。複数なら 0,1）。CUDA_VISIBLE_DEVICES として unit に書く
+#              （環境変数 ATELIER_GPU でも指定できる。#147）
 #
 # install のときの環境変数は unit に書き写す（あとで変えるときは install し直す）:
-#   vLLM: ATELIER_MODEL_TYPE・QWEN_MODE・QWEN_MODEL・QWEN_QUANT・QWEN_OFFLOAD・QWEN_TE_QUANT・QWEN_TE_GGUF・QWEN_PREFIX_KV・QWEN_SERVE_ARGS・CUDA_VISIBLE_DEVICES・GGUF・HOST・HF_HOME・HF_HUB_CACHE、
+#   vLLM: ATELIER_MODEL_TYPE・QWEN_MODE・QWEN_MODEL・QWEN_QUANT・QWEN_OFFLOAD・QWEN_TE_QUANT・QWEN_TE_GGUF・QWEN_PREFIX_KV・QWEN_SERVE_ARGS・CUDA_VISIBLE_DEVICES・CUDA_DEVICE_ORDER・ATELIER_ALLOW_BUSY_GPU・GGUF・HOST・HF_HOME・HF_HUB_CACHE、
 #         メモリ上限 MEM_HIGH（既定 44G）・MEM_MAX（48G）・MEM_SWAP_MAX（infinity）
 #   Web:  FRONTEND_HOST・FRONTEND_PORT・API_HOST・API_PORT・DB_PORT・VLLM_URL・COMPOSE_PROJECT_NAME
 #   PATH と HOME も書き写す（systemd の既定の PATH には node・pnpm・uv が無いため）
@@ -29,10 +31,10 @@ ROOT=$PWD
 # unit の名前の頭。確かめるときに本物と分けるため（ふつうは変えない）
 PREFIX=${ATELIER_SERVICE_PREFIX:-atelier}
 UNIT_DIR=${ATELIER_UNIT_DIR:-/etc/systemd/system}
-VLLM_ENV=(ATELIER_MODEL_TYPE QWEN_MODE QWEN_MODEL QWEN_QUANT QWEN_OFFLOAD QWEN_TE_QUANT QWEN_TE_GGUF QWEN_PREFIX_KV QWEN_SERVE_ARGS CUDA_VISIBLE_DEVICES GGUF HOST HF_HOME HF_HUB_CACHE)
+VLLM_ENV=(ATELIER_MODEL_TYPE QWEN_MODE QWEN_MODEL QWEN_QUANT QWEN_OFFLOAD QWEN_TE_QUANT QWEN_TE_GGUF QWEN_PREFIX_KV QWEN_SERVE_ARGS CUDA_VISIBLE_DEVICES CUDA_DEVICE_ORDER ATELIER_ALLOW_BUSY_GPU GGUF HOST HF_HOME HF_HUB_CACHE)
 WEB_ENV=(FRONTEND_HOST FRONTEND_PORT API_HOST API_PORT DB_PORT VLLM_URL COMPOSE_PROJECT_NAME)
 
-usage() { sed -n '2,25p' "$0" | sed 's/^# \{0,1\}//'; }
+usage() { sed -n '2,27p' "$0" | sed 's/^# \{0,1\}//'; }
 die() { echo "エラー: $*" >&2; exit 1; }
 
 CMD=${1:-}
@@ -46,6 +48,7 @@ while [[ $# -gt 0 ]]; do
   case "$1" in
     vllm|web|all) TARGET=$1; shift ;;
     --port) PORT=${2:?--port にポートを指定してください}; shift 2 ;;
+    --gpu) ATELIER_GPU=${2:?--gpu に GPU の番号を指定してください}; shift 2 ;;
     --now) NOW=1; shift ;;
     --no-enable) ENABLE=0; shift ;;
     -h|--help) usage; exit 0 ;;
@@ -53,6 +56,11 @@ while [[ $# -gt 0 ]]; do
   esac
 done
 [[ $PORT =~ ^[0-9]+$ ]] || die "--port は数字で指定してください: $PORT"
+# 使う GPU（setup.sh の --gpu と同じ）。CUDA の番号を nvidia-smi の番号にそろえる
+if [[ -n ${ATELIER_GPU:-} ]]; then
+  [[ $ATELIER_GPU =~ ^[0-9]+(,[0-9]+)*$ ]] || die "--gpu は nvidia-smi の番号（0、1 など。複数なら 0,1）で指定してください: $ATELIER_GPU"
+  export CUDA_VISIBLE_DEVICES=$ATELIER_GPU CUDA_DEVICE_ORDER=PCI_BUS_ID
+fi
 
 [[ $(uname -s) == Linux ]] || die "Linux だけで使えます"
 command -v systemctl >/dev/null || die "systemd（systemctl）が見つかりません"

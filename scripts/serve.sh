@@ -29,6 +29,14 @@ while [[ $# -gt 0 ]]; do
 done
 PORT=${1:-8091}
 HOST=${HOST:-127.0.0.1}
+# CUDA の番号を nvidia-smi の番号にそろえる（CUDA_VISIBLE_DEVICES=1 が nvidia-smi の 1 番を指すように。#147）
+export CUDA_DEVICE_ORDER=${CUDA_DEVICE_ORDER:-PCI_BUS_ID}
+# 使う GPU をほかのプロセスが使っていれば、ロードの前に止まる（#147。ATELIER_ALLOW_BUSY_GPU=1 なら警告だけ）。
+# setup.sh から起動したときは setup.sh が確かめ済み（ATELIER_GPU_CHECKED=1）
+if [[ ${ATELIER_GPU_CHECKED:-0} != 1 ]]; then
+  .venv/bin/python scripts/autoconfig.py --check-gpu || exit 1
+fi
+echo "[serve] gpu=${CUDA_VISIBLE_DEVICES:-既定（0 番）}" >&2
 
 if [[ -n ${QWEN_TRANSFORMER_DIR:-} ]]; then
   [[ ${ATELIER_MODEL_TYPE:-qwen} == qwen ]] || { echo "[serve] QWEN_TRANSFORMER_DIR は qwen（Qwen-Image-2.1）でだけ使えます" >&2; exit 1; }
@@ -95,11 +103,12 @@ fi
 # 起動したサーバーの構成を logs/server.json に残す（Web アプリの Backend が状態の表示とモデルの判定に使う）。
 # exec で vLLM に置き換わっても PID は変わらないので、$$ がサーバーの PID になる
 mkdir -p logs
-.venv/bin/python - "$$" "$PORT" "$MODEL" "$QUANT" "$OFFLOAD" "${GGUF:-$QWEN_TRANSFORMER_DIR}" "${TE_QUANT:-}" "${RUN_MODE:-}" "$MODEL_TYPE" <<'PY'
+.venv/bin/python - "$$" "$PORT" "$MODEL" "$QUANT" "$OFFLOAD" "${GGUF:-$QWEN_TRANSFORMER_DIR}" "${TE_QUANT:-}" "${RUN_MODE:-}" "$MODEL_TYPE" "${CUDA_VISIBLE_DEVICES-}" <<'PY'
 import json, sys, time
-pid, port, model, quant, offload, weights, te_quant, mode, model_type = sys.argv[1:10]
+pid, port, model, quant, offload, weights, te_quant, mode, model_type, gpu = sys.argv[1:11]
+# gpu は CUDA_VISIBLE_DEVICES（nvidia-smi の番号）。指定が無ければ None（0 番から使う）
 info = {"pid": int(pid), "port": int(port), "model_type": model_type, "model": model, "quant": quant, "offload": offload,
-        "weights": weights, "te_quant": te_quant or None, "mode": mode or None,
+        "weights": weights, "te_quant": te_quant or None, "mode": mode or None, "gpu": gpu or None,
         "started": time.strftime("%Y-%m-%d %H:%M:%S")}
 json.dump(info, open("logs/server.json", "w"), ensure_ascii=False, indent=1)
 PY

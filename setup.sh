@@ -22,6 +22,10 @@
 #   ./setup.sh --model-type minimax  # モデル種別（qwen: Qwen-Image-2.1（既定）、minimax: MiniMax-H3-Image。#136）。
 #                               # 環境変数 ATELIER_MODEL_TYPE でも指定できる。minimax は、サーバーの起動に対応する（#92）まで、
 #                               # 選択と取得だけを行う
+#   ./setup.sh --gpu 1          # 使う GPU（nvidia-smi の番号。複数枚の並列化なら 0,1）。CUDA_VISIBLE_DEVICES に渡し、
+#                               # 見積もり・起動・サービスが同じ GPU を指す（環境変数 ATELIER_GPU でも指定できる。#147）
+#   ./setup.sh --allow-busy-gpu # 使う GPU をほかのプロセスが使っていても止まらない（既定は、PID と使っている VRAM を出して止まる。
+#                               # 環境変数 ATELIER_ALLOW_BUSY_GPU=1 でも指定できる。見積もりは GPU の総容量のまま）
 #   ./setup.sh --recreate       # .venv を作り直す（scripts/setup.sh に渡す。--reinstall・--variant も渡せる）
 #
 # モデル・量子化・オフロード方式は、環境変数 QWEN_MODEL・QWEN_QUANT・QWEN_TE_QUANT・QWEN_OFFLOAD で固定できる（scripts/serve.sh と同じ）。
@@ -41,6 +45,7 @@ BACKGROUND=0
 PORT=8091
 MODE=${QWEN_MODE:-balance}
 MODEL_TYPE=${ATELIER_MODEL_TYPE:-qwen}
+GPU=${ATELIER_GPU:-}
 VENV_ARGS=()
 while [[ $# -gt 0 ]]; do
   case "$1" in
@@ -54,9 +59,12 @@ while [[ $# -gt 0 ]]; do
     --mode=*) MODE=${1#--mode=}; shift ;;
     --model-type) MODEL_TYPE=${2:-}; shift 2 ;;
     --model-type=*) MODEL_TYPE=${1#--model-type=}; shift ;;
+    --gpu) GPU=${2:-}; shift 2 ;;
+    --gpu=*) GPU=${1#--gpu=}; shift ;;
+    --allow-busy-gpu) export ATELIER_ALLOW_BUSY_GPU=1; shift ;;
     --recreate|--reinstall) VENV_ARGS+=("$1"); shift ;;
     --variant) VENV_ARGS+=("$1" "$2"); shift 2 ;;
-    -h|--help) sed -n '2,32p' "$0"; exit 0 ;;
+    -h|--help) sed -n '2,36p' "$0"; exit 0 ;;
     *) echo "不明な引数: $1（./setup.sh --help）" >&2; exit 2 ;;
   esac
 done
@@ -71,6 +79,12 @@ case "$MODEL_TYPE" in
 esac
 # download.sh・serve.sh も同じモードとモデル種別で選ぶ（3 つが同じ組み合わせになるように）
 export QWEN_MODE=$MODE ATELIER_MODEL_TYPE=$MODEL_TYPE
+# 使う GPU。見積もり（autoconfig.py）・GPU の確認・serve.sh が同じ GPU を指すように CUDA_VISIBLE_DEVICES で渡す（#147）。
+# CUDA の番号を nvidia-smi の番号にそろえる（既定の FASTEST_FIRST では、種類の違う GPU が混ざると番号がずれる）
+if [[ -n $GPU ]]; then
+  [[ $GPU =~ ^[0-9]+(,[0-9]+)*$ ]] || { echo "--gpu は nvidia-smi の番号（0、1 など。複数なら 0,1）で指定してください（指定: ${GPU}）" >&2; exit 2; }
+  export CUDA_VISIBLE_DEVICES=$GPU CUDA_DEVICE_ORDER=PCI_BUS_ID
+fi
 
 step() { printf '\n==== %s\n' "$*"; }
 die() { echo "エラー: $*" >&2; exit 1; }
@@ -90,10 +104,17 @@ else
 fi
 
 # ---- 2. モデルの選択 --------------------------------------------------------
-step "2/4 モデルの選択（scripts/autoconfig.py、--model-type ${MODEL_TYPE}・--mode ${MODE}）"
+step "2/4 モデルの選択（scripts/autoconfig.py、--model-type ${MODEL_TYPE}・--mode ${MODE}、GPU ${CUDA_VISIBLE_DEVICES:-既定（0 番）}）"
 # 予算に収まる組み合わせが無ければ、autoconfig.py が理由を出して止まる
 .venv/bin/python scripts/autoconfig.py || exit 1
 [[ $DETECT -eq 1 ]] && exit 0
+# 使う GPU をほかのプロセスが使っていれば、取得の前に止まる（#147）。見積もりは GPU の総容量で選ぶので、
+# 空きが足りずにロード中に落ちるため。ポートでこのリポジトリのサーバーが受付中なら、4 で「起動しない」と案内するので確かめない。
+# 確かめたことを serve.sh に伝え、fallback（#104）で止めたばかりのサーバーの残りを、ほかのプロセスと見誤らないようにする
+if [[ $SERVE -eq 1 ]] && ! health; then
+  .venv/bin/python scripts/autoconfig.py --check-gpu || exit 1
+  export ATELIER_GPU_CHECKED=1
+fi
 eval "$(.venv/bin/python scripts/autoconfig.py --env)"
 echo
 echo "選んだ構成: ${PICK_LABEL}（--mode ${RUN_MODE}、見積もり VRAM ${EST_VRAM_GIB} GiB・RAM ${EST_RAM_GIB} GiB）"

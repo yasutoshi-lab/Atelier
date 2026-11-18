@@ -21,6 +21,8 @@
 ./setup.sh --mode accuracy  # 画質を優先し、RAM 92%・VRAM 97% まで使う（既定は balance: RAM 60%・VRAM 97%）
 ./setup.sh --port 8092      # サーバーのポート（既定 8091）
 ./setup.sh --model-type minimax  # モデル種別（qwen: Qwen-Image-2.1（既定）、minimax: MiniMax-H3-Image）
+./setup.sh --gpu 1          # 使う GPU（nvidia-smi の番号。既定は 0 番）。環境変数 ATELIER_GPU でも指定できる
+./setup.sh --allow-busy-gpu # 使う GPU をほかのプロセスが使っていても止まらない
 ./setup.sh --recreate       # .venv を作り直す（--reinstall・--variant も scripts/setup.sh に渡す）
 ```
 
@@ -336,6 +338,12 @@ DB `atelier` は compose の db を初めて起こしたときに必ず作られ
   ドライバと通信できない（読み込まれていない・更新後に再起動していない）、GPU が 1 枚も見えない、`CUDA_VISIBLE_DEVICES` に当てはまる GPU が無い、の 4 通り
 - **「この端末に収まる組み合わせがありません」で止まる** → VRAM がおよそ 8 GB 未満か、RAM が足りない（te-layer で約 24 GiB、full-layer で約 31 GiB が目安）。
   `python3 scripts/autoconfig.py` で各組み合わせの見積もりを確かめる
+- **「GPU 0 をほかのプロセスが使っています」で止まる** → 見積もりは GPU の総容量で選ぶので、ほかのプロセスが VRAM を使っていると
+  ロード中に足りなくなる。`setup.sh`・`serve.sh`（サービスも）は、起動の前に使っているプロセスの PID・名前・VRAM を出して止まる。
+  そのプロセスを止めるか、`--gpu 1` で空いている GPU を選ぶ（[GPU が複数あるとき](#gpu-が複数あるとき)）。
+  「前回起動したこのリポジトリの vLLM」と出たら、前に起動したサーバーが残っている。表示される `kill` か `scripts/service.sh stop vllm` で止める。
+  それでも動かすときは `--allow-busy-gpu`（環境変数 `ATELIER_ALLOW_BUSY_GPU=1`）。空きに合わせて小さい組を選び直すことはしない
+  （ほかのプロセスの使用量は後から増えうるため）
 - **起動中に `CUDA out of memory`** → ほかのプロセスが GPU を使っているか、見積もりより大きい画像を作ろうとしている。
   `nvidia-smi` で空きを確かめ、必要なら `QWEN_QUANT` で一段小さい量子化を指定する
 - **`Following weights were not initialized from checkpoint`、full-layer で `misaligned address`、または Q5_K_M・Q4_K_M で
@@ -369,13 +377,19 @@ sudo systemctl stop qwen-serve                        # 止める
 
 ## GPU が複数あるとき
 
-サーバー（`scripts/serve.sh`）は 1 枚の GPU で動かす。使う GPU は `CUDA_VISIBLE_DEVICES` で選ぶ（既定は 0 番）。
-`scripts/autoconfig.py` の見積もりも 1 枚分で、GPU が 2 枚以上見えているときはその旨を表示する。
+サーバー（`scripts/serve.sh`）は 1 枚の GPU で動かす。使う GPU は `setup.sh` の `--gpu`（環境変数 `ATELIER_GPU`）で選ぶ（既定は 0 番）。
+番号は `nvidia-smi` の番号で、見積もり（`scripts/autoconfig.py`）・使っているプロセスの確認・`serve.sh` の起動が同じ GPU を指す。
+見積もりも 1 枚分で、GPU が 2 枚以上見えているときはその旨を表示する。使っている GPU の番号は、起動時の `[serve] gpu=` と `logs/server.json` の `gpu` に残る。
 
 ```bash
-CUDA_VISIBLE_DEVICES=1 scripts/serve.sh 8091                      # 1 番の GPU で動かす
-CUDA_VISIBLE_DEVICES=0 scripts/service.sh install vllm --now      # サービスにするときも同じ（unit に書き写す）
+./setup.sh --gpu 1                                   # 1 番の GPU で動かす
+scripts/service.sh install vllm --gpu 1 --now        # サービスにするときも同じ（unit に CUDA_VISIBLE_DEVICES=1 を書く）
+CUDA_VISIBLE_DEVICES=1 scripts/serve.sh 8091         # serve.sh を直接起動するときは CUDA_VISIBLE_DEVICES で選ぶ
 ```
+
+`--gpu` は `CUDA_VISIBLE_DEVICES` に渡す。あわせて `CUDA_DEVICE_ORDER=PCI_BUS_ID` にして、CUDA の番号を `nvidia-smi` の番号にそろえる
+（CUDA の既定は速い GPU から数えるので、種類の違う GPU が混ざると番号がずれる）。`serve.sh` も、指定が無ければ `PCI_BUS_ID` にする。
+使う GPU をほかのプロセスが使っていれば、起動の前に止まる（[うまく動かないとき](#うまく動かないとき)）。
 
 vLLM-Omni には複数枚で 1 枚の画像を分担する並列化がある。`QWEN_SERVE_ARGS` に書けば `serve.sh` が vLLM に渡す（`run_job.sh`・`service.sh` も引き継ぐ）。
 
