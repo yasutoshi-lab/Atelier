@@ -6,7 +6,7 @@ GET    /api/images/{id}            詳細（参考画像・印・説明文つき
 PATCH  /api/images/{id}            お気に入り {"favorite": true}
 DELETE /api/images/{id}            論理削除（204）
 GET    /api/images/{id}/lineage    編集の系譜（親と子）
-GET    /api/images/{id}/file       実体（?download=1 で保存）
+GET    /api/images/{id}/file       実体（?download=1 で保存。動画は ?audio=0 で音声を外す）
 GET    /api/images/{id}/thumb      縮小版
 """
 
@@ -29,6 +29,7 @@ from app.files.store import (
     media_type,
     thumb_media_type,
 )
+from app.files.video_concat import strip_audio
 from app.service.delete import delete_images, remove_files
 from app.service.images import ImageOut, get_own_image, save_upload
 from app.service.library import (
@@ -274,14 +275,36 @@ async def get_lineage(image_id: uuid.UUID, user: CurrentUser, db: DbSession) -> 
 
 @router.get("/{image_id}/file")
 async def get_file(
-    request: Request, image_id: uuid.UUID, user: CurrentUser, db: DbSession, download: bool = False
-) -> FileResponse:
-    """画像の実体。`?download=1` で保存（attachment）、既定は表示（inline）。"""
+    request: Request,
+    image_id: uuid.UUID,
+    user: CurrentUser,
+    db: DbSession,
+    download: bool = False,
+    audio: bool = True,
+) -> Response:
+    """画像の実体。`?download=1` で保存（attachment）、既定は表示（inline）。
+
+    動画は `?audio=0` で音声を外した mp4 を返す（「音声なしで保存」。#165）。
+    """
     image = await get_own_image(db, user, image_id)
     path = get_store(request).abspath(image.path)
     if not await asyncio.to_thread(path.is_file):
         raise ApiError.not_found("画像のファイルが見つかりません")
     name = f"atelier-{image.id}{path.suffix}"
+    if not audio and image.kind == ImageKind.VIDEO:
+        try:
+            data = await asyncio.to_thread(strip_audio, await asyncio.to_thread(path.read_bytes))
+        except ValueError as e:
+            raise ApiError.not_found(f"動画を読めません: {e}") from e
+        disposition = "attachment" if download else "inline"
+        return Response(
+            data,
+            media_type=media_type(image.format),
+            headers={
+                "Cache-Control": _CACHE,
+                "Content-Disposition": f'{disposition}; filename="atelier-{image.id}-noaudio.mp4"',
+            },
+        )
     return FileResponse(
         path,
         media_type=media_type(image.format),

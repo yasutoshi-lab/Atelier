@@ -116,3 +116,8 @@ def extend_frames(seconds: float) -> int:
     """延長で新しく作る部分のフレーム数（17 の倍数。continue_from のとき）。"""
     k = round(seconds * FPS / 17)
     return 17 * min(max(k, _EXT_MIN_K), _EXT_MAX_K)
+
+
+# ---------------------------------------------------------------- 音声の作り直し（#165）
+# 1 回に作れる長さ（15 秒の 17n+5 の上限）。延長して長くなった動画は作り直せない
+MAX_AUDIO_REDO_FRAMES = 17 * _MAX_N + 5

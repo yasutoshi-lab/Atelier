@@ -7,6 +7,9 @@
 // - ?job=<id> でそのジョブの結果を出す（ジョブ画面・通知から来る）
 // - 延長（#163）: 結果・ライブラリの「続きを作る」（?extend=<動画の id>）で、元の動画の続きを作る形にする。
 //   送信は POST /api/jobs/video/extend。向き・解像度は元の動画に合わせ、結果は元の動画に続きをつないだ新しい動画
+// - 音（#165）: 映像・環境音・BGM・台詞を別の欄で入れ、API が公式の構造化した形に組み立てて送る
+//   （自由な文のままだと、モデルが文を読み上げて意味の通らない声が入った）。
+//   「音声を作り直す」（?audio=<動画の id>）は、映像はそのままに音声だけを作り直す（POST /api/jobs/video/audio）
 
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -45,6 +48,16 @@ export type VideoForm = {
   firstFrame: { id: string; width: number; height: number } | null;
   /** 続きを作る元の動画（#163）。あれば延長の形になる */
   extendFrom: { id: string; duration: number | null; width: number; height: number } | null;
+  /** 音声を作り直す元の動画（#165）。あれば音声の作り直しの形になる */
+  audioFrom: { id: string; duration: number | null } | null;
+  /** 環境音・効果音（空なら場面に合う音） */
+  sound: string;
+  /** BGM を付けるか・その内容 */
+  musicOn: boolean;
+  music: string;
+  /** 台詞（1 行に 1 つ。空なら話さない）と話す人 */
+  dialogue: string;
+  speaker: string;
   currentJobId: string | null;
 };
 
@@ -57,6 +70,12 @@ const EMPTY: VideoForm = {
   seed: "",
   firstFrame: null,
   extendFrom: null,
+  audioFrom: null,
+  sound: "",
+  musicOn: false,
+  music: "",
+  dialogue: "",
+  speaker: "",
   currentJobId: null,
 };
 
@@ -77,10 +96,21 @@ function saveVideoForm(form: VideoForm) {
   }
 }
 
+/** 音の欄（環境音・BGM・台詞）。BGM は「あり」のときだけ送る（送らなければ N/A） */
+function setSoundFields(fd: FormData, form: VideoForm) {
+  if (form.sound.trim()) fd.set("sound", form.sound.trim());
+  if (form.musicOn && form.music.trim()) fd.set("music", form.music.trim());
+  if (form.dialogue.trim()) {
+    fd.set("dialogue", form.dialogue.trim());
+    if (form.speaker.trim()) fd.set("speaker", form.speaker.trim());
+  }
+}
+
 /** 送る値（multipart）。向きが auto なら送らない（先頭のフレームがあればその縦横比、無ければ 16:9） */
 export function buildVideoBody(form: VideoForm): FormData {
   const fd = new FormData();
   fd.set("prompt", form.prompt.trim());
+  setSoundFields(fd, form);
   fd.set("seconds", String(form.seconds));
   fd.set("resolution", form.resolution);
   if (form.aspect !== "auto") fd.set("aspect", form.aspect);
@@ -94,10 +124,24 @@ export function buildExtendBody(form: VideoForm): FormData {
   const fd = new FormData();
   fd.set("source_id", form.extendFrom?.id ?? "");
   fd.set("prompt", form.prompt.trim());
+  setSoundFields(fd, form);
   fd.set("seconds", String(extendSeconds(form.seconds)));
   if (form.seed.trim()) fd.set("seed", form.seed.trim());
   return fd;
 }
+
+/** 音声の作り直しの送る値（POST /api/jobs/video/audio）。映像の説明は空なら送らない（元の動画のものを使う） */
+export function buildAudioBody(form: VideoForm): FormData {
+  const fd = new FormData();
+  fd.set("source_id", form.audioFrom?.id ?? "");
+  if (form.prompt.trim()) fd.set("prompt", form.prompt.trim());
+  setSoundFields(fd, form);
+  if (form.seed.trim()) fd.set("seed", form.seed.trim());
+  return fd;
+}
+
+/** 音声を作り直せる長さ（1 回に作れる 345 フレーム） */
+export const AUDIO_REDO_MAX_SECONDS = 345 / 24;
 
 /** 延ばす長さを 4〜13 秒に収める（動画の長さの欄と共用するので、15 秒のままのこともある） */
 export function extendSeconds(seconds: number): number {
@@ -112,7 +156,11 @@ export function extendAddedSeconds(seconds: number): number {
 
 export function validateVideoForm(form: VideoForm): { prompt?: string; seed?: string; seconds?: string } {
   const out: { prompt?: string; seed?: string; seconds?: string } = {};
-  if (!form.prompt.trim()) out.prompt = "プロンプトを入れてください。";
+  // 音声の作り直しは、映像の説明を省ける（元の動画のものを使う）
+  if (!form.prompt.trim() && !form.audioFrom) out.prompt = "映像の説明を入れてください。";
+  if (form.audioFrom && (form.audioFrom.duration ?? 0) > AUDIO_REDO_MAX_SECONDS + 0.01) {
+    out.seconds = `音声を作り直せるのは ${AUDIO_REDO_MAX_SECONDS.toFixed(1)} 秒までの動画です。`;
+  }
   if (form.seed.trim() && !/^\d+$/.test(form.seed.trim())) out.seed = "シードは 0 以上の整数です。";
   const total = (form.extendFrom?.duration ?? 0) + extendAddedSeconds(form.seconds);
   if (form.extendFrom && total > EXTEND_MAX_TOTAL_SECONDS) {
@@ -141,6 +189,11 @@ function VideoFormView() {
   const router = useRouter();
   const search = useSearchParams();
   const promptId = useId();
+  const soundId = useId();
+  const musicId = useId();
+  const musicLabel = useId();
+  const dialogueId = useId();
+  const speakerId = useId();
   const secondsId = useId();
   const seedId = useId();
   const aspectLabel = useId();
@@ -189,10 +242,43 @@ function VideoFormView() {
     // eslint-disable-next-line react-hooks/exhaustive-deps -- URL の値が変わったときだけ
   }, [extendParam, router]);
 
+  // ?audio=<動画の id>（ライブラリの「音声を作り直す」）
+  const audioParam = search.get("audio");
+  useEffect(() => {
+    if (!audioParam) return;
+    let alive = true;
+    router.replace("/", { scroll: false });
+    api<ImageOut>(`/api/images/${encodeURIComponent(audioParam)}`)
+      .then((img) => {
+        if (alive) startAudio(img);
+      })
+      .catch((e) => {
+        if (alive) setNotice(describeError(e));
+      });
+    return () => {
+      alive = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- URL の値が変わったときだけ
+  }, [audioParam, router]);
+
+  /** 動画の音声だけを作り直す形にする。映像の説明は空にし（元の動画のものを使う）、音の欄を入れてもらう */
+  function startAudio(img: ImageOut) {
+    if (img.kind !== "video") return;
+    patch({
+      audioFrom: { id: img.id, duration: img.duration ?? null },
+      extendFrom: null,
+      prompt: "",
+      currentJobId: null,
+    });
+    setErrors({});
+    setNotice(null);
+  }
+
   /** できた動画（またはライブラリの動画）の続きを作る形にする。プロンプトは続きの内容に書き換えてもらう */
   function startExtend(img: ImageOut) {
     if (img.kind !== "video") return;
     patch({
+      audioFrom: null,
       extendFrom: { id: img.id, duration: img.duration ?? null, width: img.width, height: img.height },
       seconds: extendSeconds(form.seconds),
       currentJobId: null,
@@ -230,9 +316,11 @@ function VideoFormView() {
     setSubmitting(true);
     setNotice(null);
     try {
-      const res = form.extendFrom
-        ? await api<JobAccepted>("/api/jobs/video/extend", { method: "POST", body: buildExtendBody(form) })
-        : await api<JobAccepted>("/api/jobs/video", { method: "POST", body: buildVideoBody(form) });
+      const res = form.audioFrom
+        ? await api<JobAccepted>("/api/jobs/video/audio", { method: "POST", body: buildAudioBody(form) })
+        : form.extendFrom
+          ? await api<JobAccepted>("/api/jobs/video/extend", { method: "POST", body: buildExtendBody(form) })
+          : await api<JobAccepted>("/api/jobs/video", { method: "POST", body: buildVideoBody(form) });
       const created: Job = { ...res.job, queue: res.job.queue ?? res.queue ?? null };
       jobEvents().upsertJob(created);
       patch({ currentJobId: created.id });
@@ -277,14 +365,23 @@ function VideoFormView() {
     const p = j.params;
     const first = j.ref_image_ids?.[0];
     const source = p.extend ? j.source_image_id : null;
+    const audioSource = p.audio_redo ? j.source_image_id : null;
+    // 構造化より前のジョブは、送ったプロンプトを映像の欄に戻す
+    const vp = (p.video_prompt ?? null) as Partial<Record<"visual" | "sound" | "music" | "dialogue" | "speaker", string>> | null;
     patch({
-      prompt: String(p.prompt ?? ""),
+      prompt: String(vp ? (vp.visual ?? "") : (p.prompt ?? "")),
+      sound: vp?.sound ?? "",
+      musicOn: !!vp?.music,
+      music: vp?.music ?? "",
+      dialogue: vp?.dialogue ?? "",
+      speaker: vp?.speaker ?? "",
       seconds: Number(p.seconds) || EMPTY.seconds,
       aspect: (VIDEO_ASPECTS as readonly string[]).includes(String(p.aspect)) ? (p.aspect as VideoAspect) : "auto",
       resolution: p.resolution === "768p" ? "768p" : "480p",
       seed: p.seed != null ? String(p.seed) : "",
       firstFrame: first && !source ? { id: first, width: 0, height: 0 } : null,
       extendFrom: source ? { id: source, duration: null, width: 0, height: 0 } : null,
+      audioFrom: audioSource ? { id: audioSource, duration: null } : null,
       currentJobId: j.id,
     });
     setErrors({});
@@ -312,6 +409,7 @@ function VideoFormView() {
   const startText =
     queueEta == null ? "" : queueEta > 0 ? `開始まで ${formatAbout(queueEta)}` : "すぐに始まります";
   const extending = form.extendFrom;
+  const redoing = form.audioFrom;
   const addSeconds = extendSeconds(form.seconds);
   const sourceSeconds = extending?.duration ?? null;
 
@@ -337,6 +435,29 @@ function VideoFormView() {
             }}
             disabled={submitting}
           />
+          {redoing ? (
+            <div>
+              <div className={styles.labelRow}>
+                <span>音声を作り直す動画</span>
+              </div>
+              <div className={v.firstFrame}>
+                {/* eslint-disable-next-line @next/next/no-img-element -- 縮小版は Backend が作る */}
+                <img src={thumbUrl(redoing.id)} alt="音声を作り直す動画" className={v.firstFrameImg} />
+                {redoing.duration ? <span className="muted mono">{redoing.duration.toFixed(1)} 秒</span> : null}
+                <Button size="sm" variant="ghost" onClick={() => patch({ audioFrom: null })}>
+                  やめる
+                </Button>
+              </div>
+              {errors.seconds ? (
+                <p className={styles.errorText}>{errors.seconds}</p>
+              ) : (
+                <p className={styles.hint}>
+                  映像はそのままに、下の「環境音・効果音」「BGM」「台詞」から音声だけを作り直し、新しい動画として残します（元の動画も残ります）。
+                  映像も一度作り直すので、細部がわずかに変わることがあります
+                </p>
+              )}
+            </div>
+          ) : null}
           {extending ? (
             <div>
               <div className={styles.labelRow}>
@@ -357,22 +478,26 @@ function VideoFormView() {
           ) : null}
           <div>
             <div className={styles.labelRow}>
-              <label htmlFor={promptId}>{extending ? "続きのプロンプト" : "プロンプト"}</label>
+              <label htmlFor={promptId}>
+                {redoing ? "映像の説明（任意）" : extending ? "続きの映像" : "映像"}
+              </label>
               <span className="muted mono">{[...form.prompt].length}</span>
             </div>
             <div className={cx(styles.promptBox, errors.prompt && styles.promptBoxInvalid)}>
               <TextArea
                 ref={promptRef}
                 id={promptId}
-                rows={6}
+                rows={redoing ? 3 : 5}
                 className={styles.prompt}
                 value={form.prompt}
                 invalid={!!errors.prompt}
                 aria-describedby={errors.prompt ? `${promptId}-error` : `${promptId}-hint`}
                 placeholder={
-                  extending
-                    ? "続きで起きること（映像・動き・音）を英語で書いてください"
-                    : "作りたい動画（映像・動き・音）を英語で書いてください"
+                  redoing
+                    ? "空なら、元の動画を作ったときの説明を使います"
+                    : extending
+                      ? "続きで起きること（被写体・動き・カメラ）を書いてください"
+                      : "作りたい映像（被写体・場所・動き・カメラ）を書いてください"
                 }
                 onChange={(e) => {
                   patch({ prompt: e.currentTarget.value });
@@ -386,14 +511,77 @@ function VideoFormView() {
               </p>
             ) : (
               <p id={`${promptId}-hint`} className={styles.hint}>
-                {extending
-                  ? "元の動画のプロンプトをそのまま続けて書くと、同じ場面が続きます。展開を変えたいときは、続きで起きることを書いてください"
-                  : "映像の様子・カメラの動き・聞こえる音を、時間の順に具体的に書くと伝わりやすくなります"}
+                {redoing
+                  ? "音と映像の対応（例: カーブでエンジン音が高くなる）を合わせたいときに書きます"
+                  : extending
+                    ? "元の動画の映像の説明をそのまま続けて書くと、同じ場面が続きます。展開を変えたいときは、続きで起きることを書いてください"
+                    : "日本語でかまいません。音は下の欄に分けて書きます（映像の欄に書くと、文を読み上げる声が入ることがあります）"}
               </p>
             )}
           </div>
 
-          {extending ? null : (
+          <div>
+            <div className={styles.labelRow}>
+              <label htmlFor={soundId}>環境音・効果音</label>
+            </div>
+            <TextArea
+              id={soundId}
+              rows={2}
+              value={form.sound}
+              placeholder="例: 高回転のバイクのエンジン音、風を切る音、濡れた路面を走るタイヤの音"
+              onChange={(e) => patch({ sound: e.currentTarget.value })}
+            />
+            <p className={styles.hint}>空なら、場面に合う音になります</p>
+          </div>
+
+          <div>
+            <div className={styles.labelRow}>
+              <span id={musicLabel}>BGM</span>
+            </div>
+            <Segmented
+              labelledBy={musicLabel}
+              options={[
+                { value: "off", label: "なし" },
+                { value: "on", label: "あり" },
+              ]}
+              value={form.musicOn ? "on" : "off"}
+              onChange={(m) => patch({ musicOn: m === "on" })}
+            />
+            {form.musicOn ? (
+              <TextInput
+                id={musicId}
+                aria-label="BGM の内容"
+                className={v.musicInput}
+                value={form.music}
+                placeholder="例: 速いテンポのシンセウェーブ"
+                onChange={(e) => patch({ music: e.currentTarget.value })}
+              />
+            ) : null}
+          </div>
+
+          <details className={v.dialogue} open={!!form.dialogue || undefined}>
+            <summary>台詞（任意）</summary>
+            <div className={v.dialogueBody}>
+              <label htmlFor={dialogueId}>台詞（1 行に 1 つ）</label>
+              <TextArea
+                id={dialogueId}
+                rows={2}
+                value={form.dialogue}
+                placeholder="例: 行くぞ！"
+                onChange={(e) => patch({ dialogue: e.currentTarget.value })}
+              />
+              <label htmlFor={speakerId}>話す人</label>
+              <TextInput
+                id={speakerId}
+                value={form.speaker}
+                placeholder="例: 低い声のライダー"
+                onChange={(e) => patch({ speaker: e.currentTarget.value })}
+              />
+              <p className={styles.hint}>空なら、誰も話しません</p>
+            </div>
+          </details>
+
+          {extending || redoing ? null : (
           <div>
             <div className={styles.labelRow}>
               <span>先頭のフレーム（任意）</span>
@@ -432,6 +620,7 @@ function VideoFormView() {
           )}
 
           <div className={v.options}>
+            {redoing ? null : (
             <div>
               <div className={styles.labelRow}>
                 <label htmlFor={secondsId}>{extending ? "延ばす長さ" : "長さ"}</label>
@@ -461,7 +650,8 @@ function VideoFormView() {
                 </p>
               )}
             </div>
-            {extending ? null : (
+            )}
+            {extending || redoing ? null : (
             <>
             <div>
               <div className={styles.labelRow}>
@@ -526,12 +716,17 @@ function VideoFormView() {
           ) : null}
           <div className={styles.estimate}>
             <span>
-              {extending ? `続き +${addSeconds} 秒` : `${form.seconds} 秒 · ${form.resolution}`} · {caps.name}
+              {redoing
+                ? "音声の作り直し"
+                : extending
+                  ? `続き +${addSeconds} 秒`
+                  : `${form.seconds} 秒 · ${form.resolution}`}{" "}
+              · {caps.name}
             </span>
             <span>{startText}</span>
           </div>
           <Button type="submit" variant="primary" size="lg" block disabled={submitting} aria-busy={submitting || undefined}>
-            {submitting ? "送信中" : extending ? "続きを作る" : "動画を作る"}
+            {submitting ? "送信中" : redoing ? "音声を作り直す" : extending ? "続きを作る" : "動画を作る"}
             <span className={styles.pcOnlyInline}>
               <ButtonHint>Ctrl ↵</ButtonHint>
             </span>
@@ -545,7 +740,7 @@ function VideoFormView() {
         ) : null}
         <div className={styles.stage}>
           {job?.status === "done" && job.images?.[0] ? (
-            <VideoResult job={job} image={job.images[0]} onExtend={startExtend} />
+            <VideoResult job={job} image={job.images[0]} onExtend={startExtend} onRedoAudio={startAudio} />
           ) : job ? (
             <div className={cx("img-placeholder", v.placeholder, job.status === "running" && "shimmer")}>
               <span className="muted mono">{job.status === "running" ? "作成中" : job.status === "queued" ? "待機" : "—"}</span>
@@ -629,7 +824,11 @@ function VideoStatus({
         <div className={styles.statusLine}>
           <span className="cap">作成中</span>
           <span className={styles.statusMain} data-testid="job-progress">
-            {job.params.extend ? `${String(job.params.seconds ?? "")} 秒の続き` : `${String(job.params.seconds ?? "")} 秒の動画`}
+            {job.params.audio_redo
+              ? "音声の作り直し"
+              : job.params.extend
+                ? `${String(job.params.seconds ?? "")} 秒の続き`
+                : `${String(job.params.seconds ?? "")} 秒の動画`}
           </span>
           <span className="muted mono">
             {elapsed != null ? `${formatClock(elapsed)} 経過 · ` : ""}残り {remaining != null ? `約 ${formatClock(remaining)}` : "—"}
@@ -653,7 +852,17 @@ function VideoStatus({
   );
 }
 
-function VideoResult({ job, image, onExtend }: { job: Job; image: ImageOut; onExtend: (img: ImageOut) => void }) {
+function VideoResult({
+  job,
+  image,
+  onExtend,
+  onRedoAudio,
+}: {
+  job: Job;
+  image: ImageOut;
+  onExtend: (img: ImageOut) => void;
+  onRedoAudio: (img: ImageOut) => void;
+}) {
   const prompt = String(job.params.prompt ?? "");
   const lastFrame = job.result?.extend_method === "last_frame";
   return (
@@ -677,12 +886,18 @@ function VideoResult({ job, image, onExtend }: { job: Job; image: ImageOut; onEx
         {image.width}×{image.height}
         {image.duration ? ` · ${image.duration.toFixed(1)} 秒` : ""}
         {image.seed != null ? ` · seed ${image.seed}` : ""} ·{" "}
-        <a href={`${fileUrl(image.id)}?download=1`}>保存</a> · <Link href="/library">ライブラリ</Link>
+        <a href={`${fileUrl(image.id)}?download=1`}>保存</a> ·{" "}
+        <a href={`${fileUrl(image.id)}?download=1&audio=0`}>音声なしで保存</a> · <Link href="/library">ライブラリ</Link>
       </figcaption>
       <div className={v.resultActions}>
         <Button size="sm" onClick={() => onExtend(image)}>
           続きを作る
         </Button>
+        {(image.duration ?? 0) <= AUDIO_REDO_MAX_SECONDS + 0.01 ? (
+          <Button size="sm" onClick={() => onRedoAudio(image)}>
+            音声を作り直す
+          </Button>
+        ) : null}
       </div>
     </figure>
   );

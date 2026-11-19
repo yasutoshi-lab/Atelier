@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { availableItems, RAIL_ITEMS, TAB_ITEMS } from "@/components/shell/nav";
 import {
+  AUDIO_REDO_MAX_SECONDS,
+  buildAudioBody,
   buildExtendBody,
   buildVideoBody,
   extendAddedSeconds,
@@ -18,6 +20,12 @@ const base: VideoForm = {
   seed: "",
   firstFrame: null,
   extendFrom: null,
+  audioFrom: null,
+  sound: "",
+  musicOn: false,
+  music: "",
+  dialogue: "",
+  speaker: "",
   currentJobId: null,
 };
 
@@ -91,5 +99,43 @@ describe("動画の延長（#163）", () => {
   it("ジョブの名前は「動画の延長 · +5 秒」", () => {
     expect(jobTitle({ kind: "video", params: { seconds: 5, extend: true }, progress: { done: 0, total: 1 } })).toBe("動画の延長 · +5 秒");
     expect(jobTitle({ kind: "video", params: { seconds: 5 }, progress: { done: 0, total: 1 } })).toBe("動画 · 5 秒");
+  });
+});
+
+
+describe("動画の音（#165）", () => {
+  it("環境音・台詞を送り、BGM は「あり」のときだけ送る", () => {
+    const form: VideoForm = { ...base, sound: " エンジン音 ", music: "シンセ", dialogue: "行くぞ", speaker: "ライダー" };
+    let fd = buildVideoBody(form);
+    expect(fd.get("sound")).toBe("エンジン音");
+    expect(fd.has("music")).toBe(false);
+    expect(fd.get("dialogue")).toBe("行くぞ");
+    expect(fd.get("speaker")).toBe("ライダー");
+    fd = buildVideoBody({ ...form, musicOn: true });
+    expect(fd.get("music")).toBe("シンセ");
+    // 台詞が無ければ話す人も送らない
+    fd = buildExtendBody({ ...form, dialogue: " ", extendFrom: { id: "v", duration: 5, width: 1, height: 1 } });
+    expect(fd.has("dialogue") || fd.has("speaker")).toBe(false);
+    expect(fd.get("sound")).toBe("エンジン音");
+  });
+
+  it("音声の作り直しは元の動画と音の欄を送り、映像の説明は省ける", () => {
+    const form: VideoForm = { ...base, prompt: " ", sound: "エンジン音", seed: "3", audioFrom: { id: "vid-9", duration: 7 } };
+    const fd = buildAudioBody(form);
+    expect(fd.get("source_id")).toBe("vid-9");
+    expect(fd.has("prompt")).toBe(false);
+    expect(fd.get("sound")).toBe("エンジン音");
+    expect(fd.get("seed")).toBe("3");
+    expect(validateVideoForm(form)).toEqual({});
+    // 作り直しでなければ映像の説明は要る
+    expect(validateVideoForm({ ...form, audioFrom: null }).prompt).toBeTruthy();
+    // 1 回に作れる長さ（14.4 秒）を超える動画は作り直せない
+    expect(validateVideoForm({ ...form, audioFrom: { id: "v", duration: AUDIO_REDO_MAX_SECONDS + 1 } }).seconds).toBeTruthy();
+  });
+
+  it("ジョブの名前は「動画の音声の作り直し」", () => {
+    expect(jobTitle({ kind: "video", params: { audio_redo: true, seconds: 7 }, progress: { done: 0, total: 1 } })).toBe(
+      "動画の音声の作り直し",
+    );
   });
 });

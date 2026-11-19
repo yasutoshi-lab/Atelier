@@ -253,6 +253,10 @@ def create_mock_app(state: MockState | None = None) -> Starlette:
                 )
             elif isinstance(value, str):
                 fields[key] = value
+            else:
+                # 潜在表現の編集（#165）: マスクは中身（JSON）、元の動画は大きさを残す
+                data = await value.read()
+                fields[key] = data.decode() if key.endswith("_mask") else f"<{len(data)} bytes>"
         return fields, images
 
     def _image_response(size: str, seed: int) -> JSONResponse:

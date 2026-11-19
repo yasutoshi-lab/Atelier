@@ -221,3 +221,31 @@ def last_frame_png(data: bytes) -> bytes:
     buf = io.BytesIO()
     last.to_image().save(buf, format="PNG")
     return buf.getvalue()
+
+
+def strip_audio(data: bytes) -> bytes:
+    """音声を外した mp4（映像は再エンコードせずに写す。「音声なしで保存」。#165）。
+
+    Raises:
+        ValueError: 開けない・映像が無い。
+    """
+    import av
+
+    buf = io.BytesIO()
+    try:
+        with av.open(io.BytesIO(data)) as src:
+            if not src.streams.video:
+                raise ValueError("映像がありません")
+            vin = src.streams.video[0]
+            with av.open(buf, "w", format="mp4") as out:
+                vout = out.add_stream_from_template(vin)
+                for pkt in src.demux(vin):
+                    if pkt.dts is None:
+                        continue
+                    pkt.stream = vout
+                    out.mux(pkt)
+    except ValueError:
+        raise
+    except Exception as e:  # noqa: BLE001
+        raise ValueError(f"動画として開けません（{type(e).__name__}）") from None
+    return buf.getvalue()
