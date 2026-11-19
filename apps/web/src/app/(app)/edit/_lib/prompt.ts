@@ -1,7 +1,7 @@
 // 編集の指示と送るプロンプト（qwen_image_core.build_prompt・mark_hint と同じ決まり）と、
 // POST /api/jobs/edit の本文（設計 7 節: source_image_id・method・instruction・instruction_ja・mark）。
 
-import type { EditMethod } from "@/lib/types";
+import type { EditMethod, ModelCapabilities } from "@/lib/types";
 
 /** 印のときに指示の後ろへ足す定型文（qwen_image_core.MARK_SUFFIX） */
 export const MARK_SUFFIX = "Remove the red circle. Keep everything else unchanged.";
@@ -11,7 +11,11 @@ export const EDIT_METHODS: readonly EditMethod[] = ["whole", "mark"];
 /** MiniMax-H3-Image の編集で指示の前に置く文（API の app/service/edit.py の H3_EDIT_PREFIX。#92） */
 export const H3_EDIT_PREFIX = "Edit <Picture 1>. ";
 
-export function buildEditPrompt(method: EditMethod, instruction: string, modelType: "qwen" | "minimax" = "qwen"): string {
+export function buildEditPrompt(
+  method: EditMethod,
+  instruction: string,
+  modelType: ModelCapabilities["model_type"] = "qwen",
+): string {
   const text = instruction.trim();
   const prompt = method === "mark" ? `${text} ${MARK_SUFFIX}`.trim() : text;
   return modelType === "minimax" && prompt ? H3_EDIT_PREFIX + prompt : prompt;

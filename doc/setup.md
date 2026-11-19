@@ -123,6 +123,42 @@ MiniMax-H3-Image で説明文・翻訳を使うには、text encoder の残層�
 - リビジョン `d81200f` までの GGUF を取得済みの端末は、`scripts/download.sh` を流し直す（ファイルの中身は同じなので、取得し直しにはならず、
   新しいリビジョンのキャッシュにつなぎ直すだけ）
 
+## MiniMax-H3（動画＋音声）で動かす
+
+`--model-type minimax-video` で、動画（音声つき）を作るモデル MiniMax-H3 を動かす（#158・#160）。
+1 つのサーバーで動かせるのは 1 つのモデル種別なので、画像（Qwen-Image-2.1・MiniMax-H3-Image）と動画は、サーバーを起動し直して切り替える。
+
+```bash
+./setup.sh --model-type minimax-video --mode accuracy
+```
+
+- 取得するもの: `yasutoshi-lab/MiniMax-H3-GGUF`（リビジョン `abf0cfd`）の DiT・text encoder の GGUF、mmproj（1.2 GB）、
+  動画の VAE の重み（`vae/source/model.safetensors`、F32 で 10.4 GB）と、`MiniMaxAI/MiniMax-H3`（リビジョン `0919fb6`）の `FL2VA/` の
+  設定類・同梱の VAE のコード・音声の VAE（合わせて約 0.64 GB）。text encoder と mmproj は MiniMax-H3-Image と同じファイル
+- **同梱のコードを実行する。** 動画・音声の VAE は、公式のリポジトリに同梱の Python のコードで読む（vLLM の `--trust-remote-code`）。
+  #158 で中身を確かめた（通信・外部コマンド・pickle の読み込みは無い）リビジョンに固定している
+- **ロードに時間がかかる。** GGUF を HDD に置くと 10 分ほど（#158 で 400〜640 秒）。`serve.sh` は起動待ちの上限を 3600 秒に延ばす
+  （`ATELIER_INIT_TIMEOUT` で変えられる）。`setup.sh` の待ち（`QWEN_LOAD_TIMEOUT`）も既定 3600 秒にする
+- 説明文・翻訳は使えない（text encoder の残層を読まない）。プロンプトは英語で書く
+
+必要なメモリの目安（#158 の実測。full-layer、864×480・4.5 秒の動画）:
+
+| 端末 | DiT × TE | RAM | VRAM のピーク | 1 本（4.5 秒）の時間 |
+|---|---|---:|---:|---:|
+| RTX 4090 Laptop 16GB・RAM 64GB | IQ3_S × IQ3_S | 41.0 GiB | 15.3 GB | 約 260 秒（先頭のフレームから約 280 秒） |
+| 同上 | IQ2_XS × IQ2_XS | 33.7 GiB | 15.1 GB | 約 256 秒（画質が大きく崩れる） |
+| RTX PRO 6000 96GB（オフロードなし） | Q8_0 × Q8_0 | — | 78.8 GB | 約 72 秒 |
+
+- **`--mode accuracy` は、収まる限界の組から 2 段下げる。** 動画は長さ・解像度で使うメモリが大きく変わるので、予算に収まる最良の組から
+  DiT・TE とも量子化を 2 段下げた組を選ぶ（RAM 64GB・VRAM 16GB なら、DiT Q4_K_M × TE Q6_K から DiT IQ3_S × TE Q4_K_M）。
+  `QWEN_QUANT`・`QWEN_TE_QUANT` で指定した側は下げない。`--mode balance` は下げない
+- RAM 64GB の端末の `--mode balance`（RAM の 60%）では、収まる組が無い（IQ3_S × IQ3_S でも見積もり約 42 GiB）。`--mode accuracy` で動かす
+- **VRAM 16GB では、480p で約 7 秒までが目安**（#160、DiT IQ3_S × TE Q4_K_M）。6 秒（141 フレーム）は最後まで作れた（345.6 秒）。
+  7 秒（175 フレーム）までは最後まで作れ、8 秒（192 フレーム）から上は 1 ステップ目で VRAM が足りなくなった。768p は長さによらず作れなかった（画素数が約 2.5 倍）
+- 長い動画で VRAM が足りずに落ちると、PyTorch の確保の断片化が残り、そのあとは短い動画でも落ち続けた。`serve.sh` は動画のモデルで
+  `PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True` を付ける（付けると、落ちたあとも次の要求から元どおり動いた）
+- 動画の VAE は F32 のまま RAM に置かれる（BF16 にすれば約 5 GB 減る見込み。推測。未対応）
+
 ## Web アプリを導入する
 
 Web アプリ（`apps/web` の Next.js・`apps/api` の FastAPI・PostgreSQL）は、`./setup.sh` で入る vLLM のサーバーとは別に起動する。

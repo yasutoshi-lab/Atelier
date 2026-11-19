@@ -6,7 +6,7 @@ import type { EditJob, Job, JobKind } from "@/lib/types";
 export const HISTORY_PAGE = 20;
 
 /** 履歴に出すジョブの種類（翻訳は出さない） */
-export type HistoryKind = Extract<JobKind, "generate" | "edit" | "describe">;
+export type HistoryKind = Extract<JobKind, "generate" | "edit" | "describe" | "video">;
 
 /** GET /api/jobs のキー（SWR）。 */
 export function historyUrl(kind: HistoryKind, cursor?: string | null): string {

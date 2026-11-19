@@ -97,6 +97,8 @@ def parse_args() -> argparse.Namespace:
     args.model_type = mt.key
     if mt.serve_note:
         sys.exit(mt.serve_note)
+    if mt.output != "image":
+        sys.exit(f"{mt.label}は動画のモデルです。このスクリプトは画像だけを作ります（動画は Web アプリから。#160）")
     args.base_model = args.base_model or mt.base_repo
     args.steps = model.steps if args.steps is None else args.steps
     args.cfg_scale = model.cfg_scale if args.cfg_scale is None else args.cfg_scale

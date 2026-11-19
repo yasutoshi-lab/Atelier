@@ -192,7 +192,10 @@ class Job(IdMixin, TimestampMixin, Base):
 
 
 class Image(IdMixin, TimestampMixin, Base):
-    """生成・編集・アップロード・印の画像。ライブラリの一覧はこの表だけで出す。"""
+    """生成・編集・アップロード・印の画像と、生成した動画（kind=video。#160）。
+
+    ライブラリの一覧はこの表だけで出す。
+    """
 
     __tablename__ = "images"
     __table_args__ = (
@@ -248,9 +251,12 @@ class Image(IdMixin, TimestampMixin, Base):
     cfg_scale: Mapped[float | None]
     edit_method: Mapped[str | None] = mapped_column(sa.String(32))
     edit_instruction: Mapped[str | None] = mapped_column(sa.Text)
-    # 作ったモデル（turbo / uc / h3 と qwen / minimax。#92 より前の画像とアップロード・印は null）
+    # 作ったモデル（turbo / uc / h3 / h3v と qwen / minimax / minimax-video。
+    # #92 より前の画像とアップロード・印は null）
     model: Mapped[str | None] = mapped_column(sa.String(32))
     model_type: Mapped[str | None] = mapped_column(sa.String(16))
+    # 動画の長さ（秒。kind=video だけ。#160）
+    duration: Mapped[float | None]
     # 編集の元（系譜）
     parent_image_id: Mapped[uuid.UUID | None] = mapped_column(
         sa.ForeignKey("images.id", ondelete="SET NULL"), index=True

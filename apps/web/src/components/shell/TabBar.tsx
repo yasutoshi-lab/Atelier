@@ -4,7 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import styles from "./AppShell.module.css";
 import { JobsBadge } from "./JobNotifier";
-import { useModel } from "@/lib/model";
+import { isVideoModel, useModel } from "@/lib/model";
 import { availableItems, isActive, TAB_ITEMS } from "./nav";
 
 /** モバイルの下のタブバー（生成・編集・説明・ジョブ・ライブラリ・アカウント）。 */
@@ -13,7 +13,7 @@ export function TabBar() {
   const { caps } = useModel();
   return (
     <nav aria-label="メイン" className={styles.tabbar}>
-      {availableItems(TAB_ITEMS, caps.text_generation).map((item) => {
+      {availableItems(TAB_ITEMS, caps.text_generation, isVideoModel(caps)).map((item) => {
         const active = [item.href, ...item.match].some((href) => isActive(pathname, href));
         return (
           <Link

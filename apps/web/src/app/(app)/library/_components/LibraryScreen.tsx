@@ -104,7 +104,13 @@ export function LibraryScreen() {
   // 全画面（#72）。前後へ移るのは今の一覧の中。閉じたら、最後に見ていた画像を選ぶ
   const [full, setFull] = useState<number | null>(null);
   const fullImages = useMemo(
-    () => items.map((i) => ({ src: fileUrl(i.id), alt: i.prompt || imageTitle(i), label: imageTitle(i) })),
+    // 動画は全画面に出さず、縮小版（先頭のフレーム）で並びだけ保つ（再生は詳細の動画で）
+    () =>
+      items.map((i) => ({
+        src: i.kind === "video" ? thumbUrl(i.id) : fileUrl(i.id),
+        alt: i.prompt || imageTitle(i),
+        label: imageTitle(i),
+      })),
     [items],
   );
   const openFull = (id: string) => {
@@ -365,6 +371,9 @@ function Thumb({ img, selected, onSelect }: { img: LibraryListItem; selected: bo
         </svg>
       ) : null}
       {img.kind === "edited" ? <span className={styles.thumbKind}>編集</span> : null}
+      {img.kind === "video" ? (
+        <span className={styles.thumbKind}>▶ {img.duration ? `${img.duration.toFixed(1)} 秒` : "動画"}</span>
+      ) : null}
     </button>
   );
 }

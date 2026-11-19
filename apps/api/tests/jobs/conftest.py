@@ -67,7 +67,7 @@ def settings(database_url: str, mock_vllm: MockVllm, tmp_path: Path) -> Settings
 
 @pytest.fixture
 async def worker(app: FastAPI, database: Database, settings: Settings) -> AsyncIterator[JobWorker]:
-    w = JobWorker(database, settings, app.state.events, poll_seconds=0.2)
+    w = JobWorker(database, settings, app.state.events, poll_seconds=0.2, video_poll_seconds=0.05)
     await w.start()
     app.state.worker = w
     yield w

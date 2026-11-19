@@ -13,7 +13,8 @@
    なら、それ
 2. つなぎ先の `GET /v1/atelier/server`（プラグインが返す server.json の中身）。vLLM を別の端末で
    動かし、SSH のポートフォワードなどでつないでいるときはこちら
-3. どちらも無ければ `GET /v1/models` のモデル名からモデル種別だけ（MiniMax-H3-Image なら版も h3）
+3. どちらも無ければ `GET /v1/models` のモデル名からモデル種別だけ（MiniMax-H3-Image なら版も h3、
+   MiniMax-H3（動画）なら h3v）
 
 2・3 は HTTP なので、同じつなぎ先には REMOTE_INFO_TTL 秒の間、前の結果を使う。
 """
@@ -36,10 +37,11 @@ MODEL_DEFAULTS: dict[str, dict[str, Any]] = {
     "turbo": {"label": "Turbo 版", "steps": 8, "cfg_scale": 1.0, "model_type": "qwen"},
     "uc": {"label": "UC 版", "steps": 50, "cfg_scale": 4.0, "model_type": "qwen"},
     "h3": {"label": "MiniMax-H3-Image", "steps": 6, "cfg_scale": 1.0, "model_type": "minimax"},
+    "h3v": {"label": "MiniMax-H3（動画）", "steps": 20, "cfg_scale": 1.0, "model_type": "minimax-video"},
 }
 DEFAULT_MODEL = "turbo"
 
-ModelType = Literal["qwen", "minimax"]
+ModelType = Literal["qwen", "minimax", "minimax-video"]
 DEFAULT_MODEL_TYPE: ModelType = "qwen"
 
 
@@ -61,6 +63,8 @@ class ModelCapabilities(BaseModel):
     # モデルのライセンス（画面の表示用）
     license_name: str
     license_url: str
+    # 作るもの。image は画像の生成・編集、video は動画（音声つき）の生成（#160）
+    output: Literal["image", "video"] = "image"
 
 
 MODEL_TYPE_CAPS: dict[str, ModelCapabilities] = {
@@ -86,7 +90,22 @@ MODEL_TYPE_CAPS: dict[str, ModelCapabilities] = {
         license_name="MiniMax-H3-Image Community License",
         license_url="https://huggingface.co/MiniMaxAI/MiniMax-H3-Image/blob/main/LICENSE",
     ),
+    # MiniMax-H3（動画＋音声。#160）。画像の生成・編集・説明文・翻訳は使えない
+    "minimax-video": ModelCapabilities(
+        model_type="minimax-video",
+        name="MiniMax-H3",
+        served_model="MiniMaxAI/MiniMax-H3",
+        text_generation=False,
+        negative_prompt=False,
+        adjustable_sampling=False,
+        ref_style="picture",
+        license_name="MiniMax H3 Community License",
+        license_url="https://huggingface.co/MiniMaxAI/MiniMax-H3/blob/main/LICENSE",
+        output="video",
+    ),
 }
+# モデル種別ごとの、版が分からないときの既定の版（Qwen-Image-2.1 は Turbo 版か UC 版か分からない）
+TYPE_DEFAULT_MODEL = {"minimax": "h3", "minimax-video": "h3v"}
 
 ServerState = Literal["ready", "loading", "stopped"]
 
@@ -98,9 +117,9 @@ class GenerationDefaults(BaseModel):
 
 class ServerStatus(BaseModel):
     state: ServerState
-    # qwen / minimax（server.json が無ければ null。できることは capabilities）
+    # qwen / minimax / minimax-video（server.json が無ければ null。できることは capabilities）
     model_type: ModelType | None
-    model: str | None  # turbo / uc / h3（server.json が無ければ null）
+    model: str | None  # turbo / uc / h3 / h3v（server.json が無ければ null）
     model_label: str | None
     quant: str | None
     offload: str | None
@@ -211,8 +230,8 @@ async def running_info(
     remote = await client.server_info()
     if remote is None:
         t = model_type_from_served(served if served is not None else await client.models())
-        # MiniMax-H3-Image の版は h3 だけ。Qwen-Image-2.1 は Turbo 版か UC 版か分からない
-        remote = {"model_type": t, "model": "h3" if t == "minimax" else None} if t else None
+        # MiniMax-H3-Image の版は h3、MiniMax-H3（動画）は h3v だけ。Qwen-Image-2.1 は Turbo 版か UC 版か分からない
+        remote = {"model_type": t, "model": TYPE_DEFAULT_MODEL.get(t)} if t else None
     _remote_info[url] = (now, remote)
     return remote
 

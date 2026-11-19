@@ -10,6 +10,10 @@
                                     `stream=true` なら SSE（単語を 1 つずつ足した `partial` を
                                     `stream_step` 秒おきに送り、最後に `done`）
     POST /v1/text/translate         JSON {text, target}。{"text": "[en] …", "usage", "seconds"}
+    POST /v1/videos                 multipart（`input_reference` は任意）。{"id", "status": "queued"}（#160）
+    GET  /v1/videos/{id}            `delay` 秒たつまで in_progress、たてば completed（`fail` なら failed）
+    GET  /v1/videos/{id}/content    小さい mp4（要求の幅・高さの 1/16、num_frames / 20 フレーム）
+    DELETE /v1/videos/{id}          記録して消す
 
 PNG の大きさは要求の size の 1/64（1024x1024 → 16x16。縦横比は保つ）。
 受けた要求は記録する（パス・JSON かフォームの値・`image[]` の順番と SHA-256・大きさ・時刻）。
@@ -87,6 +91,8 @@ class MockState:
     blobs: dict[str, bytes] = field(default_factory=dict)
     in_flight: int = 0
     max_in_flight: int = 0
+    # 受け付けた動画（id → 受けた時刻と値）
+    videos: dict[str, dict[str, Any]] = field(default_factory=dict)
     lock: threading.Lock = field(default_factory=threading.Lock)
     # reset() で戻す値（起動時の設定）
     base_delay: float = 0.0
@@ -120,6 +126,7 @@ class MockState:
             self.model_id = MODEL_ID
             self.requests.clear()
             self.blobs.clear()
+            self.videos.clear()
             self.in_flight = 0
             self.max_in_flight = 0
 
@@ -157,6 +164,24 @@ def make_png(size: str, seed: int) -> bytes:
     return buf.getvalue()
 
 
+def make_mp4(width: int, height: int, frames: int, seed: int) -> bytes:
+    """小さい mp4（H.264。幅・高さは偶数にそろえる）。"""
+    import av
+
+    w, h = max(2, width // 16 // 2 * 2), max(2, height // 16 // 2 * 2)
+    buf = io.BytesIO()
+    with av.open(buf, "w", format="mp4") as c:
+        st = c.add_stream("libx264", rate=24)
+        st.width, st.height, st.pix_fmt = w, h, "yuv420p"
+        for _ in range(max(1, frames // 20)):
+            frame = av.VideoFrame.from_image(Image.new("RGB", (w, h), seed_color(seed)))
+            for pkt in st.encode(frame):
+                c.mux(pkt)
+        for pkt in st.encode():
+            c.mux(pkt)
+    return buf.getvalue()
+
+
 def create_mock_app(state: MockState | None = None) -> Starlette:
     state = state or MockState.from_env()
 
@@ -187,7 +212,7 @@ def create_mock_app(state: MockState | None = None) -> Starlette:
         fields: dict[str, str] = {}
         images: list[dict[str, Any]] = []
         for key, value in form.multi_items():
-            if key == "image[]" and not isinstance(value, str):
+            if key in ("image[]", "input_reference") and not isinstance(value, str):
                 data = await value.read()
                 sha = hashlib.sha256(data).hexdigest()
                 try:
@@ -199,6 +224,7 @@ def create_mock_app(state: MockState | None = None) -> Starlette:
                     state.blobs[sha] = data
                 images.append(
                     {
+                        "field": key,
                         "filename": value.filename,
                         "content_type": value.content_type,
                         "sha256": sha,
@@ -282,6 +308,52 @@ def create_mock_app(state: MockState | None = None) -> Starlette:
             {"text": text, "usage": {"prompt_tokens": 7, "completion_tokens": 7}, "seconds": 0.01}
         )
 
+    async def create_video(request: Request) -> Response:
+        fields, images = await _form(request)
+        entry = {"path": request.url.path, "form": fields, "images": images, "at": time.time()}
+        state.record(entry)
+        vid = f"video_gen_{len(state.videos)}_{int(time.time() * 1000)}"
+        with state.lock:
+            state.videos[vid] = {"at": time.time(), "form": fields}
+        return JSONResponse({"id": vid, "object": "video", "status": "queued", "progress": 0})
+
+    def _video(request: Request) -> tuple[str, dict[str, Any] | None]:
+        vid = request.path_params["vid"]
+        with state.lock:
+            return vid, state.videos.get(vid)
+
+    async def video(request: Request) -> Response:
+        vid, v = _video(request)
+        if request.method == "DELETE":
+            state.record({"path": f"DELETE /v1/videos/{vid}", "at": time.time()})
+            with state.lock:
+                state.videos.pop(vid, None)
+            if v is None:
+                return JSONResponse({"detail": "Video not found"}, status_code=404)
+            return JSONResponse({"id": vid, "deleted": True})
+        if v is None:
+            return JSONResponse({"detail": "Video not found"}, status_code=404)
+        if time.time() - v["at"] < state.delay:
+            return JSONResponse({"id": vid, "status": "in_progress", "progress": 0})
+        if state.fail is not None:
+            msg = OOM_MESSAGE if state.fail == 507 else f"mock failure {state.fail}"
+            return JSONResponse(
+                {"id": vid, "status": "failed", "error": {"code": state.fail, "message": msg}},
+                status_code=state.fail,
+            )
+        return JSONResponse({"id": vid, "status": "completed", "progress": 100})
+
+    async def video_content(request: Request) -> Response:
+        vid, v = _video(request)
+        if v is None:
+            return JSONResponse({"detail": "Video not found"}, status_code=404)
+        f = v["form"]
+        mp4 = make_mp4(
+            int(f.get("width", 864)), int(f.get("height", 480)), int(f.get("num_frames", 107)),
+            int(f.get("seed", 0)),
+        )
+        return Response(mp4, media_type="video/mp4")
+
     async def mock_requests(request: Request) -> Response:
         if request.method == "DELETE":
             state.reset()
@@ -331,6 +403,9 @@ def create_mock_app(state: MockState | None = None) -> Starlette:
             Route("/v1/images/edits", edits, methods=["POST"]),
             Route("/v1/images/describe", describe, methods=["POST"]),
             Route("/v1/text/translate", translate, methods=["POST"]),
+            Route("/v1/videos", create_video, methods=["POST"]),
+            Route("/v1/videos/{vid}", video, methods=["GET", "DELETE"]),
+            Route("/v1/videos/{vid}/content", video_content),
             Route("/_mock/requests", mock_requests, methods=["GET", "DELETE"]),
             Route("/_mock/config", mock_config, methods=["POST"]),
         ]

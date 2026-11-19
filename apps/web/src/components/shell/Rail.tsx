@@ -8,7 +8,7 @@ import { useMe } from "@/lib/me";
 import styles from "./AppShell.module.css";
 import { LogoMark } from "./icons";
 import { JobsBadge } from "./JobNotifier";
-import { useModel } from "@/lib/model";
+import { isVideoModel, useModel } from "@/lib/model";
 import { ADMIN_ITEM, availableItems, isActive, RAIL_ITEMS, SETTINGS_ITEM, type NavItem } from "./nav";
 
 function RailLink({ item, pathname, className }: { item: NavItem; pathname: string; className?: string }) {
@@ -36,7 +36,7 @@ export function Rail() {
       <Link href="/" className={styles.logo}>
         <LogoMark />
       </Link>
-      {availableItems(RAIL_ITEMS, caps.text_generation).map((item) => (
+      {availableItems(RAIL_ITEMS, caps.text_generation, isVideoModel(caps)).map((item) => (
         <RailLink key={item.href} item={item} pathname={pathname} />
       ))}
       {me?.user.role === "admin" ? (

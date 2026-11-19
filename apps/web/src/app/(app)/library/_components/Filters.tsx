@@ -20,6 +20,7 @@ const KIND_OPTIONS: Array<{ value: LibraryKind; label: string }> = [
   { value: "all", label: "すべて" },
   { value: "generated", label: "生成" },
   { value: "edited", label: "編集" },
+  { value: "video", label: "動画" },
 ];
 
 const VIEW_OPTIONS: Array<{ value: LibraryView; label: string }> = [

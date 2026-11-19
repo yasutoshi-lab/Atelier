@@ -83,6 +83,8 @@ export function Detail({ id, item, onSelect, onFavorite, onDeleted, nav, onFulls
   }
   const favorite = !!(img?.favorite ?? item?.favorite);
   const isGenerated = base.kind === "generated";
+  // 動画（MiniMax-H3。#160）は再生して保存するだけ（編集・説明文・シード違いは無い）
+  const isVideo = base.kind === "video";
   const jobId = img?.job_id ?? null;
 
   async function anotherSeed() {
@@ -139,6 +141,18 @@ export function Detail({ id, item, onSelect, onFavorite, onDeleted, nav, onFulls
     <div className={styles.detail} data-testid="library-detail" data-image-id={id}>
       <StepSides index={nav?.index ?? 0} total={nav && nav.index >= 0 ? nav.total : 0} onStep={nav?.onStep ?? (() => {})}>
         <div className={styles.detailImageWrap}>
+          {isVideo ? (
+            <video
+              src={fileUrl(id)}
+              poster={thumbUrl(id)}
+              controls
+              playsInline
+              preload="metadata"
+              className={styles.detailImage}
+              style={{ aspectRatio: `${base.width} / ${base.height}`, background: "#000" }}
+              aria-label={prompt || imageTitle(base)}
+            />
+          ) : (
           <a
             href={fileUrl(id)}
             target="_blank"
@@ -150,7 +164,8 @@ export function Detail({ id, item, onSelect, onFavorite, onDeleted, nav, onFulls
             {/* eslint-disable-next-line @next/next/no-img-element -- Backend が配る画像 */}
             <img src={fileUrl(id)} alt={prompt || imageTitle(base)} width={base.width} height={base.height} className={styles.detailImage} />
           </a>
-          {onFullscreen ? <FullscreenButton onClick={onFullscreen} /> : null}
+          )}
+          {onFullscreen && !isVideo ? <FullscreenButton onClick={onFullscreen} /> : null}
         </div>
       </StepSides>
 
@@ -226,6 +241,12 @@ export function Detail({ id, item, onSelect, onFavorite, onDeleted, nav, onFulls
             <dd className="mono">
               {steps ?? "—"} · {cfg != null ? cfg.toFixed(1) : "—"}
             </dd>
+          </>
+        ) : null}
+        {isVideo && (img?.duration ?? item?.duration) ? (
+          <>
+            <dt>長さ</dt>
+            <dd className="mono">{(img?.duration ?? item?.duration ?? 0).toFixed(1)} 秒</dd>
           </>
         ) : null}
         {img?.seconds != null ? (
@@ -304,6 +325,7 @@ export function Detail({ id, item, onSelect, onFavorite, onDeleted, nav, onFulls
         </div>
       ) : null}
 
+      {isVideo ? null : (
       <div className={styles.detailActions}>
         {isGenerated && jobId ? (
           <ButtonLink href={`/?from=${encodeURIComponent(jobId)}`} variant="primary" size="lg" block>
@@ -320,9 +342,10 @@ export function Detail({ id, item, onSelect, onFavorite, onDeleted, nav, onFulls
           {caps.text_generation ? <ButtonLink href={`/describe?image=${encodeURIComponent(id)}`}>説明文</ButtonLink> : null}
         </div>
       </div>
+      )}
       <div className={styles.detailFoot}>
         <a className={styles.downloadLink} href={`${fileUrl(id)}?download=1`} download>
-          PNG を保存
+          {isVideo ? "MP4 を保存" : "PNG を保存"}
         </a>
         <Button variant="danger" onClick={() => setConfirm(true)}>
           削除
@@ -332,7 +355,7 @@ export function Detail({ id, item, onSelect, onFavorite, onDeleted, nav, onFulls
       <Dialog
         open={confirm}
         onClose={() => setConfirm(false)}
-        title="この画像を削除しますか"
+        title={isVideo ? "この動画を削除しますか" : "この画像を削除しますか"}
         actions={
           <>
             <Button onClick={() => setConfirm(false)}>キャンセル</Button>

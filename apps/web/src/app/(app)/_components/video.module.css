@@ -1,0 +1,59 @@
+/* 動画の画面（#160）。並びは generate.module.css を使い、ここは動画だけの部品 */
+
+.options {
+  display: grid;
+  gap: 16px;
+}
+
+.range {
+  width: 100%;
+  accent-color: var(--accent, currentColor);
+}
+
+/* 向きは 7 つあるので折り返す */
+.wrap {
+  flex-wrap: wrap;
+}
+
+.firstFrame {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.firstFrameImg {
+  width: 120px;
+  max-height: 120px;
+  object-fit: contain;
+  border-radius: 6px;
+  background: var(--surface-2, transparent);
+}
+
+.firstFrameActions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.placeholder {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  border-radius: 8px;
+}
+
+.result {
+  margin: 0;
+  display: grid;
+  gap: 8px;
+  width: 100%;
+}
+
+.video {
+  display: block;
+  width: 100%;
+  max-height: 70vh;
+  border-radius: 8px;
+  background: #000;
+}

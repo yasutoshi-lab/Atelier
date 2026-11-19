@@ -1,6 +1,6 @@
-"""ジョブ（設計 5.3 節・7 節）。生成・編集・説明・翻訳の受付・自分のジョブ・待ち行列・SSE。
+"""ジョブ（設計 5.3 節・7 節）。生成・編集・説明・翻訳・動画の受付・自分のジョブ・待ち行列・SSE。
 
-受付の口（generate・edit・describe・translate・retry）は
+受付の口（generate・edit・describe・translate・video・retry）は
 `{"job": JobOut, "queue": {"position", "eta_seconds"}, "warnings": [{"kind", "message"}]}`
 を返す（201。warnings は編集の注意だけで、ほかは空）。
 同じ利用者の queued＋running が MAX_QUEUED_PER_USER（5）件あれば 429 queue_full。
@@ -63,6 +63,19 @@ from app.service.jobs import (
     load_queue,
     utcnow,
 )
+from app.service.video import (
+    ASPECTS,
+    DEFAULT_ASPECT,
+    DEFAULT_RESOLUTION,
+    DEFAULT_SECONDS,
+    FPS,
+    MAX_SECONDS,
+    MIN_SECONDS,
+    RESOLUTIONS,
+    frames_for,
+    nearest_aspect,
+    video_size,
+)
 from app.service.server import (
     ModelCapabilities,
     capabilities,
@@ -113,6 +126,14 @@ class _Running:
     def params(self) -> dict[str, str | None]:
         """ジョブに残すモデル（実行係がモデル名・送る値を決める。ライブラリにも残す）。"""
         return {"model": self.model, "model_type": self.caps.model_type}
+
+    def require_output(self, output: str) -> None:
+        """動いているモデルが、画像（image）か動画（video）を作れるか。作れなければ 409（#160）。"""
+        if self.caps.output != output:
+            what = "動画" if output == "video" else "画像の生成・編集"
+            raise ApiError(
+                409, "unsupported_by_model", f"いま動いている {self.caps.name} では、{what}は使えません"
+            )
 
     def require_text_generation(self) -> None:
         if not self.caps.text_generation:
@@ -203,6 +224,7 @@ async def generate(
     if len(prompt) > MAX_PROMPT:
         raise _invalid("prompt", f"プロンプトは {MAX_PROMPT} 文字までです")
     running = await _Running.load(settings)
+    running.require_output("image")
     negative_prompt = (negative_prompt or "").strip() or None
     if negative_prompt and not running.caps.negative_prompt:
         raise _invalid("negative_prompt", f"{running.caps.name} はネガティブプロンプトを使えません")
@@ -290,11 +312,12 @@ async def edit(
     if len(instruction) > MAX_PROMPT:
         raise _invalid("instruction", f"指示は {MAX_PROMPT} 文字までです")
     running = await _Running.load(settings)
+    running.require_output("image")
     steps, cfg_scale = running.sampling(steps, cfg_scale)
 
     source = await get_own_image(db, user, source_image_id)
-    if source.kind == ImageKind.MARK:
-        raise _invalid("source_image_id", "印の画像は編集の元にできません")
+    if source.kind in (ImageKind.MARK, ImageKind.VIDEO):
+        raise _invalid("source_image_id", "印の画像・動画は編集の元にできません")
     await ensure_capacity(db, user, settings)
 
     source_size = (source.width, source.height)
@@ -393,6 +416,82 @@ async def describe(
     params = {"prompt": prompt, "max_tokens": max_tokens, "temperature": temperature}
     job = await create_job(
         db, user, kind=JobKind.DESCRIBE, params=params, ref_image_ids=[r.id for r in refs]
+    )
+    return await _accept(request, db, job)
+
+
+@router.post("/video", status_code=201)
+async def video(
+    request: Request,
+    user: CurrentUser,
+    db: DbSession,
+    settings: AppSettings,
+    prompt: Annotated[str, Form()],
+    prompt_ja: Annotated[str | None, Form()] = None,
+    seconds: Annotated[float, Form(ge=MIN_SECONDS, le=MAX_SECONDS)] = DEFAULT_SECONDS,
+    aspect: Annotated[str | None, Form()] = None,
+    resolution: Annotated[str, Form()] = DEFAULT_RESOLUTION,
+    seed: Annotated[int | None, Form(ge=0, le=SEED_MAX)] = None,
+    first_frame_id: Annotated[uuid.UUID | None, Form()] = None,
+    first_frame: Annotated[UploadFile | None, File()] = None,
+) -> JobAccepted:
+    """動画（音声つき）を受け付ける（multipart/form-data。MiniMax-H3 で動かしているときだけ。#160）。
+
+    - `seconds`: 長さ（4〜15 秒）。フレーム数は 24 fps で 17n+5 に揃える（4 秒なら 107 フレーム）
+    - `aspect`: 向き（16:9・9:16・4:3・3:4・1:1・21:9）。省けば、先頭のフレームがあればその縦横比に
+      近いもの、無ければ 16:9
+    - `resolution`: `480p`（既定。VRAM 16 GB で動いた大きさ）か `768p`（VRAM の大きい GPU 向け）
+    - 先頭のフレーム（任意）は `first_frame_id`（自分の画像）か `first_frame`（ファイル。uploaded に保存）。
+      動画の縦横比に中央で切り抜いて送る
+    - ステップ数・CFG はモデルの既定（20・CFG なし）で固定
+    """
+    prompt = prompt.strip()
+    if not prompt:
+        raise _invalid("prompt", "プロンプトを入れてください")
+    if len(prompt) > MAX_PROMPT:
+        raise _invalid("prompt", f"プロンプトは {MAX_PROMPT} 文字までです")
+    if resolution not in RESOLUTIONS:
+        raise _invalid("resolution", f"解像度は {' / '.join(RESOLUTIONS)} のどれかです")
+    if aspect is not None and aspect not in ASPECTS:
+        raise _invalid("aspect", f"向きは {' / '.join(ASPECTS)} のどれかです")
+    running = await _Running.load(settings)
+    running.require_output("video")
+    steps, cfg_scale = running.sampling(None, None)
+    await ensure_capacity(db, user, settings)
+
+    first = None
+    if first_frame_id is not None:
+        first = await get_own_image(db, user, first_frame_id)
+        if first.kind in (ImageKind.MARK, ImageKind.VIDEO):
+            raise _invalid("first_frame_id", "印の画像・動画は先頭のフレームにできません")
+    elif first_frame is not None and (first_frame.filename or first_frame.size):
+        first = await save_upload(db, get_store(request), user, await read_upload(first_frame))
+        await db.flush()
+    if aspect is None:
+        aspect = nearest_aspect(first.width, first.height) if first else DEFAULT_ASPECT
+    w, h = video_size(aspect, resolution)
+    frames = frames_for(seconds)
+    params = {
+        "prompt": prompt,
+        "prompt_ja": (prompt_ja or "").strip() or None,
+        "size": f"{w}x{h}",
+        "aspect": aspect,
+        "resolution": resolution,
+        "seconds": seconds,
+        "frames": frames,
+        "fps": FPS,
+        "n": 1,
+        "steps": steps,
+        "cfg_scale": cfg_scale,
+        "seed": seed,
+        **running.params(),
+    }
+    job = await create_job(
+        db,
+        user,
+        kind=JobKind.VIDEO,
+        params=params,
+        ref_image_ids=[first.id] if first else [],
     )
     return await _accept(request, db, job)
 

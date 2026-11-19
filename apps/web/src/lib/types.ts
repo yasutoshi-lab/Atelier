@@ -150,7 +150,7 @@ export type PasswordResetOut = {
 // ── Phase 3: ジョブと生成（設計 5.3 節・7 節）。正本は apps/api/app/service/jobs.py（JobOut・QueueOut・
 //    JobAccepted）・service/images.py（ImageOut）・service/server.py（ServerStatus）・router/jobs.py（JobList） ──
 
-export type JobKind = "generate" | "edit" | "describe" | "translate";
+export type JobKind = "generate" | "edit" | "describe" | "translate" | "video";
 export type JobStatus = "queued" | "running" | "done" | "failed" | "cancelled";
 /** 失敗の理由（apps/api/app/db/enums.py の JobErrorKind）。画面の文言は lib/errors.ts */
 export type JobErrorKind = "vram" | "timeout" | "server_stopped" | "server_restart" | "invalid" | "unknown";
@@ -179,7 +179,7 @@ export type JobParams = {
 /** 画像（ImageOut。ジョブの images・GET /api/images/{id}） */
 export type ImageOut = {
   id: string;
-  kind: "generated" | "edited" | "uploaded" | "mark";
+  kind: "generated" | "edited" | "uploaded" | "mark" | "video";
   job_id: string | null;
   width: number;
   height: number;
@@ -195,6 +195,8 @@ export type ImageOut = {
   file_url?: string;
   thumb_url?: string;
   favorite?: boolean;
+  /** 動画の長さ（秒。kind=video だけ。#160） */
+  duration?: number | null;
 };
 
 /** DELETE /api/jobs/{id}（#70）。images は一緒に消した画像の数 */
@@ -271,7 +273,7 @@ export type ServerState = "ready" | "loading" | "stopped";
 
 /** モデル種別ごとにできること（#92。正本は apps/api/app/service/server.py の ModelCapabilities） */
 export type ModelCapabilities = {
-  model_type: "qwen" | "minimax";
+  model_type: "qwen" | "minimax" | "minimax-video";
   /** モデル種別の名前（Qwen-Image-2.1・MiniMax-H3-Image） */
   name: string;
   served_model: string;
@@ -284,14 +286,16 @@ export type ModelCapabilities = {
   ref_style: "ordinal" | "picture";
   license_name: string;
   license_url: string;
+  /** 作るもの。image は画像の生成・編集、video は動画（音声つき）の生成（MiniMax-H3。#160） */
+  output?: "image" | "video";
 };
 
 /** GET /api/server/status */
 export type ServerStatus = {
   state: ServerState;
-  /** qwen / minimax（server.json が無ければ null） */
-  model_type: "qwen" | "minimax" | null;
-  /** turbo / uc / h3（server.json が無ければ null） */
+  /** qwen / minimax / minimax-video（server.json が無ければ null） */
+  model_type: "qwen" | "minimax" | "minimax-video" | null;
+  /** turbo / uc / h3 / h3v（server.json が無ければ null） */
   model: string | null;
   /** 「Turbo 版」など */
   model_label: string | null;
@@ -326,6 +330,8 @@ export type LibraryListItem = {
   favorite: boolean;
   created_at: string;
   thumb_url: string;
+  /** 動画の長さ（秒。kind=video だけ） */
+  duration?: number | null;
   description_count?: number;
   description_excerpt?: string | null;
 };

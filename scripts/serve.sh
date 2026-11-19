@@ -2,6 +2,8 @@
 # OpenAI 互換サーバー（/v1/images/generations）を起動する。
 # モデル種別は --model-type（環境変数 ATELIER_MODEL_TYPE）で選ぶ。qwen（Qwen-Image-2.1。既定）か minimax（MiniMax-H3-Image。#136）。
 # minimax は DiT・TE とも GGUF で読む（プラグインの h3_gguf.py、#91）。6 ステップ固定で CFG・ネガティブプロンプトは使えない。
+# minimax-video（MiniMax-H3。動画＋音声、/v1/videos。#160）も DiT・TE を GGUF で読む。同梱の VAE のコードを読むので
+# --trust-remote-code を付け、ロードが長い（HDD で 10 分ほど。#158）ので起動待ちの上限を ATELIER_INIT_TIMEOUT 秒（既定 3600）に延ばす。
 # qwen のモデル（DiT の GGUF）は既定で Turbo 版。UC 版にするときは環境変数 QWEN_MODEL=uc を設定する。
 # 量子化（DiT・TE）とオフロード方式は scripts/autoconfig.py が、環境変数 QWEN_MODE（accuracy / balance。既定 balance）の
 # 予算（RAM・VRAM の総容量の割合）に収まるものの中から、画質のもっとも高いものを選ぶ（#103）。収まるものが無ければ止まる。
@@ -17,7 +19,7 @@
 # 読むのは設定類だけで、両者を並べたパイプラインのディレクトリ（outputs/pipelines/）を vLLM に渡す（autoconfig.pipeline_dir）。
 # 起動した構成（モデル・量子化・オフロード方式・PID・ポート）は logs/server.json に書く（Web アプリの Backend が読む）。
 # 待ち受けるアドレスは環境変数 HOST（既定 127.0.0.1。コンテナ（docker/Dockerfile.vllm）では 0.0.0.0）。
-# 使い方: scripts/serve.sh [--model-type qwen|minimax] [PORT]   PORT の既定は 8091
+# 使い方: scripts/serve.sh [--model-type qwen|minimax|minimax-video] [PORT]   PORT の既定は 8091
 set -euo pipefail
 cd "$(dirname "$0")/.."
 while [[ $# -gt 0 ]]; do
@@ -75,6 +77,8 @@ else
     export QWEN_TE_TAIL_GGUF=${TE_TAIL_PATH:-}
   fi
   [[ -n ${QWEN_TE_TAIL_GGUF:-} ]] && echo "[serve] text_encoder_tail=${QWEN_TE_TAIL_GGUF}" >&2
+  # MiniMax-H3（動画）は TE の残層を読まない（説明文・翻訳は使わない）。空で渡し、プラグインが探しにいかないようにする
+  [[ $MODEL_TYPE == minimax-video ]] && export QWEN_TE_TAIL_GGUF=
   # 説明文・翻訳が使えるか（server.json に残し、アプリが表示を切り替える）
   TEXT_GEN=$DESCRIBE
   [[ $MODEL_TYPE == minimax ]] && TEXT_GEN=$([[ -n ${QWEN_TE_TAIL_GGUF:-} ]] && echo 1 || echo 0)
@@ -96,6 +100,21 @@ else
   [[ $MODEL_TYPE == qwen ]] && ARGS+=(--vae-use-tiling)
 fi
 [[ -n "$OFFLOAD_CONFIG" ]] && ARGS+=(--diffusion-offload-config "$OFFLOAD_CONFIG")
+# モデル種別ごとに足す引数（MiniMax-H3（動画）は --trust-remote-code。autoconfig.py の ModelType.serve_args）
+if [[ -n ${SERVE_ARGS:-} ]]; then
+  read -r -a TYPE_ARGS <<<"$SERVE_ARGS"
+  ARGS+=("${TYPE_ARGS[@]}")
+  echo "[serve] model_type_args=${SERVE_ARGS}" >&2
+fi
+# 動画のモデルはロードが長い（DiT・TE・動画の VAE で 30〜60 GB を読む）ので、起動待ちの上限を延ばす
+if [[ ${OUTPUT:-image} == video ]]; then
+  INIT_TIMEOUT=${ATELIER_INIT_TIMEOUT:-3600}
+  ARGS+=(--init-timeout "$INIT_TIMEOUT" --stage-init-timeout "$INIT_TIMEOUT")
+  # 長い動画で VRAM が足りずに落ちると、PyTorch の確保の断片化が残り、そのあとは短い動画でも落ち続けた（#160。RTX 4090 Laptop 16GB）。
+  # expandable_segments にすると、落ちたあとも次の要求から元どおり動いた。利用者が指定していればそちらを使う
+  export PYTORCH_CUDA_ALLOC_CONF=${PYTORCH_CUDA_ALLOC_CONF:-expandable_segments:True}
+  echo "[serve] PYTORCH_CUDA_ALLOC_CONF=${PYTORCH_CUDA_ALLOC_CONF}" >&2
+fi
 # text と参考画像の K/V（プレフィックスの KV キャッシュ。全層ぶんを VRAM に置く）の持ち方。
 # auto=BF16、fp8_v=V だけ FP8、fp8=K と V を FP8。VRAM 16 GB・full-layer で収まる参考画像は auto 1 枚、fp8_v 2 枚、fp8 3 枚（2026-11-06）。
 # 既定は fp8_v（BF16 との差は PSNR 43 dB 前後で、見た目は変わらない）
@@ -115,14 +134,16 @@ fi
 # 起動したサーバーの構成を logs/server.json に残す（Web アプリの Backend が状態の表示とモデルの判定に使う）。
 # exec で vLLM に置き換わっても PID は変わらないので、$$ がサーバーの PID になる
 mkdir -p logs
-.venv/bin/python - "$$" "$PORT" "$MODEL" "$QUANT" "$OFFLOAD" "${GGUF:-$QWEN_TRANSFORMER_DIR}" "${TE_QUANT:-}" "${RUN_MODE:-}" "$MODEL_TYPE" "${CUDA_VISIBLE_DEVICES-}" "${TEXT_GEN:-1}" <<'PY'
+.venv/bin/python - "$$" "$PORT" "$MODEL" "$QUANT" "$OFFLOAD" "${GGUF:-$QWEN_TRANSFORMER_DIR}" "${TE_QUANT:-}" "${RUN_MODE:-}" "$MODEL_TYPE" "${CUDA_VISIBLE_DEVICES-}" "${TEXT_GEN:-1}" "${OUTPUT:-image}" <<'PY'
 import json, sys, time
-pid, port, model, quant, offload, weights, te_quant, mode, model_type, gpu, text_gen = sys.argv[1:12]
+pid, port, model, quant, offload, weights, te_quant, mode, model_type, gpu, text_gen, output = sys.argv[1:13]
 # gpu は CUDA_VISIBLE_DEVICES（nvidia-smi の番号）。指定が無ければ None（0 番から使う）
 info = {"pid": int(pid), "port": int(port), "model_type": model_type, "model": model, "quant": quant, "offload": offload,
         "weights": weights, "te_quant": te_quant or None, "mode": mode or None, "gpu": gpu or None,
         # 説明文・翻訳（TE に文章を生成させる）が使えるか。MiniMax-H3-Image は TE の残層を読んだときだけ（#153）
         "text_generation": text_gen == "1",
+        # 作るもの（image / video。#160）
+        "output": output,
         "started": time.strftime("%Y-%m-%d %H:%M:%S")}
 json.dump(info, open("logs/server.json", "w"), ensure_ascii=False, indent=1)
 PY

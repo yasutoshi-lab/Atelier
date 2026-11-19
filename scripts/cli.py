@@ -125,6 +125,8 @@ def parse_args() -> argparse.Namespace:
     args.steps = model.steps if args.steps is None else args.steps
     args.cfg_scale = model.cfg_scale if args.cfg_scale is None else args.cfg_scale
     mt = autoconfig.MODEL_TYPES[model.model_type]
+    if mt.output != "image":
+        p.error(f"{mt.label}は動画のモデルです。この CLI は画像だけを作ります（動画は Web アプリから。#160）")
     # サーバーのモデル名（serve.sh の --served-model-name）。MiniMax-H3-Image は CFG・ネガティブプロンプトを使わない（#92）
     args.served_model = mt.base_repo
     args.fixed_sampling = mt.key == "minimax"
