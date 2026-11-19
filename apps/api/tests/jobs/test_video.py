@@ -8,6 +8,7 @@ from sqlalchemy import select
 from app.db.enums import ImageKind, JobErrorKind, JobKind, JobStatus
 from app.db.models import Image, ImageRef, Job
 from app.files.store import inspect_video
+from app.service.video_prompt import VideoPrompt
 from app.service.video import extend_frames, fit_first_frame, frames_for, nearest_aspect
 from tests.jobs.conftest import wait_until
 from tests.jobs.test_edit import source_png, upload
@@ -292,3 +293,96 @@ async def test_extend_validation(client, user, worker, mock_vllm: MockVllm, sett
     # 画像のモデルでは受け付けない
     write_info(settings, mock_vllm, "q8_0", "qwen")
     assert (await post_extend(client, src.id)).status_code == 409
+
+
+# ---------------------------------------------------------------- 音声（#165）
+
+
+def test_video_prompt_is_structured() -> None:
+    p = VideoPrompt("夜の街をバイクで走る", sound="エンジンの音", music="").build()
+    assert p == (
+        "integrated_multimodal_description: [Shot 1] 夜の街をバイクで走る\n\n"
+        "overall_soundscape: エンジンの音\n\n"
+        "non_diegetic_music: N/A"
+    )
+    # 環境音を省けば場面に合う音、台詞は話す人と言語の印を付けて映像の説明に入れる
+    p = VideoPrompt("A man waves", dialogue="こんにちは\nHello", speaker="笑顔の男性", music="静かなピアノ").build()
+    assert "overall_soundscape: Natural ambient sounds that match the scene." in p
+    assert "笑顔の男性 (S1) says: <d>[Japanese] こんにちは</d>" in p
+    assert "笑顔の男性 (S1) says: <d>[English] Hello</d>" in p
+    assert p.endswith("non_diegetic_music: 静かなピアノ")
+    # 公式の形をすでに書いた文はそのまま
+    raw = "integrated_multimodal_description: [Shot 1] x\n\noverall_soundscape: y\n\nnon_diegetic_music: N/A"
+    assert VideoPrompt(raw, sound="z").build() == raw
+
+
+async def test_video_sends_structured_prompt(client, user, worker, mock_vllm: MockVllm, settings, wait_job, db) -> None:
+    video_server(settings, mock_vllm)
+    res = await post_video(client, prompt="夜の街をバイクで走る", sound="バイクの走行音だけ")
+    assert res.status_code == 201, res.text
+    p = res.json()["job"]["params"]
+    assert p["video_prompt"] == {
+        "visual": "夜の街をバイクで走る", "sound": "バイクの走行音だけ", "music": "", "dialogue": "", "speaker": ""
+    }
+    done = await wait_job(res.json()["job"]["id"], JobStatus.DONE)
+    sent = mock_vllm.state.paths("/v1/videos")[-1]["form"]["prompt"]
+    assert sent.startswith("integrated_multimodal_description: [Shot 1] 夜の街をバイクで走る")
+    assert "overall_soundscape: バイクの走行音だけ" in sent and sent.endswith("non_diegetic_music: N/A")
+    img = await db.scalar(select(Image).where(Image.job_id == done.id))
+    assert img.prompt == sent
+    # 延長も同じ形
+    res = await post_extend(client, img.id, prompt="さらに加速する", music="速いテンポの電子音楽")
+    await wait_job(res.json()["job"]["id"], JobStatus.DONE)
+    sent = mock_vllm.state.paths("/v1/videos")[-1]["form"]["prompt"]
+    assert "[Shot 1] さらに加速する" in sent and sent.endswith("non_diegetic_music: 速いテンポの電子音楽")
+    assert (await post_video(client, sound="x" * 2001)).status_code == 422
+
+
+async def test_redo_audio(client, user, worker, mock_vllm: MockVllm, settings, wait_job, db) -> None:
+    video_server(settings, mock_vllm)
+    res = await post_video(client, prompt="夜の街をバイクで走る", sound="", aspect="9:16")
+    done = await wait_job(res.json()["job"]["id"], JobStatus.DONE)
+    src = await db.scalar(select(Image).where(Image.job_id == done.id))
+    res = await client.post(
+        "/api/jobs/video/audio", data={"source_id": str(src.id), "sound": "エンジン音だけ", "seed": "4"}
+    )
+    assert res.status_code == 201, res.text
+    job = res.json()["job"]
+    assert job["params"]["audio_redo"] is True and job["source_image_id"] == str(src.id)
+    redo = await wait_job(job["id"], JobStatus.DONE)
+    form = mock_vllm.state.paths("/v1/videos")[-1]["form"]
+    # 映像は元のまま（0）、音声だけ作り直す（1）。映像の説明は元の動画のもの
+    assert (form["video_noise_mask"], form["audio_noise_mask"]) == ("0.0", "1.0")
+    assert form["source_video"].endswith("bytes>")
+    assert form["prompt"].startswith("integrated_multimodal_description: [Shot 1] 夜の街をバイクで走る")
+    assert "overall_soundscape: エンジン音だけ" in form["prompt"]
+    assert (form["width"], form["height"], form["seed"]) == ("480", "864", "4")
+    with __import__("av").open(__import__("io").BytesIO((await client.get(f"/api/images/{src.id}/file")).content)) as c:
+        assert form["num_frames"] == str(c.streams.video[0].frames)
+    img = await db.scalar(select(Image).where(Image.job_id == redo.id))
+    assert img.parent_image_id == src.id and img.kind == ImageKind.VIDEO and redo.result["audio_redo"] is True
+    # 15 秒を超える動画・画像は作り直せない
+    src.duration = 15.0
+    await db.commit()
+    res = await client.post("/api/jobs/video/audio", data={"source_id": str(src.id)})
+    assert res.status_code == 422 and "14.4 秒" in res.text
+    pic = await upload(client, source_png((64, 64)))
+    assert (await client.post("/api/jobs/video/audio", data={"source_id": pic})).status_code == 422
+
+
+async def test_download_without_audio(client, user, worker, mock_vllm: MockVllm, settings, wait_job, db) -> None:
+    import io
+
+    import av
+
+    video_server(settings, mock_vllm)
+    _, src = await make_video(client, wait_job, db)
+    full = await client.get(f"/api/images/{src.id}/file")
+    with av.open(io.BytesIO(full.content)) as c:
+        assert len(c.streams.audio) == 1
+    res = await client.get(f"/api/images/{src.id}/file?audio=0&download=1")
+    assert res.status_code == 200 and res.headers["content-type"] == "video/mp4"
+    assert "attachment" in res.headers["content-disposition"] and "noaudio" in res.headers["content-disposition"]
+    with av.open(io.BytesIO(res.content)) as c:
+        assert len(c.streams.audio) == 0 and len(c.streams.video) == 1
+        assert sum(1 for _ in c.decode(video=0)) == sum(1 for _ in av.open(io.BytesIO(full.content)).decode(video=0))

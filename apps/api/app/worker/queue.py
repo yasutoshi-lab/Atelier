@@ -469,6 +469,9 @@ class JobWorker:
 
     async def _video(self, job: Job) -> None:
         p: dict[str, Any] = job.params
+        if p.get("audio_redo"):
+            await self._redo_audio(job)
+            return
         if job.source_image_id is not None:
             await self._extend_video(job)
             return
@@ -519,7 +522,7 @@ class JobWorker:
         }
 
     async def _run_video(
-        self, job: Job, fields: dict[str, Any], first: RefImage | None
+        self, job: Job, fields: dict[str, Any], first: RefImage | None, **edit: Any
     ) -> tuple[str, bytes, float]:
         """vLLM に動画を頼み、できるまで待って mp4 を受け取る（vLLM の動画 id・mp4・秒）。
 
@@ -529,7 +532,7 @@ class JobWorker:
         client = self._client()
         loop = asyncio.get_running_loop()
         t0 = loop.time()
-        video_id = await client.create_video(fields, first)
+        video_id = await client.create_video(fields, first, **edit)
         done = False
         try:
             while True:
@@ -614,6 +617,44 @@ class JobWorker:
             video_id=video_id,
             parent_image_id=source.id,
             extra_result={"extend_method": method, "added_seconds": round(_mp4_seconds(part), 3)},
+        )
+
+    async def _redo_audio(self, job: Job) -> None:
+        """元の動画の映像はそのままに、音声だけを作り直して新しい動画として保存する（#165）。
+
+        vLLM-Omni の潜在表現の編集: 元の動画を `source_video` で渡し、映像のマスク 0（元のまま）・
+        音声のマスク 1（作り直す）。フレーム数は元の動画と同じ
+        （17n+5。延長した動画も 17 の倍数を足すので同じ並び）。
+        """
+        p: dict[str, Any] = job.params
+        caps = await self._job_capabilities(job)
+        w, h = (int(x) for x in p["size"].split("x"))
+        try:
+            async with self.database.session() as s:
+                (source,) = await get_own_images_for(s, job.user_id, [job.source_image_id])
+            source_mp4 = await asyncio.to_thread(self.store.read, source.path)
+        except (LookupError, OSError, ValueError) as e:
+            raise VllmError(JobErrorKind.INVALID, f"元の動画を読めません: {e}") from e
+        frames = await asyncio.to_thread(_mp4_frames, source_mp4)
+        if frames <= 0:
+            raise VllmError(JobErrorKind.INVALID, "元の動画のフレーム数を読めません")
+        if await self._is_cancel_requested(job.id):
+            raise JobCancelled
+        seed = pick_seed(p.get("seed"), 0)
+        fields = self._video_fields(
+            caps.served_model, p, w, h, frames, seed, {"aspect_ratio": p["aspect"]}
+        )
+        video_id, mp4, seconds = await self._run_video(
+            job, fields, None, source_video=source_mp4, video_mask=0.0, audio_mask=1.0
+        )
+        await self._save_video(
+            job,
+            seed,
+            mp4,
+            seconds,
+            video_id=video_id,
+            parent_image_id=source.id,
+            extra_result={"audio_redo": True},
         )
 
     async def _release_old_videos(self) -> None:
@@ -868,3 +909,19 @@ def _mp4_seconds(data: bytes) -> float:
         return inspect_video(data).duration
     except ValueError:
         return 0.0
+
+
+def _mp4_frames(data: bytes) -> int:
+    """mp4 の映像のフレーム数（入れ物に書かれていなければ数える）。"""
+    import io
+
+    import av
+
+    try:
+        with av.open(io.BytesIO(data)) as c:
+            stream = c.streams.video[0]
+            if stream.frames:
+                return int(stream.frames)
+            return sum(1 for pkt in c.demux(stream) if pkt.size)
+    except Exception:  # noqa: BLE001
+        return 0

@@ -277,16 +277,32 @@ class VllmClient:
 
     # ------------------------------------------------------------ 動画（#160）
 
-    async def create_video(self, fields: dict[str, Any], image: RefImage | None = None) -> str:
+    async def create_video(
+        self,
+        fields: dict[str, Any],
+        image: RefImage | None = None,
+        *,
+        source_video: bytes | None = None,
+        video_mask: float | None = None,
+        audio_mask: float | None = None,
+    ) -> str:
         """`POST /v1/videos`。受け付けた動画の id を返す（生成は vLLM の中で続く）。
 
-        `image` は先頭のフレーム（`input_reference`）。
+        `image` は先頭のフレーム（`input_reference`）。`source_video` と `video_mask`・`audio_mask`
+        （0 は元のまま、1 は作り直す）は潜在表現の編集（音声だけを作り直す。#165）。
+        マスクは JSON のファイルで送る。
         """
-        files = (
-            [("input_reference", (f"first{image.ext}", image.data, image.mime))] if image else None
-        )
+        files: list[tuple[str, tuple[str, bytes, str]]] = []
+        if image:
+            files.append(("input_reference", (f"first{image.ext}", image.data, image.mime)))
+        if source_video is not None:
+            files.append(("source_video", ("source.mp4", source_video, "video/mp4")))
+        for name, mask in (("video_noise_mask", video_mask), ("audio_noise_mask", audio_mask)):
+            if mask is not None:
+                body = json.dumps(mask).encode()
+                files.append((name, (f"{name}.json", body, "application/json")))
         data = await self._post(
-            "/v1/videos", VIDEO_POLL_TIMEOUT, data=_form(fields), files=files
+            "/v1/videos", VIDEO_POLL_TIMEOUT, data=_form(fields), files=files or None
         )
         vid = data.get("id")
         if not isinstance(vid, str) or not vid:

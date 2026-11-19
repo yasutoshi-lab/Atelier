@@ -72,6 +72,7 @@ from app.service.video import (
     EXTEND_MAX_SECONDS,
     EXTEND_MIN_SECONDS,
     FPS,
+    MAX_AUDIO_REDO_FRAMES,
     MAX_SECONDS,
     MAX_TOTAL_SECONDS,
     MIN_SECONDS,
@@ -82,6 +83,7 @@ from app.service.video import (
     nearest_aspect,
     video_size,
 )
+from app.service.video_prompt import MAX_FIELD, VideoPrompt
 from app.service.server import (
     ModelCapabilities,
     capabilities,
@@ -434,6 +436,10 @@ async def video(
     settings: AppSettings,
     prompt: Annotated[str, Form()],
     prompt_ja: Annotated[str | None, Form()] = None,
+    sound: Annotated[str | None, Form()] = None,
+    music: Annotated[str | None, Form()] = None,
+    dialogue: Annotated[str | None, Form()] = None,
+    speaker: Annotated[str | None, Form()] = None,
     seconds: Annotated[float, Form(ge=MIN_SECONDS, le=MAX_SECONDS)] = DEFAULT_SECONDS,
     aspect: Annotated[str | None, Form()] = None,
     resolution: Annotated[str, Form()] = DEFAULT_RESOLUTION,
@@ -450,12 +456,11 @@ async def video(
     - 先頭のフレーム（任意）は `first_frame_id`（自分の画像）か `first_frame`（ファイル。uploaded に保存）。
       動画の縦横比に中央で切り抜いて送る
     - ステップ数・CFG はモデルの既定（20・CFG なし）で固定
+    - `prompt` は映像の説明。`sound`（環境音・効果音）・`music`（BGM。空ならなし）・
+      `dialogue`（台詞。1 行に 1 つ）・`speaker`（話す人）と合わせて、
+      公式の構造化した形に組み立てて送る（#165）
     """
-    prompt = prompt.strip()
-    if not prompt:
-        raise _invalid("prompt", "プロンプトを入れてください")
-    if len(prompt) > MAX_PROMPT:
-        raise _invalid("prompt", f"プロンプトは {MAX_PROMPT} 文字までです")
+    vp = _video_prompt(prompt, sound, music, dialogue, speaker)
     if resolution not in RESOLUTIONS:
         raise _invalid("resolution", f"解像度は {' / '.join(RESOLUTIONS)} のどれかです")
     if aspect is not None and aspect not in ASPECTS:
@@ -478,8 +483,9 @@ async def video(
     w, h = video_size(aspect, resolution)
     frames = frames_for(seconds)
     params = {
-        "prompt": prompt,
+        "prompt": vp.build(),
         "prompt_ja": (prompt_ja or "").strip() or None,
+        "video_prompt": vp.to_params(),
         "size": f"{w}x{h}",
         "aspect": aspect,
         "resolution": resolution,
@@ -511,6 +517,10 @@ async def video_extend(
     source_id: Annotated[uuid.UUID, Form()],
     prompt: Annotated[str, Form()],
     prompt_ja: Annotated[str | None, Form()] = None,
+    sound: Annotated[str | None, Form()] = None,
+    music: Annotated[str | None, Form()] = None,
+    dialogue: Annotated[str | None, Form()] = None,
+    speaker: Annotated[str | None, Form()] = None,
     seconds: Annotated[float, Form(ge=EXTEND_MIN_SECONDS, le=EXTEND_MAX_SECONDS)] = (
         DEFAULT_EXTEND_SECONDS
     ),
@@ -525,12 +535,9 @@ async def video_extend(
       vLLM が元の動画の続きの情報を持っていなければ（vLLM の再起動のあとなど）、
       元の動画の最後のフレームから作り直してつなぐ
       （結果の `extend_method` が `last_frame`。音のつながりが切れることがある）
+    - 音の欄（`sound`・`music`・`dialogue`・`speaker`）は `POST /video` と同じ
     """
-    prompt = prompt.strip()
-    if not prompt:
-        raise _invalid("prompt", "プロンプトを入れてください")
-    if len(prompt) > MAX_PROMPT:
-        raise _invalid("prompt", f"プロンプトは {MAX_PROMPT} 文字までです")
+    vp = _video_prompt(prompt, sound, music, dialogue, speaker)
     running = await _Running.load(settings)
     running.require_output("video")
     source = await get_own_image(db, user, source_id)
@@ -551,8 +558,9 @@ async def video_extend(
     if source.size and "x" in source.size:
         w, h = (int(x) for x in source.size.split("x"))
     params = {
-        "prompt": prompt,
+        "prompt": vp.build(),
         "prompt_ja": (prompt_ja or "").strip() or None,
+        "video_prompt": vp.to_params(),
         "size": f"{w}x{h}",
         "aspect": nearest_aspect(w, h),
         "resolution": _resolution_of(w, h),
@@ -568,6 +576,98 @@ async def video_extend(
     }
     job = await create_job(db, user, kind=JobKind.VIDEO, params=params, source_image_id=source.id)
     return await _accept(request, db, job)
+
+
+@router.post("/video/audio", status_code=201)
+async def video_audio(
+    request: Request,
+    user: CurrentUser,
+    db: DbSession,
+    settings: AppSettings,
+    source_id: Annotated[uuid.UUID, Form()],
+    prompt: Annotated[str | None, Form()] = None,
+    sound: Annotated[str | None, Form()] = None,
+    music: Annotated[str | None, Form()] = None,
+    dialogue: Annotated[str | None, Form()] = None,
+    speaker: Annotated[str | None, Form()] = None,
+    seed: Annotated[int | None, Form(ge=0, le=SEED_MAX)] = None,
+) -> JobAccepted:
+    """作った動画の映像はそのままに、音声だけを作り直す（multipart/form-data。#165）。
+
+    - `source_id`: 元の動画（自分の動画、15 秒まで）。結果は新しい動画として保存し、元の動画は残る
+    - 音の欄（`sound`・`music`・`dialogue`・`speaker`）から、公式の構造化した形の
+      プロンプトを組み立てる。映像の説明（`prompt`）を省けば、元の動画を作ったときの映像の説明を使う
+    - vLLM-Omni の潜在表現の編集（`source_video`、映像のマスク 0・音声のマスク 1）。
+      映像も一度作り直して符号化し直すので、細部がわずかに変わる（PSNR 32〜33 dB）
+    """
+    running = await _Running.load(settings)
+    running.require_output("video")
+    source = await get_own_image(db, user, source_id)
+    if source.kind != ImageKind.VIDEO:
+        raise _invalid("source_id", "音声を作り直せるのは動画だけです")
+    frames = round((source.duration or 0) * FPS)
+    if frames > MAX_AUDIO_REDO_FRAMES:
+        raise _invalid(
+            "source_id",
+            f"音声を作り直せるのは {MAX_AUDIO_REDO_FRAMES / FPS:.1f} 秒までの動画です"
+            f"（この動画は {source.duration or 0:.1f} 秒）",
+        )
+    visual = (prompt or "").strip()
+    if not visual:
+        visual = await _source_visual(db, source)
+    vp = _video_prompt(visual, sound, music, dialogue, speaker)
+    steps, cfg_scale = running.sampling(None, None)
+    await ensure_capacity(db, user, settings)
+    w, h = source.width, source.height
+    if source.size and "x" in source.size:
+        w, h = (int(x) for x in source.size.split("x"))
+    params = {
+        "prompt": vp.build(),
+        "prompt_ja": None,
+        "video_prompt": vp.to_params(),
+        "size": f"{w}x{h}",
+        "aspect": nearest_aspect(w, h),
+        "resolution": _resolution_of(w, h),
+        "seconds": round((source.duration or 0), 3),
+        "fps": FPS,
+        "n": 1,
+        "steps": steps,
+        "cfg_scale": cfg_scale,
+        "seed": seed,
+        "audio_redo": True,
+        **running.params(),
+    }
+    job = await create_job(db, user, kind=JobKind.VIDEO, params=params, source_image_id=source.id)
+    return await _accept(request, db, job)
+
+
+def _video_prompt(
+    visual: str,
+    sound: str | None,
+    music: str | None,
+    dialogue: str | None,
+    speaker: str | None,
+) -> VideoPrompt:
+    """動画の欄を確かめて VideoPrompt にする。"""
+    visual = visual.strip()
+    if not visual:
+        raise _invalid("prompt", "映像の説明を入れてください")
+    if len(visual) > MAX_PROMPT:
+        raise _invalid("prompt", f"映像の説明は {MAX_PROMPT} 文字までです")
+    fields = {"sound": sound, "music": music, "dialogue": dialogue, "speaker": speaker}
+    for name, value in fields.items():
+        if value and len(value) > MAX_FIELD:
+            raise _invalid(name, f"{MAX_FIELD} 文字までです")
+    return VideoPrompt(visual, **{k: (v or "").strip() for k, v in fields.items()})
+
+
+async def _source_visual(db: AsyncSession, source) -> str:
+    """元の動画を作ったときの映像の説明（構造化より前の動画は、送ったプロンプト）。"""
+    job = await db.get(Job, source.job_id) if source.job_id else None
+    vp = VideoPrompt.from_params((job.params or {}).get("video_prompt")) if job else None
+    if vp and vp.visual:
+        return vp.visual
+    return (source.prompt or "").strip()
 
 
 def _resolution_of(width: int, height: int) -> str | None:
