@@ -331,6 +331,12 @@ export function Detail({ id, item, onSelect, onFavorite, onDeleted, nav, onFulls
             <ButtonLink href={`/?extend=${encodeURIComponent(id)}`} variant="primary" size="lg" block>
               続きを作る
             </ButtonLink>
+            {/* 音声の作り直しは 1 回に作れる長さ（14.4 秒）まで。#165 */}
+            {(img?.duration ?? item?.duration ?? 0) <= 345 / 24 + 0.01 ? (
+              <div className={styles.actionRow}>
+                <ButtonLink href={`/?audio=${encodeURIComponent(id)}`}>音声を作り直す</ButtonLink>
+              </div>
+            ) : null}
           </div>
         ) : null
       ) : (
@@ -355,6 +361,11 @@ export function Detail({ id, item, onSelect, onFavorite, onDeleted, nav, onFulls
         <a className={styles.downloadLink} href={`${fileUrl(id)}?download=1`} download>
           {isVideo ? "MP4 を保存" : "PNG を保存"}
         </a>
+        {isVideo ? (
+          <a className={styles.downloadLink} href={`${fileUrl(id)}?download=1&audio=0`} download>
+            音声なしで保存
+          </a>
+        ) : null}
         <Button variant="danger" onClick={() => setConfirm(true)}>
           削除
         </Button>
