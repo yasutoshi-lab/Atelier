@@ -57,3 +57,14 @@
   border-radius: 8px;
   background: #000;
 }
+
+/* 延長（#163） */
+.resultNotice {
+  margin: 0;
+}
+
+.resultActions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}

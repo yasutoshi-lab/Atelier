@@ -11,8 +11,10 @@
                                     `stream_step` 秒おきに送り、最後に `done`）
     POST /v1/text/translate         JSON {text, target}。{"text": "[en] …", "usage", "seconds"}
     POST /v1/videos                 multipart（`input_reference` は任意）。{"id", "status": "queued"}（#160）
+                                    continue_from が無い動画なら 400（#163）
     GET  /v1/videos/{id}            `delay` 秒たつまで in_progress、たてば completed（`fail` なら failed）
-    GET  /v1/videos/{id}/content    小さい mp4（要求の幅・高さの 1/16、num_frames / 20 フレーム）
+    GET  /v1/videos/{id}/content    小さい mp4（要求の幅・高さの 1/16、num_frames / 20 フレーム、
+                                    num_frames / 24 秒の無音の AAC）
     DELETE /v1/videos/{id}          記録して消す
 
 PNG の大きさは要求の size の 1/64（1024x1024 → 16x16。縦横比は保つ）。
@@ -164,21 +166,37 @@ def make_png(size: str, seed: int) -> bytes:
     return buf.getvalue()
 
 
-def make_mp4(width: int, height: int, frames: int, seed: int) -> bytes:
-    """小さい mp4（H.264。幅・高さは偶数にそろえる）。"""
+def make_mp4(width: int, height: int, frames: int, seed: int, *, audio: bool = True) -> bytes:
+    """小さい mp4（H.264。幅・高さは偶数にそろえる）。
+
+    `audio` なら num_frames / 24 秒の無音の AAC も入れる。
+    """
     import av
+    import numpy as np
 
     w, h = max(2, width // 16 // 2 * 2), max(2, height // 16 // 2 * 2)
     buf = io.BytesIO()
     with av.open(buf, "w", format="mp4") as c:
         st = c.add_stream("libx264", rate=24)
         st.width, st.height, st.pix_fmt = w, h, "yuv420p"
+        ast = c.add_stream("aac", rate=32000, layout="stereo") if audio else None
         for _ in range(max(1, frames // 20)):
             frame = av.VideoFrame.from_image(Image.new("RGB", (w, h), seed_color(seed)))
             for pkt in st.encode(frame):
                 c.mux(pkt)
         for pkt in st.encode():
             c.mux(pkt)
+        if ast is not None:
+            n = round(frames / 24 * 32000)
+            for start in range(0, n, 1024):
+                af = av.AudioFrame.from_ndarray(
+                    np.zeros((2, 1024), dtype=np.float32), format="fltp", layout="stereo"
+                )
+                af.sample_rate, af.pts = 32000, start
+                for pkt in ast.encode(af):
+                    c.mux(pkt)
+            for pkt in ast.encode(None):
+                c.mux(pkt)
     return buf.getvalue()
 
 
@@ -312,6 +330,12 @@ def create_mock_app(state: MockState | None = None) -> Starlette:
         fields, images = await _form(request)
         entry = {"path": request.url.path, "form": fields, "images": images, "at": time.time()}
         state.record(entry)
+        source = json.loads(fields.get("extra_params") or "{}").get("continue_from")
+        if source is not None and source not in state.videos:
+            msg = f"continue_from video {source!r} is unknown or has not completed."
+            return JSONResponse(
+                {"error": {"message": msg, "type": "Bad Request", "code": 400}}, status_code=400
+            )
         vid = f"video_gen_{len(state.videos)}_{int(time.time() * 1000)}"
         with state.lock:
             state.videos[vid] = {"at": time.time(), "form": fields}

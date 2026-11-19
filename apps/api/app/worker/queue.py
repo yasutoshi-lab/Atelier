@@ -47,10 +47,11 @@ from app.db.enums import ImageKind, JobErrorKind, JobKind, JobStatus
 from app.db.models import Description, Image, ImageRef, Job, Translation
 from app.db.session import Database
 from app.files.store import FileStore, inspect_image, inspect_video, shrink_for_describe
+from app.files.video_concat import concat_mp4, last_frame_png
 from app.service.edit import EditInputError, EditPayload, compose_edit, model_edit_prompt
 from app.service.images import get_own_images_for, to_ref_images
 from app.service.jobs import broadcast, utcnow
-from app.service.video import fit_first_frame
+from app.service.video import LATENT_CACHE_CLIPS, fit_first_frame, frames_for
 from app.service.server import (
     DEFAULT_MODEL_TYPE,
     ModelCapabilities,
@@ -468,6 +469,9 @@ class JobWorker:
 
     async def _video(self, job: Job) -> None:
         p: dict[str, Any] = job.params
+        if job.source_image_id is not None:
+            await self._extend_video(job)
+            return
         caps = await self._job_capabilities(job)
         w, h = (int(x) for x in p["size"].split("x"))
         first: RefImage | None = None
@@ -483,26 +487,50 @@ class JobWorker:
         if await self._is_cancel_requested(job.id):
             raise JobCancelled
         seed = pick_seed(p.get("seed"), 0)
-        extra = {"generator_device": "cpu"}
+        extra: dict[str, Any] = {}
         if first is None:
             # 文字からの動画（t2va）は向きの指定が要る（幅・高さを渡しても）
             extra["aspect_ratio"] = p["aspect"]
-        fields = {
-            "model": caps.served_model,
+        fields = self._video_fields(caps.served_model, p, w, h, p["frames"], seed, extra)
+        video_id, mp4, seconds = await self._run_video(job, fields, first)
+        await self._save_video(job, seed, mp4, seconds, video_id=video_id)
+
+    @staticmethod
+    def _video_fields(
+        model: str,
+        p: dict[str, Any],
+        w: int,
+        h: int,
+        frames: int,
+        seed: int,
+        extra: dict[str, Any],
+    ) -> dict[str, Any]:
+        return {
+            "model": model,
             "prompt": p["prompt"],
             "width": w,
             "height": h,
-            "num_frames": p["frames"],
+            "num_frames": frames,
             "fps": p["fps"],
             "num_inference_steps": p["steps"],
             "guidance_scale": p["cfg_scale"],
             "seed": seed,
-            "extra_params": json.dumps(extra),
+            "extra_params": json.dumps({"generator_device": "cpu", **extra}),
         }
+
+    async def _run_video(
+        self, job: Job, fields: dict[str, Any], first: RefImage | None
+    ) -> tuple[str, bytes, float]:
+        """vLLM に動画を頼み、できるまで待って mp4 を受け取る（vLLM の動画 id・mp4・秒）。
+
+        できた動画は vLLM 側に残す（あとで続きを作るときに `continue_from` で使う。#163）。
+        取り消し・失敗なら止めて消す。残す本数は `_release_old_videos` で絞る。
+        """
         client = self._client()
         loop = asyncio.get_running_loop()
         t0 = loop.time()
         video_id = await client.create_video(fields, first)
+        done = False
         try:
             while True:
                 if await self._is_cancel_requested(job.id):
@@ -514,13 +542,129 @@ class JobWorker:
                     raise VllmError(JobErrorKind.TIMEOUT, "動画が時間内にできませんでした")
                 await asyncio.sleep(self.video_poll_seconds)
             mp4 = await client.video_content(video_id)
+            done = True
         finally:
-            # 取り消し・失敗なら止め、できていれば vLLM 側に残った分を消す
-            await client.delete_video(video_id)
-        seconds = loop.time() - t0
-        await self._save_video(job, seed, mp4, seconds)
+            if not done:
+                await client.delete_video(video_id)
+        return video_id, mp4, loop.time() - t0
 
-    async def _save_video(self, job: Job, seed: int, mp4: bytes, seconds: float) -> None:
+    async def _extend_video(self, job: Job) -> None:
+        """元の動画の続きを作り、後ろにつないで新しい動画として保存する（#163）。
+
+        vLLM が元の動画の続きの情報（潜在表現）を持っていれば `continue_from` で続きを作る。
+        持っていなければ（vLLM の再起動・入れ替わりのあと、古くて消えた）、
+        元の動画の最後のフレームを先頭のフレームにして作り直す
+        （映像はつながるが、動きと音のつながりは切れることがある）。
+        """
+        p: dict[str, Any] = job.params
+        caps = await self._job_capabilities(job)
+        w, h = (int(x) for x in p["size"].split("x"))
+        try:
+            async with self.database.session() as s:
+                (source,) = await get_own_images_for(s, job.user_id, [job.source_image_id])
+                source_job = await s.get(Job, source.job_id) if source.job_id else None
+            source_mp4 = await asyncio.to_thread(self.store.read, source.path)
+        except (LookupError, OSError, ValueError) as e:
+            raise VllmError(JobErrorKind.INVALID, f"元の動画を読めません: {e}") from e
+        if source.kind != ImageKind.VIDEO:
+            raise VllmError(JobErrorKind.INVALID, "続きを作れるのは動画だけです")
+        result = (source_job.result or {}) if source_job else {}
+        source_vid = result.get("vllm_video_id")
+        if result.get("vllm_released"):
+            source_vid = None
+        if await self._is_cancel_requested(job.id):
+            raise JobCancelled
+        seed = pick_seed(p.get("seed"), 0)
+        method = "continue"
+        run: tuple[str, bytes, float] | None = None
+        if isinstance(source_vid, str) and source_vid:
+            extra = {"aspect_ratio": p["aspect"], "continue_from": source_vid}
+            fields = self._video_fields(caps.served_model, p, w, h, p["frames"], seed, extra)
+            try:
+                run = await self._run_video(job, fields, None)
+            except VllmError as e:
+                if not _is_missing_continuation(e):
+                    raise
+                log.info(
+                    "job %s: continue_from %s を使えないので最後のフレームから", job.id, source_vid
+                )
+        if run is None:
+            method = "last_frame"
+            try:
+                last = await asyncio.to_thread(last_frame_png, source_mp4)
+                png = await asyncio.to_thread(fit_first_frame, last, (w, h))
+            except ValueError as e:
+                raise VllmError(
+                    JobErrorKind.INVALID, f"元の動画の最後のフレームを読めません: {e}"
+                ) from e
+            first = RefImage(Path("first.png"), png, "", w, h, ".png")
+            frames = frames_for(p["seconds"])
+            fields = self._video_fields(caps.served_model, p, w, h, frames, seed, {})
+            run = await self._run_video(job, fields, first)
+        video_id, part, seconds = run
+        try:
+            joined = await asyncio.to_thread(concat_mp4, [source_mp4, part])
+        except ValueError as e:
+            raise VllmError(JobErrorKind.UNKNOWN, f"動画をつなげません: {e}") from e
+        await self._save_video(
+            job,
+            seed,
+            joined,
+            seconds,
+            video_id=video_id,
+            parent_image_id=source.id,
+            extra_result={"extend_method": method, "added_seconds": round(_mp4_seconds(part), 3)},
+        )
+
+    async def _release_old_videos(self) -> None:
+        """vLLM 側に残した動画を、続きに使える新しい `LATENT_CACHE_CLIPS` 本だけにする。
+
+        それより古いものは vLLM の中でも潜在表現が消えているので、mp4 ごと消す（#163）。
+        """
+        async with self.database.session() as s:
+            rows = (
+                await s.scalars(
+                    select(Job)
+                    .where(
+                        Job.kind == JobKind.VIDEO,
+                        Job.status == JobStatus.DONE,
+                        Job.result.is_not(None),
+                    )
+                    .order_by(Job.finished_at.desc().nulls_first(), Job.created_at.desc())
+                    .limit(LATENT_CACHE_CLIPS + 64)
+                )
+            ).all()
+        kept = 1  # いま保存しているジョブ（まだ running なので rows に入らない）の分
+        stale: list[Job] = []
+        for row in rows:
+            r = row.result or {}
+            if not r.get("vllm_video_id") or r.get("vllm_released"):
+                continue
+            kept += 1
+            if kept > LATENT_CACHE_CLIPS:
+                stale.append(row)
+        if not stale:
+            return
+        client = self._client()
+        for row in stale:
+            await client.delete_video(str(row.result["vllm_video_id"]))
+        async with self.database.session() as s, s.begin():
+            for row in stale:
+                fresh = await s.get(Job, row.id, with_for_update=True)
+                if fresh is not None and fresh.result:
+                    fresh.result = {**fresh.result, "vllm_released": True}
+
+    async def _save_video(
+        self,
+        job: Job,
+        seed: int,
+        mp4: bytes,
+        seconds: float,
+        *,
+        video_id: str | None = None,
+        parent_image_id: uuid.UUID | None = None,
+        extra_result: dict[str, Any] | None = None,
+    ) -> None:
         try:
             info = await asyncio.to_thread(inspect_video, mp4)
         except ValueError as e:
@@ -556,6 +700,7 @@ class JobWorker:
                     model=p.get("model"),
                     model_type=p.get("model_type"),
                     duration=info.duration,
+                    parent_image_id=parent_image_id,
                 )
             )
             await s.flush()
@@ -569,10 +714,17 @@ class JobWorker:
                 "seeds": [seed],
                 "vllm_seconds": round(seconds, 3),
                 "duration": info.duration,
+                **({"vllm_video_id": video_id} if video_id else {}),
+                **(extra_result or {}),
             }
             await s.flush()
         job.progress_done = row.progress_done
         job.result = row.result
+        if video_id:
+            try:
+                await self._release_old_videos()
+            except Exception:  # noqa: BLE001  後片付けの失敗で、できた動画を失敗にしない
+                log.warning("vLLM に残した古い動画を消せませんでした", exc_info=True)
 
     # ------------------------------------------------------------ describe
 
@@ -701,3 +853,18 @@ def wake_worker(app: FastAPI) -> None:
     worker: JobWorker | None = getattr(app.state, "worker", None)
     if worker is not None:
         worker.wake()
+
+
+def _is_missing_continuation(e: VllmError) -> bool:
+    """vLLM が continue_from の元を知らない（再起動・入れ替わり・古くて消えた）ときの失敗か。"""
+    msg = e.message
+    return "continue_from" in msg and (
+        "unknown or has not completed" in msg or "no cached latents" in msg
+    )
+
+
+def _mp4_seconds(data: bytes) -> float:
+    try:
+        return inspect_video(data).duration
+    except ValueError:
+        return 0.0

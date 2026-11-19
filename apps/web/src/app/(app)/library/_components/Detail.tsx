@@ -15,7 +15,7 @@ import { api, ApiError } from "@/lib/api";
 import { describeError } from "@/lib/errors";
 import { jobEvents, jobFromEvent } from "@/lib/events";
 import { fileUrl, formatSeconds, thumbUrl } from "@/lib/jobs";
-import { useModel } from "@/lib/model";
+import { isVideoModel, useModel } from "@/lib/model";
 import type { Job, JobAccepted, LibraryImage, LibraryListItem, Lineage } from "@/lib/types";
 import styles from "./library.module.css";
 
@@ -279,11 +279,11 @@ export function Detail({ id, item, onSelect, onFavorite, onDeleted, nav, onFulls
 
       {parent || children.length ? (
         <div className={styles.detailBlock}>
-          <span className={styles.detailLabel}>編集の系譜</span>
+          <span className={styles.detailLabel}>{isVideo ? "延長の系譜" : "編集の系譜"}</span>
           <ol className={styles.lineageRow}>
             {parent ? (
               <li>
-                <button type="button" className={styles.lineageThumb} onClick={() => onSelect(parent.id)} aria-label={`元画像（${imageTitle(parent)}）を開く`}>
+                <button type="button" className={styles.lineageThumb} onClick={() => onSelect(parent.id)} aria-label={isVideo ? "延長の元の動画を開く" : `元画像（${imageTitle(parent)}）を開く`}>
                   {/* eslint-disable-next-line @next/next/no-img-element -- 縮小版は Backend が作る */}
                   <img src={thumbUrl(parent.id)} alt="" />
                 </button>
@@ -299,11 +299,11 @@ export function Detail({ id, item, onSelect, onFavorite, onDeleted, nav, onFulls
             </li>
             {children.map((c, i) => (
               <li key={c.id}>
-                <button type="button" className={styles.lineageThumb} onClick={() => onSelect(c.id)} aria-label={`この画像を元にした編集 ${i + 1} を開く`}>
+                <button type="button" className={styles.lineageThumb} onClick={() => onSelect(c.id)} aria-label={isVideo ? `この動画の延長 ${i + 1} を開く` : `この画像を元にした編集 ${i + 1} を開く`}>
                   {/* eslint-disable-next-line @next/next/no-img-element -- 縮小版は Backend が作る */}
                   <img src={thumbUrl(c.id)} alt="" />
                 </button>
-                <span className="muted">編集 {i + 1}</span>
+                <span className="muted">{isVideo ? "延長" : "編集"} {i + 1}</span>
               </li>
             ))}
           </ol>
@@ -325,7 +325,15 @@ export function Detail({ id, item, onSelect, onFavorite, onDeleted, nav, onFulls
         </div>
       ) : null}
 
-      {isVideo ? null : (
+      {isVideo ? (
+        isVideoModel(caps) ? (
+          <div className={styles.detailActions}>
+            <ButtonLink href={`/?extend=${encodeURIComponent(id)}`} variant="primary" size="lg" block>
+              続きを作る
+            </ButtonLink>
+          </div>
+        ) : null
+      ) : (
       <div className={styles.detailActions}>
         {isGenerated && jobId ? (
           <ButtonLink href={`/?from=${encodeURIComponent(jobId)}`} variant="primary" size="lg" block>

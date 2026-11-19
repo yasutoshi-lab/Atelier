@@ -43,6 +43,8 @@ export function jobTitle(job: Pick<Job, "kind" | "params" | "progress">): string
   }
   if (job.kind === "video") {
     const s = Number(job.params.seconds);
+    // 延長（#163）は延ばした長さ
+    if (job.params.extend) return s ? `動画の延長 · +${s} 秒` : "動画の延長";
     return s ? `${base} · ${s} 秒` : base;
   }
   if (job.kind === "translate") {
