@@ -90,3 +90,29 @@ def fit_first_frame(data: bytes, size: tuple[int, int]) -> bytes:
     buf = io.BytesIO()
     out.save(buf, format="PNG")
     return buf.getvalue()
+
+
+# ---------------------------------------------------------------- 延長（#163）
+#
+# vLLM-Omni の `continue_from`（extra_params）で、前の動画の続きを作る。
+# vLLM は完了した動画の潜在表現をプロセスのメモリに最新 16 本まで残し、
+# 続きのリクエストは前の動画の末尾 22 フレーム分を、隠れた重なりとして先頭に置いて作る。
+# 返るのは新しい部分だけで、`num_frames` は新しい部分の長さ（17 フレーム単位に丸まる）。
+# 1 回に作る区間（重なり＋新しい部分）も 15 秒まで。つないだ全体は 300 秒まで。
+
+EXTEND_MIN_SECONDS = 4
+EXTEND_MAX_SECONDS = 13
+DEFAULT_EXTEND_SECONDS = 5
+MAX_TOTAL_SECONDS = 300
+# vLLM-Omni の既定（continue_overlap_frames）と潜在表現を残す本数（latent_cache_clips）
+CONTINUE_OVERLAP_FRAMES = 22
+LATENT_CACHE_CLIPS = 16
+# 新しい部分の 17 フレームの組の数の範囲（4.25〜13.46 秒。重なりを足して 345 フレーム＝15 秒以下）
+_EXT_MIN_K = 6
+_EXT_MAX_K = 19
+
+
+def extend_frames(seconds: float) -> int:
+    """延長で新しく作る部分のフレーム数（17 の倍数。continue_from のとき）。"""
+    k = round(seconds * FPS / 17)
+    return 17 * min(max(k, _EXT_MIN_K), _EXT_MAX_K)

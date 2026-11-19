@@ -66,12 +66,18 @@ from app.service.jobs import (
 from app.service.video import (
     ASPECTS,
     DEFAULT_ASPECT,
+    DEFAULT_EXTEND_SECONDS,
     DEFAULT_RESOLUTION,
     DEFAULT_SECONDS,
+    EXTEND_MAX_SECONDS,
+    EXTEND_MIN_SECONDS,
     FPS,
     MAX_SECONDS,
+    MAX_TOTAL_SECONDS,
     MIN_SECONDS,
     RESOLUTIONS,
+    SIZES,
+    extend_frames,
     frames_for,
     nearest_aspect,
     video_size,
@@ -494,6 +500,81 @@ async def video(
         ref_image_ids=[first.id] if first else [],
     )
     return await _accept(request, db, job)
+
+
+@router.post("/video/extend", status_code=201)
+async def video_extend(
+    request: Request,
+    user: CurrentUser,
+    db: DbSession,
+    settings: AppSettings,
+    source_id: Annotated[uuid.UUID, Form()],
+    prompt: Annotated[str, Form()],
+    prompt_ja: Annotated[str | None, Form()] = None,
+    seconds: Annotated[float, Form(ge=EXTEND_MIN_SECONDS, le=EXTEND_MAX_SECONDS)] = (
+        DEFAULT_EXTEND_SECONDS
+    ),
+    seed: Annotated[int | None, Form(ge=0, le=SEED_MAX)] = None,
+) -> JobAccepted:
+    """作った動画の続きを作って長くする（シーン拡張。multipart/form-data。#163）。
+
+    - `source_id`: 続きを作る元の動画（自分の動画）。大きさ・向きは元の動画に合わせる
+    - `prompt`: 続きの内容（元の動画のプロンプトを続けて書くか、展開を変える）
+    - `seconds`: 延ばす長さ（4〜13 秒）。つないだ全体は 300 秒まで
+    - 結果は、元の動画の後ろに続きをつないだ新しい動画（元の動画はそのまま残る）。
+      vLLM が元の動画の続きの情報を持っていなければ（vLLM の再起動のあとなど）、
+      元の動画の最後のフレームから作り直してつなぐ
+      （結果の `extend_method` が `last_frame`。音のつながりが切れることがある）
+    """
+    prompt = prompt.strip()
+    if not prompt:
+        raise _invalid("prompt", "プロンプトを入れてください")
+    if len(prompt) > MAX_PROMPT:
+        raise _invalid("prompt", f"プロンプトは {MAX_PROMPT} 文字までです")
+    running = await _Running.load(settings)
+    running.require_output("video")
+    source = await get_own_image(db, user, source_id)
+    if source.kind != ImageKind.VIDEO:
+        raise _invalid("source_id", "続きを作れるのは動画だけです")
+    frames = extend_frames(seconds)
+    total = (source.duration or 0) + frames / FPS
+    if total > MAX_TOTAL_SECONDS:
+        raise _invalid(
+            "seconds",
+            f"つないだ動画は {MAX_TOTAL_SECONDS} 秒までです"
+            f"（いまは {source.duration or 0:.1f} 秒）",
+        )
+    steps, cfg_scale = running.sampling(None, None)
+    await ensure_capacity(db, user, settings)
+    # 大きさは元の動画を頼んだときの値（無ければ動画の実際の大きさ）
+    w, h = source.width, source.height
+    if source.size and "x" in source.size:
+        w, h = (int(x) for x in source.size.split("x"))
+    params = {
+        "prompt": prompt,
+        "prompt_ja": (prompt_ja or "").strip() or None,
+        "size": f"{w}x{h}",
+        "aspect": nearest_aspect(w, h),
+        "resolution": _resolution_of(w, h),
+        "seconds": seconds,
+        "frames": frames,
+        "fps": FPS,
+        "n": 1,
+        "steps": steps,
+        "cfg_scale": cfg_scale,
+        "seed": seed,
+        "extend": True,
+        **running.params(),
+    }
+    job = await create_job(db, user, kind=JobKind.VIDEO, params=params, source_image_id=source.id)
+    return await _accept(request, db, job)
+
+
+def _resolution_of(width: int, height: int) -> str | None:
+    for name, sizes in SIZES.items():
+        if (width, height) in sizes.values():
+            return name
+    return None
 
 
 class TranslateIn(BaseModel):
