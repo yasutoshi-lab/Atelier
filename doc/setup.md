@@ -149,8 +149,10 @@ MiniMax-H3-Image で説明文・翻訳を使うには、text encoder の残層�
 | 同上 | IQ2_XS × IQ2_XS | 33.7 GiB | 15.1 GB | 約 256 秒（画質が大きく崩れる） |
 | RTX PRO 6000 96GB（オフロードなし） | Q8_0 × Q8_0 | — | 78.8 GB | 約 72 秒 |
 
-- RAM 64GB の端末の `--mode balance`（RAM の 60%）では、自動で選ぶ TE で収まる組が無い。`--mode accuracy` にするか、
-  `QWEN_QUANT=IQ3_S QWEN_TE_QUANT=IQ3_S` のように量子化を指定する
+- **`--mode accuracy` は、収まる限界の組から 2 段下げる。** 動画は長さ・解像度で使うメモリが大きく変わるので、予算に収まる最良の組から
+  DiT・TE とも量子化を 2 段下げた組を選ぶ（RAM 64GB・VRAM 16GB なら、DiT Q4_K_M × TE Q6_K から DiT IQ3_S × TE Q4_K_M）。
+  `QWEN_QUANT`・`QWEN_TE_QUANT` で指定した側は下げない。`--mode balance` は下げない
+- RAM 64GB の端末の `--mode balance`（RAM の 60%）では、収まる組が無い（IQ3_S × IQ3_S でも見積もり約 42 GiB）。`--mode accuracy` で動かす
 - VRAM 16GB では 480p・4.5 秒でほぼ上限。長い動画・768p は VRAM が足りない恐れがある（未測定）
 - 動画の VAE は F32 のまま RAM に置かれる（BF16 にすれば約 5 GB 減る見込み。推測。未対応）
 

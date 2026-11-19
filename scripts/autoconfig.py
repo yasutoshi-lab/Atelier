@@ -78,7 +78,7 @@ import shutil
 import subprocess
 import sys
 import time
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, replace
 from pathlib import Path
 
 GIB = 1024**3
@@ -484,6 +484,9 @@ class ModelType:
     base_subdir: str = ""
     # 作るもの。image（画像の生成・編集）か video（動画＋音声の生成。#160）
     output: str = "image"
+    # --mode accuracy で、予算に収まる最良の組から DiT・TE の量子化を何段下げるか（#160）。動画は長さ・解像度で
+    # 使うメモリが大きく変わるので、ロードできる限界の組ではなく、余裕を持った組を選ぶ。balance は下げない
+    accuracy_step_down: int = 0
     # vLLM に足す引数。MiniMax-H3 は同梱の VAE のコードを読む（--trust-remote-code）。GGUF を HDD から読むとロードが
     # 既定の起動待ち（600 秒）を超える（#158 で 400〜640 秒）ので、上限を延ばす
     serve_args: tuple[str, ...] = ()
@@ -635,6 +638,7 @@ MODEL_TYPES: dict[str, ModelType] = {
         quality_source="MiniMax-H3-Image の #89 の評価を流用（動画では未測定）",
         base_subdir="FL2VA",
         output="video",
+        accuracy_step_down=2,
         serve_args=("--trust-remote-code",),
     ),
 }
@@ -676,6 +680,7 @@ class Candidate:
     tier: int = 0  # 0 = 段 A、1 = 段 B
     tail_file: str = ""  # 読む TE の残層（tail の GGUF）。空なら読まない（説明文・翻訳は使えない。#153）
     tail_bytes: int = 0  # その大きさ（ram_bytes に含めてある）
+    stepped_from: str = ""  # accuracy で段を下げたときの、元の組（``label``。#160）。下げていなければ空
 
 
 @dataclass
@@ -1389,8 +1394,44 @@ def choose(
                                                 te_quant=te_quant)
     ordered = _ordered(pool, quant)
     if ordered:
-        return ordered[0]
+        return _step_down(m, b, ordered[0], pool, quant, te_name, local_only)
     return _no_fit(machine, m, b, quant, offload, te_name, pool, local_only)
+
+
+def _step_down(
+    m: Model,
+    b: Budget,
+    best: Candidate,
+    pool: list[Candidate],
+    quant: str | None,
+    te_name: str | None,
+    local_only: bool,
+) -> Candidate:
+    """モデル種別の ``accuracy_step_down`` の分、DiT・TE の量子化を下げた組（--mode accuracy のときだけ。#160）。
+
+    下げるのは自動で選んだ側だけ（``QWEN_QUANT``・``QWEN_TE_QUANT`` で指定した側はそのまま）。段は精度の順の並びで数え、
+    いちばん下で止める。オフロード方式は ``best`` と同じ（小さい組なので、同じ方式で収まる）。
+    """
+    steps = MODEL_TYPES[m.model_type].accuracy_step_down
+    if not steps or b.mode != "accuracy":
+        return best
+
+    def lower(names: list[str], name: str) -> str:
+        return names[min(names.index(name) + steps, len(names) - 1)]
+
+    dit = best.quant if quant is not None else lower([q[0] for q in m.quants if q[0] not in UNSUPPORTED], best.quant)
+    te = best.te_quant
+    if te_name is None and m.te_quants:
+        te = lower([t[0] for t in m.te_quants if t[0] in AUTO_TE or t[0] == best.te_quant], best.te_quant)
+    if (dit, te) == (best.quant, best.te_quant):
+        return best
+    for c in pool:
+        if (c.quant, c.te_quant, c.offload) == (dit, te, best.offload):
+            return replace(c, stepped_from=label(best))
+    if local_only:
+        sys.exit(f"{m.label}は --mode accuracy で、収まる最良の組（{label(best)}）から {steps} 段下げた DiT {dit} × TE {te} を使います。"
+                 f"その GGUF がキャッシュにありません。{env_hint(m.key)} QWEN_MODE=accuracy scripts/download.sh で取得してください")
+    return best
 
 
 def _pool(
@@ -1885,7 +1926,9 @@ def main() -> None:
         print(f"BUDGET={shlex.quote(b.describe(machine))}")
         print(f"PICK_LABEL={shlex.quote(label(pick))}")
         print(f"PICK_TE_QUANT={shlex.quote(pick.te_quant)}")
-        print(f"PICK_LOW={int(pick.quant in AUTO_EXCLUDE)}")
+        # 段を下げた組（#160）は、ほかに収まる組が無いから選んだのではないので、#131 の案内を出さない
+        print(f"PICK_LOW={int(pick.quant in AUTO_EXCLUDE and not pick.stepped_from)}")
+        print(f"PICK_STEPPED_FROM={shlex.quote(pick.stepped_from)}")
         cfg = MODE_OFFLOAD_CONFIG[pick.offload]
         print(f"OFFLOAD_CONFIG='{json.dumps(cfg) if cfg else ''}'")
         return
@@ -1945,9 +1988,12 @@ def main() -> None:
         print(f"× {q}: {why}")
     for q in sorted(AUTO_EXCLUDE & {c[0] for c in model.quants}, key=QUANT_NAMES.index):
         print(f"△ DiT {q}: {exclude_reason(q, model.key)}")
-    if pick.quant in AUTO_EXCLUDE and args.quant in (None, "", "auto"):
+    if pick.quant in AUTO_EXCLUDE and args.quant in (None, "", "auto") and not pick.stepped_from:
         print("※ ほかに予算に収まる組が無いので、自動では選ばない IQ3・IQ2 系から選びました（#131）")
     print(f"→ {label(pick)}（VRAM {fmt(pick.vram_bytes)}・RAM {fmt(pick.ram_bytes)}）")
+    if pick.stepped_from:
+        print(f"  {mt.label}は、動画の長さ・解像度で使うメモリが増えるので、予算に収まる最良の組（{pick.stepped_from}）から"
+              f" {mt.accuracy_step_down} 段下げました（#160。量子化は QWEN_QUANT・QWEN_TE_QUANT で指定できます）")
     print(f"  DiT: {path}" if path else f"  DiT: 未取得（{pick.gguf_file}）")
     if te:
         print(f"  TE : {te_path}" if te_path else f"  TE : 未取得（{te[1]}）")

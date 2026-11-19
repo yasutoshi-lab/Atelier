@@ -358,7 +358,9 @@ def test_minimax_video_choice_on_laptop() -> None:
     """RAM 64GB・VRAM 16GB は full-layer。balance（RAM の 60%）には、自動で選ぶ TE で収まる組が無い。"""
     m = machine(62.5, 16)
     c = a.choose(m, model="h3v", mode="accuracy")
-    assert (c.model, c.offload) == ("h3v", "full-layer")
+    # accuracy は、収まる最良の組（DiT Q4_K_M × TE Q6_K）から DiT・TE とも 2 段下げる（#160）
+    assert (c.model, c.quant, c.te_quant, c.offload) == ("h3v", "IQ3_S", "Q4_K_M", "full-layer")
+    assert c.stepped_from == "DiT Q4_K_M × TE Q6_K・full-layer"
     with pytest.raises(SystemExit, match="収まる組み合わせがありません"):
         a.choose(m, model="h3v", mode="balance")
     # 量子化を固定すれば、#158 で動かした組を選べる
@@ -418,3 +420,19 @@ def test_minimax_video_pipeline_dir(monkeypatch: pytest.MonkeyPatch, tmp_path: P
     inode = d.stat().st_ino
     assert a.pipeline_dir("h3v", root=root).stat().st_ino == inode
     assert sorted(e.name for e in (root / "h3v").iterdir()) == ["FL2VA"]
+
+
+def test_minimax_video_step_down_keeps_fixed_side() -> None:
+    """QWEN_QUANT・QWEN_TE_QUANT で指定した側は下げない。画像のモデルと balance は下げない。"""
+    m = machine(62.5, 16)
+    c = a.choose(m, "Q4_K_M", model="h3v", mode="accuracy")
+    assert (c.quant, c.te_quant) == ("Q4_K_M", "Q4_K_M")  # TE だけ Q6_K → Q4_K_M
+    c = a.choose(m, model="h3v", mode="accuracy", te_quant="Q5_K_M")
+    assert (c.quant, c.te_quant) == ("IQ3_S", "Q5_K_M")
+    c = a.choose(m, "IQ3_S", model="h3v", mode="accuracy", te_quant="IQ3_S")
+    assert (c.quant, c.te_quant, c.stepped_from) == ("IQ3_S", "IQ3_S", "")
+    # 96GB の GPU・RAM 512GB でも 2 段下げる（BF16 × BF16・none → Q6_K × Q6_K）
+    big = a.choose(machine(500, 96), model="h3v", mode="accuracy")
+    assert big.stepped_from and big.offload == a.choose(machine(500, 96), model="h3v", mode="accuracy").offload
+    # 画像のモデルは下げない
+    assert a.choose(m, model="h3", mode="accuracy").stepped_from == ""
