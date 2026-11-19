@@ -153,7 +153,10 @@ MiniMax-H3-Image で説明文・翻訳を使うには、text encoder の残層�
   DiT・TE とも量子化を 2 段下げた組を選ぶ（RAM 64GB・VRAM 16GB なら、DiT Q4_K_M × TE Q6_K から DiT IQ3_S × TE Q4_K_M）。
   `QWEN_QUANT`・`QWEN_TE_QUANT` で指定した側は下げない。`--mode balance` は下げない
 - RAM 64GB の端末の `--mode balance`（RAM の 60%）では、収まる組が無い（IQ3_S × IQ3_S でも見積もり約 42 GiB）。`--mode accuracy` で動かす
-- VRAM 16GB では 480p・4.5 秒でほぼ上限。長い動画・768p は VRAM が足りない恐れがある（未測定）
+- **VRAM 16GB では、480p で約 7 秒までが目安**（#160、DiT IQ3_S × TE Q4_K_M）。6 秒（141 フレーム）は最後まで作れた（345.6 秒）。
+  7 秒（175 フレーム）は始まり、8 秒（192 フレーム）から上は 1 ステップ目で VRAM が足りなくなった。768p は確かめていない（画素数が約 2.5 倍なので足りない見込み）
+- 長い動画で VRAM が足りずに落ちると、PyTorch の確保の断片化が残り、そのあとは短い動画でも落ち続けた。`serve.sh` は動画のモデルで
+  `PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True` を付ける（付けると、落ちたあとも次の要求から元どおり動いた）
 - 動画の VAE は F32 のまま RAM に置かれる（BF16 にすれば約 5 GB 減る見込み。推測。未対応）
 
 ## Web アプリを導入する

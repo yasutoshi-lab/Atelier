@@ -110,6 +110,10 @@ fi
 if [[ ${OUTPUT:-image} == video ]]; then
   INIT_TIMEOUT=${ATELIER_INIT_TIMEOUT:-3600}
   ARGS+=(--init-timeout "$INIT_TIMEOUT" --stage-init-timeout "$INIT_TIMEOUT")
+  # 長い動画で VRAM が足りずに落ちると、PyTorch の確保の断片化が残り、そのあとは短い動画でも落ち続けた（#160。RTX 4090 Laptop 16GB）。
+  # expandable_segments にすると、落ちたあとも次の要求から元どおり動いた。利用者が指定していればそちらを使う
+  export PYTORCH_CUDA_ALLOC_CONF=${PYTORCH_CUDA_ALLOC_CONF:-expandable_segments:True}
+  echo "[serve] PYTORCH_CUDA_ALLOC_CONF=${PYTORCH_CUDA_ALLOC_CONF}" >&2
 fi
 # text と参考画像の K/V（プレフィックスの KV キャッシュ。全層ぶんを VRAM に置く）の持ち方。
 # auto=BF16、fp8_v=V だけ FP8、fp8=K と V を FP8。VRAM 16 GB・full-layer で収まる参考画像は auto 1 枚、fp8_v 2 枚、fp8 3 枚（2026-11-06）。

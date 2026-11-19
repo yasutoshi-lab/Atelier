@@ -348,7 +348,7 @@ function VideoFormView() {
                 className={v.range}
                 onChange={(e) => patch({ seconds: Number(e.currentTarget.value) })}
               />
-              <p className={styles.hint}>4〜15 秒。長いほど時間と VRAM を多く使います</p>
+              <p className={styles.hint}>4〜15 秒。長いほど時間と VRAM を多く使います（VRAM 16 GB の GPU では、480p で約 7 秒まで）</p>
             </div>
             <div>
               <div className={styles.labelRow}>
@@ -378,8 +378,8 @@ function VideoFormView() {
               />
               <p className={styles.hint}>
                 {form.resolution === "768p"
-                  ? "VRAM の大きい GPU 向けです。16 GB の GPU では足りないことがあります"
-                  : "VRAM 16 GB の GPU で動く大きさです（16:9 で 864×480）"}
+                  ? "VRAM の大きい GPU 向けです。16 GB の GPU では足りません"
+                  : "VRAM 16 GB の GPU で動く大きさです（16:9 で 864×480。長さは約 7 秒まで）"}
               </p>
             </div>
             <div>
@@ -480,7 +480,9 @@ function VideoStatus({
     return (
       <div className={styles.statusBox}>
         <Notice tone="err" title="動画を作れませんでした" action={<Button size="sm" onClick={onRetry}>やり直す</Button>}>
-          {errorMessage(job.error?.kind ?? "unknown")}
+          {job.error?.kind === "vram"
+            ? "VRAM が足りませんでした。動画を短くするか、480p にしてください。VRAM 16 GB の GPU では、480p で約 7 秒までが目安です（768p は足りません）。"
+            : errorMessage(job.error?.kind ?? "unknown")}
         </Notice>
       </div>
     );
