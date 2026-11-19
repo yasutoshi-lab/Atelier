@@ -1,6 +1,14 @@
 import { describe, expect, it } from "vitest";
 import { availableItems, RAIL_ITEMS, TAB_ITEMS } from "@/components/shell/nav";
-import { buildVideoBody, validateVideoForm, type VideoForm } from "./VideoScreen";
+import {
+  buildExtendBody,
+  buildVideoBody,
+  extendAddedSeconds,
+  extendSeconds,
+  validateVideoForm,
+  type VideoForm,
+} from "./VideoScreen";
+import { jobTitle } from "@/lib/jobs";
 
 const base: VideoForm = {
   prompt: " a cat walks on the beach ",
@@ -9,6 +17,7 @@ const base: VideoForm = {
   resolution: "480p",
   seed: "",
   firstFrame: null,
+  extendFrom: null,
   currentJobId: null,
 };
 
@@ -43,5 +52,44 @@ describe("動画の画面（#160）", () => {
     expect(tabs).not.toContain("/edit");
     // 画像のモデルはそのまま
     expect(availableItems(RAIL_ITEMS, true).map((i) => i.href)).toContain("/edit");
+  });
+});
+
+describe("動画の延長（#163）", () => {
+  const ext: VideoForm = { ...base, extendFrom: { id: "vid-1", duration: 9.5, width: 864, height: 480 } };
+
+  it("元の動画・延ばす長さ・プロンプト・シードを送り、向き・解像度・先頭のフレームは送らない", () => {
+    const fd = buildExtendBody({ ...ext, seed: "7", aspect: "9:16", firstFrame: { id: "img-1", width: 1, height: 1 } });
+    expect(fd.get("source_id")).toBe("vid-1");
+    expect(fd.get("prompt")).toBe("a cat walks on the beach");
+    expect(fd.get("seconds")).toBe("6");
+    expect(fd.get("seed")).toBe("7");
+    for (const k of ["aspect", "resolution", "first_frame_id"]) expect(fd.has(k)).toBe(false);
+  });
+
+  it("延ばす長さは 4〜13 秒に収める（動画の長さの欄と共用）", () => {
+    expect(extendSeconds(15)).toBe(13);
+    expect(extendSeconds(2)).toBe(4);
+    expect(buildExtendBody({ ...ext, seconds: 15 }).get("seconds")).toBe("13");
+  });
+
+  it("足される長さは 17 フレームの倍数（API の extend_frames と同じ）", () => {
+    expect(extendAddedSeconds(4)).toBeCloseTo(102 / 24);
+    expect(extendAddedSeconds(5)).toBeCloseTo(119 / 24);
+    expect(extendAddedSeconds(13)).toBeCloseTo(306 / 24);
+  });
+
+  it("つないだ全体が 300 秒を超えるなら止める", () => {
+    // 295 + 5.67（6 秒）> 300、295 + 4.96（5 秒）≦ 300（API の判定と同じ）
+    const long: VideoForm = { ...ext, extendFrom: { ...ext.extendFrom!, duration: 295 }, seconds: 6 };
+    expect(validateVideoForm(long).seconds).toBeTruthy();
+    expect(validateVideoForm({ ...long, seconds: 5 })).toEqual({});
+    // 延長でなければ長さは見ない
+    expect(validateVideoForm({ ...long, extendFrom: null })).toEqual({});
+  });
+
+  it("ジョブの名前は「動画の延長 · +5 秒」", () => {
+    expect(jobTitle({ kind: "video", params: { seconds: 5, extend: true }, progress: { done: 0, total: 1 } })).toBe("動画の延長 · +5 秒");
+    expect(jobTitle({ kind: "video", params: { seconds: 5 }, progress: { done: 0, total: 1 } })).toBe("動画 · 5 秒");
   });
 });

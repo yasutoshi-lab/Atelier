@@ -213,6 +213,8 @@ export type Job = {
   status: JobStatus;
   params: JobParams;
   ref_image_ids: string[];
+  /** 編集の元画像・延長の元の動画（#163） */
+  source_image_id?: string | null;
   progress: { done: number; total: number };
   cancel_requested: boolean;
   error: { kind: JobErrorKind | string; message: string | null } | null;

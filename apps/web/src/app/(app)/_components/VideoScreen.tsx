@@ -5,6 +5,8 @@
 // - 送信は POST /api/jobs/video（multipart）。1 本に数分かかるので、経過と目安・取り消しを出す
 // - 結果は動画（音声つき）をその場で再生し、保存できる。ライブラリにも残る
 // - ?job=<id> でそのジョブの結果を出す（ジョブ画面・通知から来る）
+// - 延長（#163）: 結果・ライブラリの「続きを作る」（?extend=<動画の id>）で、元の動画の続きを作る形にする。
+//   送信は POST /api/jobs/video/extend。向き・解像度は元の動画に合わせ、結果は元の動画に続きをつないだ新しい動画
 
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -27,6 +29,10 @@ export const VIDEO_ASPECTS = ["auto", "16:9", "9:16", "4:3", "3:4", "1:1", "21:9
 export type VideoAspect = (typeof VIDEO_ASPECTS)[number];
 export const VIDEO_MIN_SECONDS = 4;
 export const VIDEO_MAX_SECONDS = 15;
+/** 延ばす長さ（API の EXTEND_MIN_SECONDS・EXTEND_MAX_SECONDS）と、つないだ全体の上限 */
+export const EXTEND_MIN_SECONDS = 4;
+export const EXTEND_MAX_SECONDS = 13;
+export const EXTEND_MAX_TOTAL_SECONDS = 300;
 /** 1 本の目安（RTX 4090 Laptop・480p・4.5 秒で約 260 秒。#158）。実測があればジョブの目安を使う */
 const DEFAULT_VIDEO_SECONDS = 300;
 
@@ -37,6 +43,8 @@ export type VideoForm = {
   resolution: "480p" | "768p";
   seed: string;
   firstFrame: { id: string; width: number; height: number } | null;
+  /** 続きを作る元の動画（#163）。あれば延長の形になる */
+  extendFrom: { id: string; duration: number | null; width: number; height: number } | null;
   currentJobId: string | null;
 };
 
@@ -48,6 +56,7 @@ const EMPTY: VideoForm = {
   resolution: "480p",
   seed: "",
   firstFrame: null,
+  extendFrom: null,
   currentJobId: null,
 };
 
@@ -80,10 +89,35 @@ export function buildVideoBody(form: VideoForm): FormData {
   return fd;
 }
 
-export function validateVideoForm(form: VideoForm): { prompt?: string; seed?: string } {
-  const out: { prompt?: string; seed?: string } = {};
+/** 延長の送る値（multipart。POST /api/jobs/video/extend）。長さは延ばす分 */
+export function buildExtendBody(form: VideoForm): FormData {
+  const fd = new FormData();
+  fd.set("source_id", form.extendFrom?.id ?? "");
+  fd.set("prompt", form.prompt.trim());
+  fd.set("seconds", String(extendSeconds(form.seconds)));
+  if (form.seed.trim()) fd.set("seed", form.seed.trim());
+  return fd;
+}
+
+/** 延ばす長さを 4〜13 秒に収める（動画の長さの欄と共用するので、15 秒のままのこともある） */
+export function extendSeconds(seconds: number): number {
+  return Math.min(Math.max(Math.round(seconds), EXTEND_MIN_SECONDS), EXTEND_MAX_SECONDS);
+}
+
+/** 実際に足される長さ（秒）。新しい部分は 17 フレームの倍数（API の extend_frames と同じ。4 秒なら 4.25 秒） */
+export function extendAddedSeconds(seconds: number): number {
+  const k = Math.min(Math.max(Math.round((extendSeconds(seconds) * 24) / 17), 6), 19);
+  return (17 * k) / 24;
+}
+
+export function validateVideoForm(form: VideoForm): { prompt?: string; seed?: string; seconds?: string } {
+  const out: { prompt?: string; seed?: string; seconds?: string } = {};
   if (!form.prompt.trim()) out.prompt = "プロンプトを入れてください。";
   if (form.seed.trim() && !/^\d+$/.test(form.seed.trim())) out.seed = "シードは 0 以上の整数です。";
+  const total = (form.extendFrom?.duration ?? 0) + extendAddedSeconds(form.seconds);
+  if (form.extendFrom && total > EXTEND_MAX_TOTAL_SECONDS) {
+    out.seconds = `つないだ動画は ${EXTEND_MAX_TOTAL_SECONDS} 秒までです。`;
+  }
   return out;
 }
 
@@ -118,7 +152,7 @@ function VideoFormView() {
     const jobParam = search.get("job");
     return jobParam ? { ...saved, currentJobId: jobParam } : saved;
   });
-  const [errors, setErrors] = useState<{ prompt?: string; seed?: string }>({});
+  const [errors, setErrors] = useState<{ prompt?: string; seed?: string; seconds?: string }>({});
   const [notice, setNotice] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [uploading, setUploading] = useState(false);
@@ -135,6 +169,38 @@ function VideoFormView() {
   useEffect(() => {
     if (jobParam) router.replace("/", { scroll: false });
   }, [jobParam, router]);
+
+  // ?extend=<動画の id>（ライブラリの「続きを作る」）なら、その動画の続きを作る形にする
+  const extendParam = search.get("extend");
+  useEffect(() => {
+    if (!extendParam) return;
+    let alive = true;
+    router.replace("/", { scroll: false });
+    api<ImageOut>(`/api/images/${encodeURIComponent(extendParam)}`)
+      .then((img) => {
+        if (alive) startExtend(img);
+      })
+      .catch((e) => {
+        if (alive) setNotice(describeError(e));
+      });
+    return () => {
+      alive = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- URL の値が変わったときだけ
+  }, [extendParam, router]);
+
+  /** できた動画（またはライブラリの動画）の続きを作る形にする。プロンプトは続きの内容に書き換えてもらう */
+  function startExtend(img: ImageOut) {
+    if (img.kind !== "video") return;
+    patch({
+      extendFrom: { id: img.id, duration: img.duration ?? null, width: img.width, height: img.height },
+      seconds: extendSeconds(form.seconds),
+      currentJobId: null,
+    });
+    setErrors({});
+    setNotice(null);
+    promptRef.current?.focus();
+  }
 
   async function addFirstFrame(file: File) {
     setUploading(true);
@@ -160,11 +226,13 @@ function VideoFormView() {
       promptRef.current?.focus();
       return;
     }
-    if (errs.seed) return;
+    if (errs.seed || errs.seconds) return;
     setSubmitting(true);
     setNotice(null);
     try {
-      const res = await api<JobAccepted>("/api/jobs/video", { method: "POST", body: buildVideoBody(form) });
+      const res = form.extendFrom
+        ? await api<JobAccepted>("/api/jobs/video/extend", { method: "POST", body: buildExtendBody(form) })
+        : await api<JobAccepted>("/api/jobs/video", { method: "POST", body: buildVideoBody(form) });
       const created: Job = { ...res.job, queue: res.job.queue ?? res.queue ?? null };
       jobEvents().upsertJob(created);
       patch({ currentJobId: created.id });
@@ -208,13 +276,15 @@ function VideoFormView() {
   function openRequest(j: Job) {
     const p = j.params;
     const first = j.ref_image_ids?.[0];
+    const source = p.extend ? j.source_image_id : null;
     patch({
       prompt: String(p.prompt ?? ""),
       seconds: Number(p.seconds) || EMPTY.seconds,
       aspect: (VIDEO_ASPECTS as readonly string[]).includes(String(p.aspect)) ? (p.aspect as VideoAspect) : "auto",
       resolution: p.resolution === "768p" ? "768p" : "480p",
       seed: p.seed != null ? String(p.seed) : "",
-      firstFrame: first ? { id: first, width: 0, height: 0 } : null,
+      firstFrame: first && !source ? { id: first, width: 0, height: 0 } : null,
+      extendFrom: source ? { id: source, duration: null, width: 0, height: 0 } : null,
       currentJobId: j.id,
     });
     setErrors({});
@@ -241,6 +311,9 @@ function VideoFormView() {
   }));
   const startText =
     queueEta == null ? "" : queueEta > 0 ? `開始まで ${formatAbout(queueEta)}` : "すぐに始まります";
+  const extending = form.extendFrom;
+  const addSeconds = extendSeconds(form.seconds);
+  const sourceSeconds = extending?.duration ?? null;
 
   return (
     <div className={styles.screen} onKeyDown={onKeyDown}>
@@ -264,9 +337,27 @@ function VideoFormView() {
             }}
             disabled={submitting}
           />
+          {extending ? (
+            <div>
+              <div className={styles.labelRow}>
+                <span>続きを作る動画</span>
+              </div>
+              <div className={v.firstFrame}>
+                {/* eslint-disable-next-line @next/next/no-img-element -- 縮小版は Backend が作る */}
+                <img src={thumbUrl(extending.id)} alt="続きを作る動画" className={v.firstFrameImg} />
+                {sourceSeconds ? <span className="muted mono">{sourceSeconds.toFixed(1)} 秒</span> : null}
+                <Button size="sm" variant="ghost" onClick={() => patch({ extendFrom: null })}>
+                  やめる
+                </Button>
+              </div>
+              <p className={styles.hint}>
+                この動画の続きを作り、後ろにつないだ新しい動画にします（元の動画はそのまま残ります）。向きと解像度は元の動画に合わせます
+              </p>
+            </div>
+          ) : null}
           <div>
             <div className={styles.labelRow}>
-              <label htmlFor={promptId}>プロンプト</label>
+              <label htmlFor={promptId}>{extending ? "続きのプロンプト" : "プロンプト"}</label>
               <span className="muted mono">{[...form.prompt].length}</span>
             </div>
             <div className={cx(styles.promptBox, errors.prompt && styles.promptBoxInvalid)}>
@@ -278,7 +369,11 @@ function VideoFormView() {
                 value={form.prompt}
                 invalid={!!errors.prompt}
                 aria-describedby={errors.prompt ? `${promptId}-error` : `${promptId}-hint`}
-                placeholder="作りたい動画（映像・動き・音）を英語で書いてください"
+                placeholder={
+                  extending
+                    ? "続きで起きること（映像・動き・音）を英語で書いてください"
+                    : "作りたい動画（映像・動き・音）を英語で書いてください"
+                }
                 onChange={(e) => {
                   patch({ prompt: e.currentTarget.value });
                   if (errors.prompt) setErrors((er) => ({ ...er, prompt: undefined }));
@@ -291,11 +386,14 @@ function VideoFormView() {
               </p>
             ) : (
               <p id={`${promptId}-hint`} className={styles.hint}>
-                映像の様子・カメラの動き・聞こえる音を、時間の順に具体的に書くと伝わりやすくなります
+                {extending
+                  ? "元の動画のプロンプトをそのまま続けて書くと、同じ場面が続きます。展開を変えたいときは、続きで起きることを書いてください"
+                  : "映像の様子・カメラの動き・聞こえる音を、時間の順に具体的に書くと伝わりやすくなります"}
               </p>
             )}
           </div>
 
+          {extending ? null : (
           <div>
             <div className={styles.labelRow}>
               <span>先頭のフレーム（任意）</span>
@@ -331,25 +429,40 @@ function VideoFormView() {
             )}
             <p className={styles.hint}>画像から動き出す動画になります。動画の縦横比に合わせて中央を切り抜きます</p>
           </div>
+          )}
 
           <div className={v.options}>
             <div>
               <div className={styles.labelRow}>
-                <label htmlFor={secondsId}>長さ</label>
-                <span className="mono">{form.seconds} 秒</span>
+                <label htmlFor={secondsId}>{extending ? "延ばす長さ" : "長さ"}</label>
+                <span className="mono">{extending ? `+${addSeconds}` : form.seconds} 秒</span>
               </div>
               <input
                 id={secondsId}
                 type="range"
-                min={VIDEO_MIN_SECONDS}
-                max={VIDEO_MAX_SECONDS}
+                min={extending ? EXTEND_MIN_SECONDS : VIDEO_MIN_SECONDS}
+                max={extending ? EXTEND_MAX_SECONDS : VIDEO_MAX_SECONDS}
                 step={1}
-                value={form.seconds}
+                value={extending ? addSeconds : form.seconds}
                 className={v.range}
-                onChange={(e) => patch({ seconds: Number(e.currentTarget.value) })}
+                aria-invalid={errors.seconds ? true : undefined}
+                onChange={(e) => {
+                  patch({ seconds: Number(e.currentTarget.value) });
+                  if (errors.seconds) setErrors((er) => ({ ...er, seconds: undefined }));
+                }}
               />
-              <p className={styles.hint}>4〜15 秒。長いほど時間と VRAM を多く使います（VRAM 16 GB の GPU では、480p で約 7 秒まで）</p>
+              {errors.seconds ? (
+                <p className={styles.errorText}>{errors.seconds}</p>
+              ) : (
+                <p className={styles.hint}>
+                  {extending
+                    ? `4〜13 秒。つないだ全体は 300 秒まで${sourceSeconds ? `（${sourceSeconds.toFixed(1)} 秒 → 約 ${(sourceSeconds + extendAddedSeconds(addSeconds)).toFixed(0)} 秒）` : ""}。VRAM 16 GB の GPU では、480p で約 6 秒まで`
+                    : "4〜15 秒。長いほど時間と VRAM を多く使います（VRAM 16 GB の GPU では、480p で約 7 秒まで）"}
+                </p>
+              )}
             </div>
+            {extending ? null : (
+            <>
             <div>
               <div className={styles.labelRow}>
                 <span id={aspectLabel}>向き</span>
@@ -382,6 +495,8 @@ function VideoFormView() {
                   : "VRAM 16 GB の GPU で動く大きさです（16:9 で 864×480。長さは約 7 秒まで）"}
               </p>
             </div>
+            </>
+            )}
             <div>
               <div className={styles.labelRow}>
                 <label htmlFor={seedId}>シード</label>
@@ -411,12 +526,12 @@ function VideoFormView() {
           ) : null}
           <div className={styles.estimate}>
             <span>
-              {form.seconds} 秒 · {form.resolution} · {caps.name}
+              {extending ? `続き +${addSeconds} 秒` : `${form.seconds} 秒 · ${form.resolution}`} · {caps.name}
             </span>
             <span>{startText}</span>
           </div>
           <Button type="submit" variant="primary" size="lg" block disabled={submitting} aria-busy={submitting || undefined}>
-            {submitting ? "送信中" : "動画を作る"}
+            {submitting ? "送信中" : extending ? "続きを作る" : "動画を作る"}
             <span className={styles.pcOnlyInline}>
               <ButtonHint>Ctrl ↵</ButtonHint>
             </span>
@@ -430,7 +545,7 @@ function VideoFormView() {
         ) : null}
         <div className={styles.stage}>
           {job?.status === "done" && job.images?.[0] ? (
-            <VideoResult image={job.images[0]} prompt={String(job.params.prompt ?? "")} />
+            <VideoResult job={job} image={job.images[0]} onExtend={startExtend} />
           ) : job ? (
             <div className={cx("img-placeholder", v.placeholder, job.status === "running" && "shimmer")}>
               <span className="muted mono">{job.status === "running" ? "作成中" : job.status === "queued" ? "待機" : "—"}</span>
@@ -439,7 +554,9 @@ function VideoFormView() {
             <div className={styles.emptyStage}>
               <p className={styles.emptyTitle}>ここに動画が出ます</p>
               <p className="muted">
-                プロンプトを入れて「動画を作る」を押してください。1 本に数分かかります。できた動画はライブラリにも残ります。
+                {extending
+                  ? "続きのプロンプトを入れて「続きを作る」を押してください。元の動画に続きをつないだ動画が、ライブラリにも新しく残ります。"
+                  : "プロンプトを入れて「動画を作る」を押してください。1 本に数分かかります。できた動画はライブラリにも残ります。"}
               </p>
             </div>
           )}
@@ -512,7 +629,7 @@ function VideoStatus({
         <div className={styles.statusLine}>
           <span className="cap">作成中</span>
           <span className={styles.statusMain} data-testid="job-progress">
-            {String(job.params.seconds ?? "")} 秒の動画
+            {job.params.extend ? `${String(job.params.seconds ?? "")} 秒の続き` : `${String(job.params.seconds ?? "")} 秒の動画`}
           </span>
           <span className="muted mono">
             {elapsed != null ? `${formatClock(elapsed)} 経過 · ` : ""}残り {remaining != null ? `約 ${formatClock(remaining)}` : "—"}
@@ -536,9 +653,16 @@ function VideoStatus({
   );
 }
 
-function VideoResult({ image, prompt }: { image: ImageOut; prompt: string }) {
+function VideoResult({ job, image, onExtend }: { job: Job; image: ImageOut; onExtend: (img: ImageOut) => void }) {
+  const prompt = String(job.params.prompt ?? "");
+  const lastFrame = job.result?.extend_method === "last_frame";
   return (
     <figure className={v.result} data-testid="result-video">
+      {lastFrame ? (
+        <Notice tone="warn" className={v.resultNotice}>
+          生成サーバーに元の動画の続きの情報が無かったため（再起動のあとなど）、元の動画の最後のフレームから作ってつなぎました。つなぎ目で動きや音が途切れることがあります。
+        </Notice>
+      ) : null}
       <video
         src={fileUrl(image.id)}
         poster={thumbUrl(image.id)}
@@ -555,6 +679,11 @@ function VideoResult({ image, prompt }: { image: ImageOut; prompt: string }) {
         {image.seed != null ? ` · seed ${image.seed}` : ""} ·{" "}
         <a href={`${fileUrl(image.id)}?download=1`}>保存</a> · <Link href="/library">ライブラリ</Link>
       </figcaption>
+      <div className={v.resultActions}>
+        <Button size="sm" onClick={() => onExtend(image)}>
+          続きを作る
+        </Button>
+      </div>
     </figure>
   );
 }
